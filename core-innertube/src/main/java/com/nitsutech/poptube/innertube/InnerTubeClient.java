@@ -570,28 +570,59 @@ public class InnerTubeClient {
         return result;
     }
 
+    public static final class SearchPageResult {
+        private final List<MediaItem> items;
+        private final String continuationToken;
+
+        public SearchPageResult(List<MediaItem> items, String continuationToken) {
+            this.items = items == null ? new ArrayList<>() : items;
+            this.continuationToken = continuationToken;
+        }
+
+        public List<MediaItem> getItems() {
+            return items;
+        }
+
+        public String getContinuationToken() {
+            return continuationToken;
+        }
+    }
+
     public List<MediaItem> search(String query, String languageCode, String countryCode) throws IOException {
+        return searchFirstPage(query, languageCode, countryCode).getItems();
+    }
+
+    public SearchPageResult searchFirstPage(String query, String languageCode, String countryCode) throws IOException {
         JsonObject payload = buildWebContextPayload(languageCode, countryCode);
         payload.addProperty("query", query);
         String responseJson = postJson(SEARCH_URL, gson.toJson(payload), null);
         List<MediaItem> items = new ArrayList<>(parser.parseSearchResponse(responseJson));
-        if (items.size() < 16) {
-            String cont = extractContinuationTokenRecursive(gson.fromJson(responseJson, JsonObject.class));
-            if (cont != null && !cont.isEmpty()) {
-                try {
-                    JsonObject contPayload = buildWebContextPayload(languageCode, countryCode);
-                    contPayload.addProperty("continuation", cont);
-                    String nextJson = postJson(SEARCH_URL, gson.toJson(contPayload), null);
-                    for (MediaItem extra : parser.parseSearchResponse(nextJson)) {
-                        if (!containsVideoId(items, extra.getVideoId())) {
-                            items.add(extra);
-                        }
+        String nextToken = extractContinuationTokenRecursive(gson.fromJson(responseJson, JsonObject.class));
+        if (items.size() < 16 && nextToken != null && !nextToken.isEmpty()) {
+            try {
+                SearchPageResult page2 = searchMore(nextToken, languageCode, countryCode);
+                for (MediaItem extra : page2.getItems()) {
+                    if (!containsVideoId(items, extra.getVideoId())) {
+                        items.add(extra);
                     }
-                } catch (Exception ignored) {
                 }
+                nextToken = page2.getContinuationToken();
+            } catch (Exception ignored) {
             }
         }
-        return items;
+        return new SearchPageResult(items, nextToken);
+    }
+
+    public SearchPageResult searchMore(String continuationToken, String languageCode, String countryCode) throws IOException {
+        if (continuationToken == null || continuationToken.isEmpty()) {
+            return new SearchPageResult(new ArrayList<>(), null);
+        }
+        JsonObject contPayload = buildWebContextPayload(languageCode, countryCode);
+        contPayload.addProperty("continuation", continuationToken);
+        String nextJson = postJson(SEARCH_URL, gson.toJson(contPayload), null);
+        List<MediaItem> items = new ArrayList<>(parser.parseSearchResponse(nextJson));
+        String nextCont = extractContinuationTokenRecursive(gson.fromJson(nextJson, JsonObject.class));
+        return new SearchPageResult(items, nextCont);
     }
 
     private static boolean containsVideoId(List<MediaItem> list, String videoId) {

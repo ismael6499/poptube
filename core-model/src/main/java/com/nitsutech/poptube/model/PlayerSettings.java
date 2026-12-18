@@ -73,6 +73,13 @@ public class PlayerSettings implements Serializable {
     public static final String SCALE_NORMAL = "normal";
     public static final String SCALE_LARGE = "large";
 
+    public static final String TOOLTIP_OFF = "off";
+    public static final String TOOLTIP_LONG_PRESS = "long_press";
+    public static final String TOOLTIP_ON_FOCUS = "on_focus";
+
+    public static final String VOICE_LANG_ES = "es";
+    public static final String VOICE_LANG_EN = "en";
+
     public static final String ZONE_LEFT = "left";
     public static final String ZONE_RIGHT = "right";
     public static final String ZONE_HIDDEN = "hidden";
@@ -104,6 +111,11 @@ public class PlayerSettings implements Serializable {
     );
 
     private boolean silentOkPause = true;
+    private boolean showOkStatusPill = false;
+    private boolean musicModePromptEnabled = true;
+    private String osdButtonTooltipMode = TOOLTIP_OFF;
+    private boolean osdShelvesGridMode = true;
+    private String voiceSearchLanguage = VOICE_LANG_ES;
     private int osdAutoHideMs = 4000;
     private int seekStepSeconds = 10;
     private int preferredMaxHeight = 2160;
@@ -546,5 +558,47 @@ public class PlayerSettings implements Serializable {
 
     public void setUiTextScale(String uiTextScale) {
         this.uiTextScale = uiTextScale == null ? SCALE_NORMAL : uiTextScale;
+    }
+
+    public boolean isShowOkStatusPill() {
+        return showOkStatusPill;
+    }
+
+    public void setShowOkStatusPill(boolean showOkStatusPill) {
+        this.showOkStatusPill = showOkStatusPill;
+    }
+
+    public boolean isMusicModePromptEnabled() {
+        return musicModePromptEnabled;
+    }
+
+    public void setMusicModePromptEnabled(boolean musicModePromptEnabled) {
+        this.musicModePromptEnabled = musicModePromptEnabled;
+    }
+
+    public String getOsdButtonTooltipMode() {
+        return osdButtonTooltipMode == null || osdButtonTooltipMode.isEmpty()
+                ? TOOLTIP_OFF : osdButtonTooltipMode;
+    }
+
+    public void setOsdButtonTooltipMode(String osdButtonTooltipMode) {
+        this.osdButtonTooltipMode = osdButtonTooltipMode == null ? TOOLTIP_OFF : osdButtonTooltipMode;
+    }
+
+    public boolean isOsdShelvesGridMode() {
+        return osdShelvesGridMode;
+    }
+
+    public void setOsdShelvesGridMode(boolean osdShelvesGridMode) {
+        this.osdShelvesGridMode = osdShelvesGridMode;
+    }
+
+    public String getVoiceSearchLanguage() {
+        return VOICE_LANG_EN.equals(voiceSearchLanguage) ? VOICE_LANG_EN : VOICE_LANG_ES;
+    }
+
+    public void setVoiceSearchLanguage(String voiceSearchLanguage) {
+        this.voiceSearchLanguage = VOICE_LANG_EN.equals(voiceSearchLanguage)
+                ? VOICE_LANG_EN : VOICE_LANG_ES;
     }
 }

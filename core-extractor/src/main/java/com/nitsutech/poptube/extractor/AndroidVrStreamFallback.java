@@ -62,6 +62,19 @@ final class AndroidVrStreamFallback {
             info.setViewCount(parseLong(readString(vd, "viewCount")));
             info.setLive(vd.has("isLive") && vd.get("isLive").getAsBoolean());
             info.setThumbnailUrl("https://i.ytimg.com/vi/" + videoId + "/hq720.jpg");
+            String author = readString(vd, "author");
+            if (author.endsWith(" - Topic")) {
+                info.setMusicContent(true);
+            }
+        }
+        if (root.has("microformat") && root.get("microformat").isJsonObject()) {
+            JsonObject mf = root.getAsJsonObject("microformat");
+            if (mf.has("playerMicroformatRenderer") && mf.get("playerMicroformatRenderer").isJsonObject()) {
+                String cat = readString(mf.getAsJsonObject("playerMicroformatRenderer"), "category");
+                if ("Music".equalsIgnoreCase(cat)) {
+                    info.setMusicContent(true);
+                }
+            }
         }
 
         JsonObject sd = root.getAsJsonObject("streamingData");

@@ -58,6 +58,11 @@ public class YouTubeExtractorService {
             result.setDescription(info.getDescription() != null ? info.getDescription().content() : "");
             result.setLive(info.getStreamType() == StreamType.LIVE_STREAM
                     || info.getStreamType() == StreamType.AUDIO_LIVE_STREAM);
+            String category = info.getCategory();
+            String uploader = info.getUploaderName();
+            boolean isMusicCat = "Music".equalsIgnoreCase(category)
+                    || (uploader != null && uploader.endsWith(" - Topic"));
+            result.setMusicContent(isMusicCat);
             result.setHlsUrl(info.getHlsUrl());
             result.setDashMpdUrl(info.getDashMpdUrl());
 

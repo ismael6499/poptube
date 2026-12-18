@@ -216,7 +216,7 @@
     <string name="player_pill_audio_lang">Audio Language</string>
     <string name="player_pill_sleep">Sleep Timer</string>
     <string name="player_pill_screen_off">Screen Off</string>
-    <string name="player_related_hint">▼ Press Down for Related &amp; Mix</string>
+    <string name="player_related_hint">Show related videos</string>
     <string name="settings_cat_player_buttons">Player Buttons</string>
     <string name="setting_osd_timeout_title">Controls Auto-Hide Delay</string>
     <string name="setting_osd_timeout_never">Manual only</string>
@@ -264,6 +264,27 @@
     <string name="setting_save_search_title">Save Search History</string>
     <string name="setting_save_search_desc">Store recent searches on this TV (disabled by default).</string>
     <string name="subtitle_fallback_toast">Captions unavailable for this track; playing without captions</string>
+    <string name="search_watched_title">Videos you\'ve watched</string>
+    <string name="search_shorts_title">Shorts</string>
+    <string name="voice_lang_es">ES</string>
+    <string name="voice_lang_en">EN</string>
+    <string name="setting_ok_status_pill_title">Show OK Play/Pause Badge</string>
+    <string name="setting_ok_status_pill_desc">Display Playing/Paused badge when tapping OK (hidden by default).</string>
+    <string name="setting_music_prompt_title">Music Mode Floating Pills</string>
+    <string name="setting_music_prompt_desc">Show translucent Video / Song / Lyrics pills briefly when starting a song.</string>
+    <string name="setting_osd_tooltip_title">OSD Button Labels</string>
+    <string name="setting_osd_tooltip_desc">Choose when button labels appear above Play (Off by default).</string>
+    <string name="tooltip_off">Off</string>
+    <string name="tooltip_long_press">Long-Press OK</string>
+    <string name="tooltip_on_focus">On Focus</string>
+    <string name="setting_related_layout_title">Player Related Layout</string>
+    <string name="setting_related_layout_desc">Display videos below the player as a 3-column grid or horizontal shelves.</string>
+    <string name="layout_grid">Grid (Default)</string>
+    <string name="layout_shelves">Shelves</string>
+    <string name="prompt_pill_video">Video</string>
+    <string name="prompt_pill_song">Song</string>
+    <string name="prompt_pill_lyrics">Lyrics</string>
+    <string name="keyboard_accent_title">Accent</string>
     <string name="state_on">ON</string>
     <string name="state_off">OFF</string>
 </resources>

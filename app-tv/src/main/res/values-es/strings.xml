@@ -216,7 +216,7 @@
     <string name="player_pill_audio_lang">Idioma de audio</string>
     <string name="player_pill_sleep">Temporizador</string>
     <string name="player_pill_screen_off">Apagar pantalla</string>
-    <string name="player_related_hint">▼ Abajo para ver Relacionados y Mix</string>
+    <string name="player_related_hint">Ver videos relacionados</string>
     <string name="settings_cat_player_buttons">Botones del reproductor</string>
     <string name="setting_osd_timeout_title">Tiempo para ocultar controles</string>
     <string name="setting_osd_timeout_never">Solo manual</string>
@@ -264,6 +264,27 @@
     <string name="setting_save_search_title">Guardar historial de búsqueda</string>
     <string name="setting_save_search_desc">Guarda búsquedas recientes en esta TV (desactivado por defecto).</string>
     <string name="subtitle_fallback_toast">Subtítulo no compatible; continuando sin subtítulos</string>
+    <string name="search_watched_title">Videos que ya viste</string>
+    <string name="search_shorts_title">Shorts</string>
+    <string name="voice_lang_es">ES</string>
+    <string name="voice_lang_en">EN</string>
+    <string name="setting_ok_status_pill_title">Cartel Play/Pausa al tocar OK</string>
+    <string name="setting_ok_status_pill_desc">Muestra el cartel de Reproduciendo/Pausado al usar OK (oculto por defecto).</string>
+    <string name="setting_music_prompt_title">Cartel flotante de Música</string>
+    <string name="setting_music_prompt_desc">Muestra 5s las pastillas transparentes Video / Canción / Letra al iniciar música.</string>
+    <string name="setting_osd_tooltip_title">Etiquetas sobre botones OSD</string>
+    <string name="setting_osd_tooltip_desc">Cuándo mostrar el nombre arriba de Play (Desactivado por defecto).</string>
+    <string name="tooltip_off">Desactivado</string>
+    <string name="tooltip_long_press">Mantener OK</string>
+    <string name="tooltip_on_focus">Al enfocar</string>
+    <string name="setting_related_layout_title">Diseño de videos relacionados</string>
+    <string name="setting_related_layout_desc">Muestra los relacionados debajo del reproductor en Grilla o Estantes.</string>
+    <string name="layout_grid">Grilla (Default)</string>
+    <string name="layout_shelves">Estantes</string>
+    <string name="prompt_pill_video">Video</string>
+    <string name="prompt_pill_song">Canción</string>
+    <string name="prompt_pill_lyrics">Letra</string>
+    <string name="keyboard_accent_title">Carácter</string>
     <string name="state_on">ACTIVADO</string>
     <string name="state_off">DESACTIVADO</string>
 </resources>

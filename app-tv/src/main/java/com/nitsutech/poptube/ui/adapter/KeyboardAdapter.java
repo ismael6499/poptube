@@ -25,6 +25,10 @@ public class KeyboardAdapter extends RecyclerView.Adapter<KeyboardAdapter.KeyVie
         void onKeyClick(String key);
     }
 
+    public interface OnKeyLongClickListener {
+        boolean onKeyLongClick(String key, View anchor);
+    }
+
     private static final List<String> ALPHA_KEYS = Arrays.asList(
             "A", "B", "C", "D", "E", "F", "G",
             "H", "I", "J", "K", "L", "M", "N",
@@ -40,10 +44,15 @@ public class KeyboardAdapter extends RecyclerView.Adapter<KeyboardAdapter.KeyVie
     );
 
     private final OnKeyClickListener listener;
+    private OnKeyLongClickListener longClickListener;
     private boolean symbolsMode = false;
 
     public KeyboardAdapter(OnKeyClickListener listener) {
         this.listener = listener;
+    }
+
+    public void setOnKeyLongClickListener(OnKeyLongClickListener longClickListener) {
+        this.longClickListener = longClickListener;
     }
 
     public boolean toggleSymbolsMode() {
@@ -83,6 +92,13 @@ public class KeyboardAdapter extends RecyclerView.Adapter<KeyboardAdapter.KeyVie
             if (pos != RecyclerView.NO_POSITION && listener != null) {
                 listener.onKeyClick(activeKeys().get(pos));
             }
+        });
+        holder.label.setOnLongClickListener(v -> {
+            int pos = holder.getBindingAdapterPosition();
+            if (pos != RecyclerView.NO_POSITION && longClickListener != null) {
+                return longClickListener.onKeyLongClick(activeKeys().get(pos), v);
+            }
+            return false;
         });
     }
 

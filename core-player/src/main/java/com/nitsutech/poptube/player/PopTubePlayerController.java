@@ -274,7 +274,7 @@ public class PopTubePlayerController {
             return false;
         }
         long pos = Math.max(0L, exoPlayer.getCurrentPosition());
-        boolean wasPlaying = exoPlayer.isPlaying();
+        boolean wasPlaying = exoPlayer.getPlayWhenReady() || exoPlayer.isPlaying();
         StreamVariant curAudio = currentSelection != null ? currentSelection.audio : null;
         boolean ok = play(currentPlaybackInfo, settings, variant, curAudio, currentSubtitle, pos, audioOnlyMode);
         if (ok) {
@@ -288,7 +288,7 @@ public class PopTubePlayerController {
             return false;
         }
         long pos = Math.max(0L, exoPlayer.getCurrentPosition());
-        boolean wasPlaying = exoPlayer.isPlaying();
+        boolean wasPlaying = exoPlayer.getPlayWhenReady() || exoPlayer.isPlaying();
         StreamVariant curVideo = currentSelection != null ? currentSelection.video : null;
         boolean ok = play(currentPlaybackInfo, settings, curVideo, audioVariant, currentSubtitle, pos, audioOnlyMode);
         if (ok) {
@@ -302,7 +302,7 @@ public class PopTubePlayerController {
             return false;
         }
         long pos = Math.max(0L, exoPlayer.getCurrentPosition());
-        boolean wasPlaying = exoPlayer.isPlaying();
+        boolean wasPlaying = exoPlayer.getPlayWhenReady() || exoPlayer.isPlaying();
         StreamVariant currentVideo = currentSelection != null ? currentSelection.video : null;
         StreamVariant currentAudio = currentSelection != null ? currentSelection.audio : null;
         boolean ok = play(currentPlaybackInfo, settings, currentVideo, currentAudio, subtitle, pos, audioOnlyMode);

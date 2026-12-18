@@ -91,6 +91,11 @@ public class SettingsCoordinator {
                         context.getString(R.string.setting_silent_ok_desc),
                         settings.isSilentOkPause() ? on : off));
                 rows.add(new SettingsAdapter.SettingRow(
+                        "ok_status_pill",
+                        context.getString(R.string.setting_ok_status_pill_title),
+                        context.getString(R.string.setting_ok_status_pill_desc),
+                        settings.isShowOkStatusPill() ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
                         "seek_step",
                         context.getString(R.string.setting_seek_step_title),
                         "",
@@ -176,6 +181,17 @@ public class SettingsCoordinator {
                         context.getString(settings.isPreferMusicSongMode()
                                 ? R.string.player_mode_song : R.string.player_mode_video)));
                 rows.add(new SettingsAdapter.SettingRow(
+                        "music_prompt",
+                        context.getString(R.string.setting_music_prompt_title),
+                        context.getString(R.string.setting_music_prompt_desc),
+                        settings.isMusicModePromptEnabled() ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "osd_related_layout",
+                        context.getString(R.string.setting_related_layout_title),
+                        context.getString(R.string.setting_related_layout_desc),
+                        context.getString(settings.isOsdShelvesGridMode()
+                                ? R.string.layout_grid : R.string.layout_shelves)));
+                rows.add(new SettingsAdapter.SettingRow(
                         "osd_timeout",
                         context.getString(R.string.setting_osd_timeout_title),
                         "",
@@ -258,6 +274,11 @@ public class SettingsCoordinator {
                         context.getString(R.string.setting_hide_news_desc),
                         settings.isHideBreakingNews() ? on : off));
                 rows.add(new SettingsAdapter.SettingRow(
+                        "osd_tooltip_mode",
+                        context.getString(R.string.setting_osd_tooltip_title),
+                        context.getString(R.string.setting_osd_tooltip_desc),
+                        getTooltipModeLabel(settings.getOsdButtonTooltipMode())));
+                rows.add(new SettingsAdapter.SettingRow(
                         "card_scale",
                         context.getString(R.string.setting_card_scale_title),
                         "",
@@ -306,6 +327,9 @@ public class SettingsCoordinator {
         switch (row.id) {
             case "silent_ok":
                 settings.setSilentOkPause(!settings.isSilentOkPause());
+                break;
+            case "ok_status_pill":
+                settings.setShowOkStatusPill(!settings.isShowOkStatusPill());
                 break;
             case "seek_step": {
                 int[] steps = {5, 10, 15, 30};
@@ -394,6 +418,13 @@ public class SettingsCoordinator {
             case "music_default":
                 settings.setPreferMusicSongMode(!settings.isPreferMusicSongMode());
                 break;
+            case "music_prompt":
+                settings.setMusicModePromptEnabled(!settings.isMusicModePromptEnabled());
+                break;
+            case "osd_related_layout":
+                settings.setOsdShelvesGridMode(!settings.isOsdShelvesGridMode());
+                host.onPlayerButtonsChanged();
+                break;
             case "osd_timeout": {
                 int[] timeouts = {3000, 4000, 6000, 10000, 3600000};
                 settings.setOsdAutoHideMs(nextIntInCycle(timeouts, settings.getOsdAutoHideMs()));
@@ -410,6 +441,16 @@ public class SettingsCoordinator {
                 settings.resetOsdLayoutDefaults();
                 host.onPlayerButtonsChanged();
                 break;
+            case "osd_tooltip_mode": {
+                String[] tooltipModes = {
+                        PlayerSettings.TOOLTIP_OFF,
+                        PlayerSettings.TOOLTIP_LONG_PRESS,
+                        PlayerSettings.TOOLTIP_ON_FOCUS
+                };
+                int idx = Arrays.asList(tooltipModes).indexOf(settings.getOsdButtonTooltipMode());
+                settings.setOsdButtonTooltipMode(tooltipModes[(idx + 1) % tooltipModes.length]);
+                break;
+            }
             case "card_scale":
                 settings.setShelfCardScale(nextScale(settings.getShelfCardScale()));
                 host.onUiScaleChanged();
@@ -621,5 +662,15 @@ public class SettingsCoordinator {
             default:
                 return context.getString(R.string.decoder_auto);
         }
+    }
+
+    private String getTooltipModeLabel(String mode) {
+        if (PlayerSettings.TOOLTIP_LONG_PRESS.equals(mode)) {
+            return context.getString(R.string.tooltip_long_press);
+        }
+        if (PlayerSettings.TOOLTIP_ON_FOCUS.equals(mode)) {
+            return context.getString(R.string.tooltip_on_focus);
+        }
+        return context.getString(R.string.tooltip_off);
     }
 }

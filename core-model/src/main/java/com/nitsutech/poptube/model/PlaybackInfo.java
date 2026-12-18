@@ -20,6 +20,7 @@ public class PlaybackInfo implements Serializable {
     private long likeCount;
     private String description;
     private boolean live;
+    private boolean musicContent;
     private String hlsUrl;
     private String dashMpdUrl;
     private List<StreamVariant> muxedStreams = new ArrayList<>();
@@ -115,6 +116,14 @@ public class PlaybackInfo implements Serializable {
 
     public void setLive(boolean live) {
         this.live = live;
+    }
+
+    public boolean isMusicContent() {
+        return musicContent;
+    }
+
+    public void setMusicContent(boolean musicContent) {
+        this.musicContent = musicContent;
     }
 
     public String getHlsUrl() {

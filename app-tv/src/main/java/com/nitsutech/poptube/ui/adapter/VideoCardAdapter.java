@@ -27,6 +27,7 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
 
     private final List<MediaItem> items = new ArrayList<>();
     private final boolean squareCards;
+    private boolean fillGridWidth = false;
     private final OnMediaClickListener listener;
     private float cardScaleFactor = 1.0f;
     private float textScaleFactor = 1.0f;
@@ -34,6 +35,10 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
     public VideoCardAdapter(boolean squareCards, OnMediaClickListener listener) {
         this.squareCards = squareCards;
         this.listener = listener;
+    }
+
+    public void setFillGridWidth(boolean fillGridWidth) {
+        this.fillGridWidth = fillGridWidth;
     }
 
     public void setScaleFactors(float cardScaleFactor, float textScaleFactor) {
@@ -49,13 +54,35 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
         notifyDataSetChanged();
     }
 
+    public List<MediaItem> getItemsSnapshot() {
+        return new ArrayList<>(items);
+    }
+
+    public void appendItems(List<MediaItem> moreItems) {
+        if (moreItems == null || moreItems.isEmpty()) {
+            return;
+        }
+        int start = items.size();
+        items.addAll(moreItems);
+        notifyItemRangeInserted(start, moreItems.size());
+    }
+
     @NonNull
     @Override
     public CardViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         int layoutId = squareCards ? R.layout.item_square_card : R.layout.item_video_card;
         View view = LayoutInflater.from(parent.getContext()).inflate(layoutId, parent, false);
         CardViewHolder holder = new CardViewHolder(view);
-        if (Math.abs(cardScaleFactor - 1.0f) > 0.01f) {
+        if (fillGridWidth) {
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) view.getLayoutParams();
+            if (lp != null) {
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                int gapPx = Math.round(10 * parent.getResources().getDisplayMetrics().density);
+                lp.setMarginEnd(gapPx);
+                lp.bottomMargin = Math.round(14 * parent.getResources().getDisplayMetrics().density);
+                view.setLayoutParams(lp);
+            }
+        } else if (Math.abs(cardScaleFactor - 1.0f) > 0.01f) {
             ViewGroup.LayoutParams cardLp = view.getLayoutParams();
             if (cardLp != null && cardLp.width > 0) {
                 cardLp.width = Math.round(cardLp.width * cardScaleFactor);

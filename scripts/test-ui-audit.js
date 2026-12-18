@@ -56,12 +56,13 @@ for (const file of layoutFiles) {
 const mainLayout = fs.readFileSync(path.join(layoutDir, 'activity_main.xml'), 'utf8');
 const requiredIds = [
     'navRail', 'railSearch', 'railHome', 'railShorts', 'railMusic', 'railSubscriptions', 'railPlaylists', 'railLibrary', 'railSettings',
-    'railDynamicGroup', 'topRightBrandLogo', 'btnTopBrowseSearch', 'chipsRecyclerView', 'shelvesRecyclerView', 'searchContainer', 'keyboardGrid', 'btnVoiceSearch',
+    'railDynamicGroup', 'topRightBrandLogo', 'btnTopBrowseSearch', 'chipsRecyclerView', 'shelvesRecyclerView', 'searchContainer', 'keyboardGrid', 'btnVoiceSearch', 'btnVoiceLang',
+    'searchWatchedRecycler', 'searchShortsRecycler',
     'playerOverlay', 'playerView', 'silentStatusPill', 'osdContainer', 'osdSeekBar',
     'osdHeaderGroup', 'osdControlsGroup', 'osdShelvesContainer', 'osdShelvesRecycler',
     'osdLeftPillGroup', 'osdRightPillGroup', 'pillMediaMode', 'pillDescription',
     'pillAudioLang', 'pillSpeed', 'pillSleep', 'pillScreenOff', 'pillStats',
-    'btnMediaModePrompt', 'playerRightDrawer', 'drawerStatsScroll', 'miniPlayerContainer'
+    'mediaModePromptGroup', 'btnPromptVideo', 'btnPromptSong', 'btnPromptLyrics', 'playerRightDrawer', 'drawerStatsScroll', 'miniPlayerContainer'
 ];
 for (const id of requiredIds) {
     if (!mainLayout.includes(`@+id/${id}`)) {
