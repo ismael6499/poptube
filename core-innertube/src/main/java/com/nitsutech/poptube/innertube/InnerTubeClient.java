@@ -538,17 +538,10 @@ public class InnerTubeClient {
         for (int i = 0; i < recVideoLists.size(); i++) {
             (recFromHistory.get(i) ? histLists : otherLists).add(recVideoLists.get(i));
         }
-        List<MediaItem> becauseWatched = interleaveDiverseItems(histLists, 2, 24);
+        List<MediaItem> becauseWatched = new ArrayList<>();
         Set<String> bwIds = new LinkedHashSet<>();
-        if (becauseWatched.size() >= 6) {
-            for (MediaItem m : becauseWatched) {
-                bwIds.add(m.getVideoId());
-            }
-            personalShelves.add(new ShelfSection("Because You Watched", becauseWatched));
-            usedTitles.add("because you watched");
-        }
-        // Recommended For You: built from likes/subscription seeds and never repeats the shelf above
-        List<List<MediaItem>> recSources = otherLists.isEmpty() ? histLists : otherLists;
+        // Recommended For You: built from history, likes and subscription seeds
+        List<List<MediaItem>> recSources = recVideoLists;
         List<List<MediaItem>> dedupedSources = new ArrayList<>();
         for (List<MediaItem> src : recSources) {
             List<MediaItem> d = new ArrayList<>();
