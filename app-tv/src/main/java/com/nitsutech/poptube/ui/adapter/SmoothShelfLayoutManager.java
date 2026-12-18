@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.RecyclerView;
 public class SmoothShelfLayoutManager extends LinearLayoutManager {
 
     private boolean suppressAutoHorizontalScroll = false;
+    private int lastFullWidth = 0;
     private RecyclerView attachedRecycler = null;
     private final RecyclerView.OnScrollListener scrollIdleResetListener = new RecyclerView.OnScrollListener() {
         @Override
@@ -54,6 +55,18 @@ public class SmoothShelfLayoutManager extends LinearLayoutManager {
 
     public void setSuppressAutoHorizontalScroll(boolean suppress) {
         this.suppressAutoHorizontalScroll = suppress;
+    }
+
+    @Override
+    public void onLayoutChildren(RecyclerView.Recycler recycler, RecyclerView.State state) {
+        int curWidth = getWidth();
+        if (curWidth >= 900) {
+            lastFullWidth = curWidth;
+        }
+        if (getChildCount() > 0 && lastFullWidth >= 900 && curWidth > 0 && curWidth < lastFullWidth / 2) {
+            return;
+        }
+        super.onLayoutChildren(recycler, state);
     }
 
     @Override

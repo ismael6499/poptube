@@ -158,6 +158,7 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
             holder.recyclerView.setLayoutManager(lm);
             holder.recyclerView.setRecycledViewPool(sharedCardPool);
             holder.recyclerView.setItemViewCacheSize(12);
+            holder.recyclerView.setHasFixedSize(true);
             holder.recyclerView.setItemAnimator(null);
         }
 
