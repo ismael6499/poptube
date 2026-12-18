@@ -125,6 +125,30 @@ public class StreamSelectorTest {
         }
     }
 
+    @Test
+    public void capsQualityAtPreferredLimitAndFallsBackDownTo720pOrNearestHigher() {
+        PlaybackInfo info4k = new PlaybackInfo();
+        info4k.setVideoOnlyStreams(Arrays.asList(
+                video(2160, 60, "vp9", 14_000_000, true, 315),
+                video(1080, 60, "vp9", 4_000_000, true, 303),
+                video(720, 60, "vp9", 2_200_000, true, 302)
+        ));
+        info4k.setAudioStreams(List.of(audio("opus", 160_000, 251)));
+
+        PlayerSettings s1080 = new PlayerSettings();
+        s1080.setPreferredMaxHeight(1080);
+        assertEquals(1080, StreamSelector.selectBest(info4k, s1080, null).video.getHeight());
+
+        PlaybackInfo only720 = new PlaybackInfo();
+        only720.setVideoOnlyStreams(List.of(video(720, 60, "vp9", 2_200_000, true, 302)));
+        only720.setAudioStreams(List.of(audio("opus", 160_000, 251)));
+        assertEquals(720, StreamSelector.selectBest(only720, s1080, null).video.getHeight());
+
+        PlayerSettings s480 = new PlayerSettings();
+        s480.setPreferredMaxHeight(480);
+        assertEquals(720, StreamSelector.selectBest(info4k, s480, null).video.getHeight());
+    }
+
     private static StreamVariant video(int height, int fps, String codec, int bitrate, boolean videoOnly, int itag) {
         StreamVariant v = new StreamVariant();
         v.setUrl("https://example.com/v/" + itag);

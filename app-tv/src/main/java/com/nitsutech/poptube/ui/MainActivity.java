@@ -131,21 +131,34 @@ public class MainActivity extends AppCompatActivity {
     // Navigation Rail
     private LinearLayout mainShell;
     private LinearLayout navRail;
-    private TextView railBrandTitle;
-    private TextView railBrandBadge;
+    private LinearLayout railDynamicGroup;
     private LinearLayout railAccount;
     private ImageView railAccountAvatar;
     private TextView labelAccount;
     private LinearLayout railSearch;
     private LinearLayout railHome;
+    private LinearLayout railShorts;
     private LinearLayout railMusic;
     private LinearLayout railSubscriptions;
+    private LinearLayout railPlaylists;
     private LinearLayout railLibrary;
     private LinearLayout railNowPlaying;
     private LinearLayout railSettings;
+    private FrameLayout railActionDialogOverlay;
+    private TextView railActionDialogTitle;
+    private Button btnRailActionRefresh;
+    private Button btnRailActionMoveUp;
+    private Button btnRailActionMoveDown;
+    private Button btnRailActionCancel;
+    private String activeRailDialogKey = "";
     private List<TextView> railLabels;
     private List<LinearLayout> railButtons;
     private boolean railExpanded = false;
+    private boolean isAsmrBlackMode = false;
+    private int homeRefreshSeed = 0;
+    private int shortsRefreshSeed = 0;
+    private int musicRefreshSeed = 0;
+    private int playlistsRefreshSeed = 0;
 
     // Content Hosts
     private LinearLayout browseContainer;
@@ -407,27 +420,38 @@ public class MainActivity extends AppCompatActivity {
     private void bindViews() {
         mainShell = findViewById(R.id.mainShell);
         navRail = findViewById(R.id.navRail);
-        railBrandTitle = findViewById(R.id.railBrandTitle);
-        railBrandBadge = findViewById(R.id.railBrandBadge);
+        railDynamicGroup = findViewById(R.id.railDynamicGroup);
         railAccount = findViewById(R.id.railAccount);
         railAccountAvatar = findViewById(R.id.railAccountAvatar);
         labelAccount = findViewById(R.id.labelAccount);
         railSearch = findViewById(R.id.railSearch);
         railHome = findViewById(R.id.railHome);
+        railShorts = findViewById(R.id.railShorts);
         railMusic = findViewById(R.id.railMusic);
         railSubscriptions = findViewById(R.id.railSubscriptions);
+        railPlaylists = findViewById(R.id.railPlaylists);
         railLibrary = findViewById(R.id.railLibrary);
         railNowPlaying = findViewById(R.id.railNowPlaying);
         railSettings = findViewById(R.id.railSettings);
 
+        railActionDialogOverlay = findViewById(R.id.railActionDialogOverlay);
+        railActionDialogTitle = findViewById(R.id.railActionDialogTitle);
+        btnRailActionRefresh = findViewById(R.id.btnRailActionRefresh);
+        btnRailActionMoveUp = findViewById(R.id.btnRailActionMoveUp);
+        btnRailActionMoveDown = findViewById(R.id.btnRailActionMoveDown);
+        btnRailActionCancel = findViewById(R.id.btnRailActionCancel);
+
         railButtons = Arrays.asList(
-                railAccount, railSearch, railHome, railMusic, railSubscriptions, railLibrary, railNowPlaying, railSettings);
+                railAccount, railSearch, railHome, railShorts, railMusic,
+                railSubscriptions, railPlaylists, railLibrary, railNowPlaying, railSettings);
         railLabels = Arrays.asList(
                 labelAccount,
                 findViewById(R.id.labelSearch),
                 findViewById(R.id.labelHome),
+                findViewById(R.id.labelShorts),
                 findViewById(R.id.labelMusic),
                 findViewById(R.id.labelSubscriptions),
+                findViewById(R.id.labelPlaylists),
                 findViewById(R.id.labelLibrary),
                 findViewById(R.id.labelNowPlaying),
                 findViewById(R.id.labelSettings)
@@ -614,7 +638,8 @@ public class MainActivity extends AppCompatActivity {
         attachPillFocusTextContrast(
                 btnRetryBrowse, btnCloseDrawer, btnPipExpand, btnPipMove, btnPipClose,
                 btnSkipSegment, btnMediaModePrompt,
-                btnWatchAsGuest, btnConfigOAuth, btnCancelDeviceAuth, btnSaveOAuthAndStart, btnCancelOAuthConfig);
+                btnWatchAsGuest, btnConfigOAuth, btnCancelDeviceAuth, btnSaveOAuthAndStart, btnCancelOAuthConfig,
+                btnRailActionRefresh, btnRailActionMoveUp, btnRailActionMoveDown, btnRailActionCancel);
         attachCircleIconFocusContrast(btnVoiceSearch);
         if (btnTopBrowseSearch != null) {
             btnTopBrowseSearch.setOnClickListener(v -> selectSection(NavigationStack.Section.SEARCH, true));
@@ -658,16 +683,154 @@ public class MainActivity extends AppCompatActivity {
             btn.setOnFocusChangeListener(railFocusListener);
         }
 
+        applyRailSectionOrder();
+
         railAccount.setOnClickListener(v -> openAccountOverlay());
-        railSearch.setOnClickListener(v -> selectSection(NavigationStack.Section.SEARCH, true));
-        railHome.setOnClickListener(v -> selectSection(NavigationStack.Section.HOME, true));
-        railMusic.setOnClickListener(v -> selectSection(NavigationStack.Section.MUSIC, true));
-        railSubscriptions.setOnClickListener(v -> selectSection(NavigationStack.Section.SUBSCRIPTIONS, true));
-        railLibrary.setOnClickListener(v -> selectSection(NavigationStack.Section.LIBRARY, true));
+        bindRailSectionButton(railSearch, "search", NavigationStack.Section.SEARCH);
+        bindRailSectionButton(railHome, "home", NavigationStack.Section.HOME);
+        bindRailSectionButton(railShorts, "shorts", NavigationStack.Section.SHORTS);
+        bindRailSectionButton(railMusic, "music", NavigationStack.Section.MUSIC);
+        bindRailSectionButton(railSubscriptions, "subscriptions", NavigationStack.Section.SUBSCRIPTIONS);
+        bindRailSectionButton(railPlaylists, "playlists", NavigationStack.Section.PLAYLISTS);
+        bindRailSectionButton(railLibrary, "library", NavigationStack.Section.LIBRARY);
         railNowPlaying.setOnClickListener(v -> expandMiniPlayerToFullscreen());
         railSettings.setOnClickListener(v -> selectSection(NavigationStack.Section.SETTINGS, true));
 
+        btnRailActionRefresh.setOnClickListener(v -> {
+            String key = activeRailDialogKey;
+            closeRailActionDialog();
+            refreshSectionFromRailMenu(key);
+        });
+        btnRailActionMoveUp.setOnClickListener(v -> {
+            if (settings.moveRailSection(activeRailDialogKey, -1)) {
+                settingsRepository.save(settings);
+                applyRailSectionOrder();
+            }
+            closeRailActionDialog();
+        });
+        btnRailActionMoveDown.setOnClickListener(v -> {
+            if (settings.moveRailSection(activeRailDialogKey, 1)) {
+                settingsRepository.save(settings);
+                applyRailSectionOrder();
+            }
+            closeRailActionDialog();
+        });
+        btnRailActionCancel.setOnClickListener(v -> closeRailActionDialog());
+
         railHome.requestFocus();
+    }
+
+    private void bindRailSectionButton(LinearLayout btn, String key, NavigationStack.Section section) {
+        btn.setOnClickListener(v -> selectSection(section, true));
+        btn.setOnLongClickListener(v -> {
+            openRailActionDialog(key, section);
+            return true;
+        });
+    }
+
+    private void applyRailSectionOrder() {
+        if (railDynamicGroup == null) {
+            return;
+        }
+        railDynamicGroup.removeAllViews();
+        for (String key : settings.getRailSectionOrder()) {
+            LinearLayout view = getRailButtonForKey(key);
+            if (view != null) {
+                railDynamicGroup.addView(view);
+            }
+        }
+    }
+
+    @Nullable
+    private LinearLayout getRailButtonForKey(String key) {
+        switch (key) {
+            case "search":
+                return railSearch;
+            case "home":
+                return railHome;
+            case "shorts":
+                return railShorts;
+            case "music":
+                return railMusic;
+            case "subscriptions":
+                return railSubscriptions;
+            case "playlists":
+                return railPlaylists;
+            case "library":
+                return railLibrary;
+            default:
+                return null;
+        }
+    }
+
+    private void openRailActionDialog(String key, NavigationStack.Section section) {
+        activeRailDialogKey = key;
+        railActionDialogTitle.setText(getString(R.string.rail_menu_title, getRailTitleForKey(key)));
+        selectSection(section, true);
+        railActionDialogOverlay.setVisibility(View.VISIBLE);
+        syncOverlayFocusContainment();
+        btnRailActionRefresh.requestFocus();
+    }
+
+    private void closeRailActionDialog() {
+        LinearLayout target = getRailButtonForKey(activeRailDialogKey);
+        railActionDialogOverlay.setVisibility(View.GONE);
+        syncOverlayFocusContainment();
+        if (target != null) {
+            target.requestFocus();
+        } else {
+            railHome.requestFocus();
+        }
+    }
+
+    private void refreshSectionFromRailMenu(String key) {
+        switch (key) {
+            case "home":
+                homeRefreshSeed++;
+                selectSection(NavigationStack.Section.HOME, false);
+                break;
+            case "shorts":
+                shortsRefreshSeed++;
+                selectSection(NavigationStack.Section.SHORTS, false);
+                break;
+            case "music":
+                musicRefreshSeed++;
+                selectSection(NavigationStack.Section.MUSIC, false);
+                break;
+            case "playlists":
+                playlistsRefreshSeed++;
+                selectSection(NavigationStack.Section.PLAYLISTS, false);
+                break;
+            case "subscriptions":
+                selectSection(NavigationStack.Section.SUBSCRIPTIONS, false);
+                break;
+            case "library":
+                selectSection(NavigationStack.Section.LIBRARY, false);
+                break;
+            default:
+                reloadCurrentSection();
+                break;
+        }
+    }
+
+    private String getRailTitleForKey(String key) {
+        switch (key) {
+            case "search":
+                return getString(R.string.nav_search);
+            case "shorts":
+                return getString(R.string.nav_shorts);
+            case "music":
+                return getString(R.string.nav_music);
+            case "subscriptions":
+                return getString(R.string.nav_subscriptions);
+            case "playlists":
+                return getString(R.string.nav_playlists);
+            case "library":
+                return getString(R.string.nav_library);
+            case "home":
+            default:
+                return getString(R.string.nav_home);
+        }
     }
 
     private boolean isViewInsideRail(View view) {
@@ -690,10 +853,10 @@ public class MainActivity extends AppCompatActivity {
         navRail.setLayoutParams(lp);
 
         int vis = expanded ? View.VISIBLE : View.GONE;
-        railBrandTitle.setVisibility(vis);
-        railBrandBadge.setVisibility(vis);
         for (TextView label : railLabels) {
-            label.setVisibility(vis);
+            if (label != null) {
+                label.setVisibility(vis);
+            }
         }
     }
 
@@ -792,7 +955,7 @@ public class MainActivity extends AppCompatActivity {
                     playerLoadingSpinner.setVisibility(
                             playbackState == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
                     pillPlayPause.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
-                    if (playbackState == Player.STATE_READY && isMusicSongMode) {
+                    if (playbackState == Player.STATE_READY && isMusicSongMode && !isAsmrBlackMode) {
                         playerBlackCurtain.setVisibility(View.GONE);
                     }
                 });
@@ -804,7 +967,11 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onRenderedFirstFrame() {
-                mainHandler.post(() -> playerBlackCurtain.setVisibility(View.GONE));
+                mainHandler.post(() -> {
+                    if (!isAsmrBlackMode) {
+                        playerBlackCurtain.setVisibility(View.GONE);
+                    }
+                });
             }
 
             @Override
@@ -924,11 +1091,7 @@ public class MainActivity extends AppCompatActivity {
         pillCaptions.setOnClickListener(v -> openCaptionsDrawer());
         pillSpeed.setOnClickListener(v -> openSpeedDrawer());
         pillSleep.setOnClickListener(v -> openSleepTimerDrawer());
-        pillScreenOff.setOnClickListener(v -> {
-            hideOsd();
-            screenOffOverlay.setVisibility(View.VISIBLE);
-            screenOffOverlay.requestFocus();
-        });
+        pillScreenOff.setOnClickListener(v -> toggleAsmrBlackVideoMode());
         pillStats.setOnClickListener(v -> openStatsDrawer());
         pillChapters.setOnClickListener(v -> openChaptersDrawer());
         pillSave.setOnClickListener(v -> openSavePlaylistDrawer());
@@ -949,6 +1112,10 @@ public class MainActivity extends AppCompatActivity {
             public void handleOnBackPressed() {
                 if (accountOverlay.getVisibility() == View.VISIBLE) {
                     closeAccountOverlay();
+                    return;
+                }
+                if (railActionDialogOverlay.getVisibility() == View.VISIBLE) {
+                    closeRailActionDialog();
                     return;
                 }
                 if (playerRightDrawer.getVisibility() == View.VISIBLE) {
@@ -989,8 +1156,10 @@ public class MainActivity extends AppCompatActivity {
     private void applySectionUi(NavigationStack.Section section, boolean focusContent) {
         railSearch.setSelected(section == NavigationStack.Section.SEARCH);
         railHome.setSelected(section == NavigationStack.Section.HOME);
+        railShorts.setSelected(section == NavigationStack.Section.SHORTS);
         railMusic.setSelected(section == NavigationStack.Section.MUSIC);
         railSubscriptions.setSelected(section == NavigationStack.Section.SUBSCRIPTIONS);
+        railPlaylists.setSelected(section == NavigationStack.Section.PLAYLISTS);
         railLibrary.setSelected(section == NavigationStack.Section.LIBRARY);
         railSettings.setSelected(section == NavigationStack.Section.SETTINGS);
 
@@ -1023,6 +1192,14 @@ public class MainActivity extends AppCompatActivity {
                     chipsRecyclerView.requestFocus();
                 }
                 break;
+            case SHORTS:
+                browseContainer.setVisibility(View.VISIBLE);
+                railShorts.setNextFocusRightId(R.id.shelvesRecyclerView);
+                if (btnTopBrowseSearch != null) {
+                    btnTopBrowseSearch.setNextFocusDownId(R.id.shelvesRecyclerView);
+                }
+                loadShortsFeed();
+                break;
             case MUSIC:
                 browseContainer.setVisibility(View.VISIBLE);
                 chipsRecyclerView.setVisibility(View.VISIBLE);
@@ -1043,6 +1220,14 @@ public class MainActivity extends AppCompatActivity {
                     btnTopBrowseSearch.setNextFocusDownId(R.id.shelvesRecyclerView);
                 }
                 loadSubscriptionsFeed();
+                break;
+            case PLAYLISTS:
+                browseContainer.setVisibility(View.VISIBLE);
+                railPlaylists.setNextFocusRightId(R.id.shelvesRecyclerView);
+                if (btnTopBrowseSearch != null) {
+                    btnTopBrowseSearch.setNextFocusDownId(R.id.shelvesRecyclerView);
+                }
+                loadPlaylistsFeed();
                 break;
             case LIBRARY:
                 browseContainer.setVisibility(View.VISIBLE);
@@ -1075,7 +1260,8 @@ public class MainActivity extends AppCompatActivity {
             try {
                 String accessToken = getValidAccessToken();
                 HomeFeedResult result = innerTubeClient.fetchHomeFeed(
-                        accessToken, chipParams, locale.getLanguage(), locale.getCountry());
+                        accessToken, chipParams, locale.getLanguage(), locale.getCountry(),
+                        settings.isHideShorts(), homeRefreshSeed);
                 List<ShelfSection> filtered = filterShelves(result.getShelves());
                 mainHandler.post(() -> {
                     if (token != activeLoadToken || navigationStack.getCurrent() != NavigationStack.Section.HOME) {
@@ -1132,6 +1318,57 @@ public class MainActivity extends AppCompatActivity {
                     }
                 });
             }
+        });
+    }
+
+    private void loadShortsFeed() {
+        final long token = ++activeLoadToken;
+        showBrowseLoading();
+        Locale locale = Locale.getDefault();
+        executor.execute(() -> {
+            HomeFeedResult result = innerTubeClient.fetchShortsFeed(
+                    locale.getLanguage(), locale.getCountry(), shortsRefreshSeed);
+            List<ShelfSection> shelves = result.getShelves();
+            mainHandler.post(() -> {
+                if (token != activeLoadToken || navigationStack.getCurrent() != NavigationStack.Section.SHORTS) {
+                    return;
+                }
+                if (shelves.isEmpty()) {
+                    showBrowseMessage(getString(R.string.section_shorts_empty), true);
+                } else {
+                    hideBrowseStatus();
+                    shelfAdapter.submitList(shelves);
+                }
+            });
+        });
+    }
+
+    private void loadPlaylistsFeed() {
+        final long token = ++activeLoadToken;
+        showBrowseLoading();
+        Locale locale = Locale.getDefault();
+        executor.execute(() -> {
+            String accessToken = getValidAccessToken();
+            HomeFeedResult result = innerTubeClient.fetchPlaylistsFeed(
+                    accessToken, locale.getLanguage(), locale.getCountry(), playlistsRefreshSeed);
+            List<ShelfSection> shelves = new ArrayList<>(result.getShelves());
+            if (accessToken == null) {
+                List<MediaItem> wl = accountRepository.getLocalWatchLater();
+                if (!wl.isEmpty()) {
+                    shelves.add(0, new ShelfSection(getString(R.string.section_library_watch_later), wl));
+                }
+            }
+            mainHandler.post(() -> {
+                if (token != activeLoadToken || navigationStack.getCurrent() != NavigationStack.Section.PLAYLISTS) {
+                    return;
+                }
+                if (shelves.isEmpty()) {
+                    showBrowseMessage(getString(R.string.section_playlists_empty), false);
+                } else {
+                    hideBrowseStatus();
+                    shelfAdapter.submitList(shelves);
+                }
+            });
         });
     }
 
@@ -1330,6 +1567,7 @@ public class MainActivity extends AppCompatActivity {
         }
         currentPlayingMedia = item;
         isMusicSongMode = songMode;
+        isAsmrBlackMode = false;
         hasLyricsAvailable = false;
         isLyricsVisible = false;
         currentChannelExtraShelves = new ArrayList<>();
@@ -1415,8 +1653,12 @@ public class MainActivity extends AppCompatActivity {
                     }
                     playerLoadingSpinner.setVisibility(View.GONE);
                     playerController.applySubtitleStyle(fullPlayerView, settings);
+                    SubtitleTrack channelSub = findChannelSubtitleTrack(info);
                     boolean started = playerController.play(
-                            info, settings, null, null, null, startPosMs, isMusicSongMode);
+                            info, settings, null, null, channelSub, startPosMs, isMusicSongMode);
+                    if (playerController.getExoPlayer() != fullPlayerView.getPlayer()) {
+                        fullPlayerView.setPlayer(playerController.getExoPlayer());
+                    }
                     if (!started) {
                         Toast.makeText(MainActivity.this,
                                 getString(R.string.player_error, "No compatible stream"), Toast.LENGTH_LONG).show();
@@ -1514,6 +1756,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void closePlayerCompletely() {
         isMiniPlayerActive = false;
+        isAsmrBlackMode = false;
         miniPlayerContainer.setVisibility(View.GONE);
         railNowPlaying.setVisibility(View.GONE);
         miniPlayerView.setPlayer(null);
@@ -1534,6 +1777,14 @@ public class MainActivity extends AppCompatActivity {
             View focus = getCurrentFocus();
             if (focus == null || !isDescendantOf(focus, accountOverlay)) {
                 restoreActiveAccountPanelFocus();
+            }
+            return handled;
+        }
+        if (railActionDialogOverlay.getVisibility() == View.VISIBLE && event.getAction() == KeyEvent.ACTION_DOWN) {
+            boolean handled = super.dispatchKeyEvent(event);
+            View focus = getCurrentFocus();
+            if (focus == null || !isDescendantOf(focus, railActionDialogOverlay)) {
+                btnRailActionRefresh.requestFocus();
             }
             return handled;
         }
@@ -1658,13 +1909,40 @@ public class MainActivity extends AppCompatActivity {
             }
             return keyCode == KeyEvent.KEYCODE_DPAD_DOWN && isDescendantOf(next, navRail);
         }
-        if (enclosing == shelvesRecyclerView && keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-            if (chipsRecyclerView.getVisibility() == View.VISIBLE && isDescendantOf(next, chipsRecyclerView)) {
-                return false;
-            }
-            if (chipsRecyclerView.getVisibility() != View.VISIBLE && next != null
-                    && isDescendantOf(next, btnTopBrowseSearch)) {
-                return false;
+        if (enclosing == shelvesRecyclerView || enclosing == osdShelvesRecycler) {
+            int rowPos = findChildAdapterPositionContaining(enclosing, focused);
+            int totalRows = enclosing.getAdapter() != null ? enclosing.getAdapter().getItemCount() : 0;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                if (enclosing == shelvesRecyclerView) {
+                    if (chipsRecyclerView.getVisibility() == View.VISIBLE && isDescendantOf(next, chipsRecyclerView)) {
+                        return false;
+                    }
+                    if (chipsRecyclerView.getVisibility() != View.VISIBLE && next != null
+                            && isDescendantOf(next, btnTopBrowseSearch)) {
+                        return false;
+                    }
+                }
+                if (rowPos > 0 && (next == null || !isDescendantOf(next, enclosing) || isDescendantOf(next, navRail))) {
+                    scrollShelfRowAndFocus(enclosing, rowPos - 1);
+                    return true;
+                }
+                if (enclosing == shelvesRecyclerView && rowPos == 0) {
+                    if (chipsRecyclerView.getVisibility() == View.VISIBLE) {
+                        chipsRecyclerView.requestFocus();
+                    } else if (btnTopBrowseSearch != null) {
+                        btnTopBrowseSearch.requestFocus();
+                    }
+                    return true;
+                }
+            } else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                if (rowPos >= 0 && rowPos < totalRows - 1) {
+                    if (next == null || !isDescendantOf(next, enclosing) || isDescendantOf(next, navRail)) {
+                        scrollShelfRowAndFocus(enclosing, rowPos + 1);
+                        return true;
+                    }
+                    return false;
+                }
+                return true;
             }
         }
         if (next == null || !isDescendantOf(next, enclosing)) {
@@ -1676,6 +1954,37 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         return false;
+    }
+
+    private int findChildAdapterPositionContaining(RecyclerView parent, View descendant) {
+        View child = descendant;
+        while (child != null && child.getParent() instanceof View && child.getParent() != parent) {
+            child = (View) child.getParent();
+        }
+        if (child == null || child.getParent() != parent) {
+            return -1;
+        }
+        return parent.getChildAdapterPosition(child);
+    }
+
+    private void scrollShelfRowAndFocus(RecyclerView parent, int targetRow) {
+        parent.scrollToPosition(targetRow);
+        parent.post(() -> {
+            RecyclerView.ViewHolder vh = parent.findViewHolderForAdapterPosition(targetRow);
+            if (vh != null) {
+                RecyclerView cards = vh.itemView.findViewById(R.id.shelfCardsRecycler);
+                if (cards != null) {
+                    RecyclerView.ViewHolder cardVh = cards.findViewHolderForAdapterPosition(0);
+                    if (cardVh != null) {
+                        cardVh.itemView.requestFocus();
+                        return;
+                    }
+                    cards.requestFocus();
+                    return;
+                }
+                vh.itemView.requestFocus();
+            }
+        });
     }
 
     @Nullable
@@ -2121,7 +2430,12 @@ public class MainActivity extends AppCompatActivity {
     private void handleDrawerOptionClick(DrawerOptionAdapter.OptionItem item) {
         if (activeDrawerMode == DrawerMode.QUALITY) {
             if (item.payload instanceof StreamVariant) {
-                playerController.switchQuality((StreamVariant) item.payload, settings);
+                StreamVariant chosen = (StreamVariant) item.payload;
+                if (settings.isRememberQualityFromPlayer() && chosen.getHeight() > 0) {
+                    settings.setPreferredMaxHeight(chosen.getHeight());
+                    settingsRepository.save(settings);
+                }
+                playerController.switchQuality(chosen, settings);
             } else {
                 PlaybackInfo info = playerController.getCurrentPlaybackInfo();
                 if (info != null) {
@@ -2133,6 +2447,13 @@ public class MainActivity extends AppCompatActivity {
             playerController.setSpeed((Float) item.payload);
         } else if (activeDrawerMode == DrawerMode.CAPTIONS) {
             SubtitleTrack track = item.payload instanceof SubtitleTrack ? (SubtitleTrack) item.payload : null;
+            PlaybackInfo curInfo = playerController.getCurrentPlaybackInfo();
+            String chKey = resolveChannelKey(curInfo);
+            if (!chKey.isEmpty()) {
+                settings.setChannelSubtitlePref(
+                        chKey, track != null, track != null ? track.getLanguageCode() : "");
+                settingsRepository.save(settings);
+            }
             playerController.switchSubtitle(track, settings);
         } else if (activeDrawerMode == DrawerMode.CHAPTERS && item.payload instanceof VideoChapter) {
             playerController.seekToMs(((VideoChapter) item.payload).getStartMs());
@@ -2865,7 +3186,7 @@ public class MainActivity extends AppCompatActivity {
     private void updateAccountRailUi() {
         AccountProfile active = accountRepository.getActiveSignedInAccount();
         if (active == null) {
-            labelAccount.setText(R.string.account_guest_active);
+            labelAccount.setText(R.string.account_sign_in);
             railAccountAvatar.setImageResource(R.drawable.ic_account);
         } else {
             String name = active.getDisplayName() != null && !active.getDisplayName().isEmpty()
@@ -3021,14 +3342,22 @@ public class MainActivity extends AppCompatActivity {
 
     private void syncOverlayFocusContainment() {
         boolean acctOpen = accountOverlay.getVisibility() == View.VISIBLE;
+        boolean railDialogOpen = railActionDialogOverlay != null
+                && railActionDialogOverlay.getVisibility() == View.VISIBLE;
         boolean playerOpen = playerOverlay.getVisibility() == View.VISIBLE;
         boolean drawerOpen = playerRightDrawer.getVisibility() == View.VISIBLE;
         boolean osdOpen = osdContainer.getVisibility() == View.VISIBLE;
 
         mainShell.setDescendantFocusability(
-                (acctOpen || playerOpen) ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS);
+                (acctOpen || playerOpen || railDialogOpen)
+                        ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS);
         miniPlayerContainer.setDescendantFocusability(
-                (acctOpen || playerOpen) ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS);
+                (acctOpen || playerOpen || railDialogOpen)
+                        ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        if (railActionDialogOverlay != null) {
+            railActionDialogOverlay.setDescendantFocusability(
+                    railDialogOpen ? ViewGroup.FOCUS_AFTER_DESCENDANTS : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        }
 
         if (acctOpen) {
             accountPickerPanel.setDescendantFocusability(
@@ -3216,6 +3545,52 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception ignored) {
         }
         return false;
+    }
+
+    private void toggleAsmrBlackVideoMode() {
+        isAsmrBlackMode = !isAsmrBlackMode;
+        if (isAsmrBlackMode) {
+            playerBlackCurtain.setVisibility(View.VISIBLE);
+            hideOsd();
+            Toast.makeText(this, R.string.asmr_black_on, Toast.LENGTH_SHORT).show();
+        } else {
+            playerBlackCurtain.setVisibility(View.GONE);
+            Toast.makeText(this, R.string.asmr_black_off, Toast.LENGTH_SHORT).show();
+        }
+        resetOsdAutoHide();
+    }
+
+    private String resolveChannelKey(@Nullable PlaybackInfo info) {
+        if (info != null && info.getChannelId() != null && !info.getChannelId().isEmpty()) {
+            return info.getChannelId();
+        }
+        if (info != null && info.getChannelName() != null && !info.getChannelName().trim().isEmpty()) {
+            return info.getChannelName().trim().toLowerCase(Locale.ROOT);
+        }
+        if (currentPlayingMedia != null && currentPlayingMedia.getChannelName() != null) {
+            return currentPlayingMedia.getChannelName().trim().toLowerCase(Locale.ROOT);
+        }
+        return "";
+    }
+
+    @Nullable
+    private SubtitleTrack findChannelSubtitleTrack(@NonNull PlaybackInfo info) {
+        String key = resolveChannelKey(info);
+        if (key.isEmpty()) {
+            return null;
+        }
+        PlayerSettings.ChannelSubtitlePref pref = settings.getChannelSubtitlePref(key);
+        if (pref == null || !pref.enabled || info.getSubtitles() == null || info.getSubtitles().isEmpty()) {
+            return null;
+        }
+        String want = pref.languageCode != null ? pref.languageCode.toLowerCase(Locale.ROOT) : "";
+        for (SubtitleTrack st : info.getSubtitles()) {
+            String lang = st.getLanguageCode() != null ? st.getLanguageCode().toLowerCase(Locale.ROOT) : "";
+            if (!want.isEmpty() && (lang.equals(want) || lang.startsWith(want) || want.startsWith(lang))) {
+                return st;
+            }
+        }
+        return info.getSubtitles().get(0);
     }
 
     private int dpToPx(int dp) {

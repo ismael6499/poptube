@@ -12,8 +12,10 @@ public class NavigationStack {
     public enum Section {
         SEARCH,
         HOME,
+        SHORTS,
         MUSIC,
         SUBSCRIPTIONS,
+        PLAYLISTS,
         LIBRARY,
         SETTINGS
     }

@@ -21,63 +21,17 @@
             android:layout_height="match_parent"
             android:background="#141414"
             android:orientation="vertical"
-            android:paddingTop="24dp"
-            android:paddingBottom="24dp"
             android:paddingStart="10dp"
-            android:paddingEnd="10dp">
+            android:paddingTop="20dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="20dp">
 
-            <!-- Brand Header -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginBottom="20dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp">
-
-                <FrameLayout
-                    android:layout_width="32dp"
-                    android:layout_height="22dp"
-                    android:background="@drawable/bg_badge_live">
-
-                    <ImageView
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
-                        android:layout_gravity="center"
-                        android:contentDescription="@string/app_name"
-                        android:src="@drawable/ic_play" />
-                </FrameLayout>
-
-                <TextView
-                    android:id="@+id/railBrandTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:text="@string/app_name"
-                    android:textColor="@color/yt_text_primary"
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/railBrandBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:text="@string/brand_tv_badge"
-                    android:textColor="@color/yt_text_secondary"
-                    android:textSize="11sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-            </LinearLayout>
-
-            <!-- Rail Item: Account Avatar -->
+            <!-- Rail Item: Sign in / Active Account (Top-Left, YouTube TV style) -->
             <LinearLayout
                 android:id="@+id/railAccount"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
-                android:layout_marginBottom="10dp"
+                android:layout_marginBottom="16dp"
                 android:background="@drawable/bg_rail_item"
                 android:clickable="true"
                 android:focusable="true"
@@ -100,165 +54,236 @@
                     android:layout_marginStart="16dp"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="@string/account_guest_active"
+                    android:text="@string/account_sign_in"
                     android:textColor="@color/yt_text_primary"
                     android:textSize="14sp"
+                    android:textStyle="bold"
                     android:visibility="gone" />
             </LinearLayout>
 
-            <!-- Rail Item: Search -->
+            <!-- Dynamic Reorderable Primary Navigation Items -->
             <LinearLayout
-                android:id="@+id/railSearch"
+                android:id="@+id/railDynamicGroup"
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginBottom="6dp"
-                android:background="@drawable/bg_rail_item"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp">
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
 
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:contentDescription="@string/nav_search"
-                    android:src="@drawable/ic_search" />
+                <!-- Rail Item: Search -->
+                <LinearLayout
+                    android:id="@+id/railSearch"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginBottom="4dp"
+                    android:background="@drawable/bg_rail_item"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp">
 
-                <TextView
-                    android:id="@+id/labelSearch"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:text="@string/nav_search"
-                    android:textColor="@color/yt_text_primary"
-                    android:textSize="15sp"
-                    android:visibility="gone" />
-            </LinearLayout>
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:contentDescription="@string/nav_search"
+                        android:src="@drawable/ic_search" />
 
-            <!-- Rail Item: Home -->
-            <LinearLayout
-                android:id="@+id/railHome"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginBottom="6dp"
-                android:background="@drawable/bg_rail_item"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp">
+                    <TextView
+                        android:id="@+id/labelSearch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:text="@string/nav_search"
+                        android:textColor="@color/yt_text_primary"
+                        android:textSize="15sp"
+                        android:visibility="gone" />
+                </LinearLayout>
 
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:contentDescription="@string/nav_home"
-                    android:src="@drawable/ic_home" />
+                <!-- Rail Item: Home -->
+                <LinearLayout
+                    android:id="@+id/railHome"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginBottom="4dp"
+                    android:background="@drawable/bg_rail_item"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp">
 
-                <TextView
-                    android:id="@+id/labelHome"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:text="@string/nav_home"
-                    android:textColor="@color/yt_text_primary"
-                    android:textSize="15sp"
-                    android:visibility="gone" />
-            </LinearLayout>
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:contentDescription="@string/nav_home"
+                        android:src="@drawable/ic_home" />
 
-            <!-- Rail Item: Music -->
-            <LinearLayout
-                android:id="@+id/railMusic"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginBottom="6dp"
-                android:background="@drawable/bg_rail_item"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp">
+                    <TextView
+                        android:id="@+id/labelHome"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:text="@string/nav_home"
+                        android:textColor="@color/yt_text_primary"
+                        android:textSize="15sp"
+                        android:visibility="gone" />
+                </LinearLayout>
 
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:contentDescription="@string/nav_music"
-                    android:src="@drawable/ic_music" />
+                <!-- Rail Item: Shorts -->
+                <LinearLayout
+                    android:id="@+id/railShorts"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginBottom="4dp"
+                    android:background="@drawable/bg_rail_item"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp">
 
-                <TextView
-                    android:id="@+id/labelMusic"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:text="@string/nav_music"
-                    android:textColor="@color/yt_text_primary"
-                    android:textSize="15sp"
-                    android:visibility="gone" />
-            </LinearLayout>
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:contentDescription="@string/nav_shorts"
+                        android:src="@drawable/ic_shorts" />
 
-            <!-- Rail Item: Subscriptions -->
-            <LinearLayout
-                android:id="@+id/railSubscriptions"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginBottom="6dp"
-                android:background="@drawable/bg_rail_item"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp">
+                    <TextView
+                        android:id="@+id/labelShorts"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:text="@string/nav_shorts"
+                        android:textColor="@color/yt_text_primary"
+                        android:textSize="15sp"
+                        android:visibility="gone" />
+                </LinearLayout>
 
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:contentDescription="@string/nav_subscriptions"
-                    android:src="@drawable/ic_subscriptions" />
+                <!-- Rail Item: Music -->
+                <LinearLayout
+                    android:id="@+id/railMusic"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginBottom="4dp"
+                    android:background="@drawable/bg_rail_item"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp">
 
-                <TextView
-                    android:id="@+id/labelSubscriptions"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:text="@string/nav_subscriptions"
-                    android:textColor="@color/yt_text_primary"
-                    android:textSize="15sp"
-                    android:visibility="gone" />
-            </LinearLayout>
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:contentDescription="@string/nav_music"
+                        android:src="@drawable/ic_music" />
 
-            <!-- Rail Item: Library -->
-            <LinearLayout
-                android:id="@+id/railLibrary"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginBottom="6dp"
-                android:background="@drawable/bg_rail_item"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp">
+                    <TextView
+                        android:id="@+id/labelMusic"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:text="@string/nav_music"
+                        android:textColor="@color/yt_text_primary"
+                        android:textSize="15sp"
+                        android:visibility="gone" />
+                </LinearLayout>
 
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:contentDescription="@string/nav_library"
-                    android:src="@drawable/ic_library" />
+                <!-- Rail Item: Subscriptions -->
+                <LinearLayout
+                    android:id="@+id/railSubscriptions"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginBottom="4dp"
+                    android:background="@drawable/bg_rail_item"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp">
 
-                <TextView
-                    android:id="@+id/labelLibrary"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:text="@string/nav_library"
-                    android:textColor="@color/yt_text_primary"
-                    android:textSize="15sp"
-                    android:visibility="gone" />
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:contentDescription="@string/nav_subscriptions"
+                        android:src="@drawable/ic_subscriptions" />
+
+                    <TextView
+                        android:id="@+id/labelSubscriptions"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:text="@string/nav_subscriptions"
+                        android:textColor="@color/yt_text_primary"
+                        android:textSize="15sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <!-- Rail Item: Playlists -->
+                <LinearLayout
+                    android:id="@+id/railPlaylists"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginBottom="4dp"
+                    android:background="@drawable/bg_rail_item"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp">
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:contentDescription="@string/nav_playlists"
+                        android:src="@drawable/ic_playlists" />
+
+                    <TextView
+                        android:id="@+id/labelPlaylists"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:text="@string/nav_playlists"
+                        android:textColor="@color/yt_text_primary"
+                        android:textSize="15sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <!-- Rail Item: Library -->
+                <LinearLayout
+                    android:id="@+id/railLibrary"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginBottom="4dp"
+                    android:background="@drawable/bg_rail_item"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp">
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:contentDescription="@string/nav_library"
+                        android:src="@drawable/ic_library" />
+
+                    <TextView
+                        android:id="@+id/labelLibrary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:text="@string/nav_library"
+                        android:textColor="@color/yt_text_primary"
+                        android:textSize="15sp"
+                        android:visibility="gone" />
+                </LinearLayout>
             </LinearLayout>
 
             <View
@@ -493,7 +518,7 @@
 
                     <EditText
                         android:id="@+id/searchInput"
-                        android:layout_width="520dp"
+                        android:layout_width="430dp"
                         android:layout_height="46dp"
                         android:background="@drawable/bg_search_pill"
                         android:hint="@string/search_hint"
@@ -507,23 +532,23 @@
                         android:textSize="15sp" />
                 </LinearLayout>
 
-                <!-- Centered Compact Keyboard Block -->
+                <!-- Centered YouTube TV Proportional Keyboard Block -->
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="10dp"
                     android:orientation="vertical">
 
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/keyboardGrid"
-                        android:layout_width="360dp"
-                        android:layout_height="158dp" />
+                        android:layout_width="430dp"
+                        android:layout_height="176dp" />
 
                     <LinearLayout
-                        android:layout_width="360dp"
-                        android:layout_height="36dp"
-                        android:layout_marginTop="4dp"
+                        android:layout_width="430dp"
+                        android:layout_height="38dp"
+                        android:layout_marginTop="6dp"
                         android:orientation="horizontal">
 
                         <Button
@@ -607,7 +632,7 @@
                 <TextView
                     android:id="@+id/searchResultsLabel"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                        android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:layout_marginBottom="6dp"
                     android:text="@string/search_results_title"
@@ -685,6 +710,49 @@
                         android:nextFocusRight="@+id/settingsRecyclerView"
                         android:nextFocusUp="@+id/settingsRecyclerView" />
                 </LinearLayout>
+            </LinearLayout>
+
+            <!-- Top-Right YouTube TV Style PopTube Brand Mark -->
+            <LinearLayout
+                android:id="@+id/topRightBrandLogo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|end"
+                android:layout_marginTop="20dp"
+                android:layout_marginEnd="32dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <FrameLayout
+                    android:layout_width="30dp"
+                    android:layout_height="20dp"
+                    android:background="@drawable/bg_badge_live">
+
+                    <ImageView
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/app_name"
+                        android:src="@drawable/ic_play" />
+                </FrameLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/app_name"
+                    android:textColor="@color/yt_text_primary"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:text="@string/brand_tv_badge"
+                    android:textColor="@color/yt_text_secondary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
             </LinearLayout>
         </FrameLayout>
     </LinearLayout>
@@ -1713,6 +1781,98 @@
                     android:textColor="@color/yt_text_primary"
                     android:textSize="14sp" />
             </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Long-Press Rail Menu Action Dialog -->
+    <FrameLayout
+        android:id="@+id/railActionDialogOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#CC000000"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="380dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:background="@color/yt_surface"
+            android:orientation="vertical"
+            android:padding="24dp">
+
+            <TextView
+                android:id="@+id/railActionDialogTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:textColor="@color/yt_text_primary"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnRailActionRefresh"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginBottom="8dp"
+                android:background="@drawable/bg_pill_focus"
+                android:focusable="true"
+                android:nextFocusDown="@+id/btnRailActionMoveUp"
+                android:nextFocusLeft="@+id/btnRailActionRefresh"
+                android:nextFocusRight="@+id/btnRailActionRefresh"
+                android:nextFocusUp="@+id/btnRailActionCancel"
+                android:text="@string/rail_action_refresh"
+                android:textAllCaps="false"
+                android:textColor="@color/yt_text_primary"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btnRailActionMoveUp"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginBottom="8dp"
+                android:background="@drawable/bg_pill_focus"
+                android:focusable="true"
+                android:nextFocusDown="@+id/btnRailActionMoveDown"
+                android:nextFocusLeft="@+id/btnRailActionMoveUp"
+                android:nextFocusRight="@+id/btnRailActionMoveUp"
+                android:nextFocusUp="@+id/btnRailActionRefresh"
+                android:text="@string/rail_action_move_up"
+                android:textAllCaps="false"
+                android:textColor="@color/yt_text_primary"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btnRailActionMoveDown"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginBottom="8dp"
+                android:background="@drawable/bg_pill_focus"
+                android:focusable="true"
+                android:nextFocusDown="@+id/btnRailActionCancel"
+                android:nextFocusLeft="@+id/btnRailActionMoveDown"
+                android:nextFocusRight="@+id/btnRailActionMoveDown"
+                android:nextFocusUp="@+id/btnRailActionMoveUp"
+                android:text="@string/rail_action_move_down"
+                android:textAllCaps="false"
+                android:textColor="@color/yt_text_primary"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btnRailActionCancel"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:background="@drawable/bg_pill_focus"
+                android:focusable="true"
+                android:nextFocusDown="@+id/btnRailActionRefresh"
+                android:nextFocusLeft="@+id/btnRailActionCancel"
+                android:nextFocusRight="@+id/btnRailActionCancel"
+                android:nextFocusUp="@+id/btnRailActionMoveDown"
+                android:text="@string/rail_action_cancel"
+                android:textAllCaps="false"
+                android:textColor="@color/yt_text_primary"
+                android:textSize="14sp" />
         </LinearLayout>
     </FrameLayout>
 

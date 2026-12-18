@@ -16,7 +16,11 @@ import androidx.media3.common.Player;
 import androidx.media3.common.VideoSize;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.ui.CaptionStyleCompat;
 import androidx.media3.ui.PlayerView;
@@ -45,6 +49,7 @@ public class PopTubePlayerController {
     private ExoPlayer exoPlayer;
     private final Player.Listener playerListener;
     private String activeBufferPreset = PlayerSettings.BUFFER_MEDIUM;
+    private String activeDecoderMode = PlayerSettings.DECODER_AUTO;
     private Callback callback;
     private PlaybackInfo currentPlaybackInfo;
     private StreamSelector.SelectedStreams currentSelection;
@@ -93,16 +98,18 @@ public class PopTubePlayerController {
                 }
             }
         };
-        this.exoPlayer = buildExoPlayer(activeBufferPreset);
+        this.exoPlayer = buildExoPlayer(activeBufferPreset, activeDecoderMode);
     }
 
-    private ExoPlayer buildExoPlayer(@NonNull String bufferPreset) {
+    private ExoPlayer buildExoPlayer(@NonNull String bufferPreset, @NonNull String decoderMode) {
         AudioAttributes audioAttributes = new AudioAttributes.Builder()
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
                 .setUsage(C.USAGE_MEDIA)
                 .build();
         DefaultLoadControl loadControl = buildLoadControl(bufferPreset);
-        ExoPlayer player = new ExoPlayer.Builder(this.context)
+        DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this.context)
+                .setMediaCodecSelector(buildCodecSelector(decoderMode));
+        ExoPlayer player = new ExoPlayer.Builder(this.context, renderersFactory)
                 .setLoadControl(loadControl)
                 .setAudioAttributes(audioAttributes, true)
                 .setHandleAudioBecomingNoisy(true)
@@ -110,6 +117,35 @@ public class PopTubePlayerController {
                 .build();
         player.addListener(playerListener);
         return player;
+    }
+
+    private static MediaCodecSelector buildCodecSelector(@NonNull String decoderMode) {
+        if (PlayerSettings.DECODER_AUTO.equals(decoderMode)) {
+            return MediaCodecSelector.DEFAULT;
+        }
+        return (mimeType, requiresSecureDecoder, requiresTunnelingDecoder) -> {
+            java.util.List<MediaCodecInfo> base = MediaCodecSelector.DEFAULT.getDecoderInfos(
+                    mimeType, requiresSecureDecoder, requiresTunnelingDecoder);
+            if (mimeType == null || !mimeType.startsWith("video/") || base.isEmpty()) {
+                return base;
+            }
+            java.util.List<MediaCodecInfo> preferred = new java.util.ArrayList<>();
+            java.util.List<MediaCodecInfo> fallback = new java.util.ArrayList<>();
+            boolean wantSoftware = PlayerSettings.DECODER_SOFTWARE.equals(decoderMode);
+            for (MediaCodecInfo info : base) {
+                if (info.softwareOnly == wantSoftware) {
+                    preferred.add(info);
+                } else {
+                    fallback.add(info);
+                }
+            }
+            if (preferred.isEmpty()) {
+                return base;
+            }
+            java.util.List<MediaCodecInfo> combined = new java.util.ArrayList<>(preferred);
+            combined.addAll(fallback);
+            return combined;
+        };
     }
 
     private static DefaultLoadControl buildLoadControl(@NonNull String preset) {
@@ -150,15 +186,20 @@ public class PopTubePlayerController {
     }
 
     public boolean ensureBufferPreset(@NonNull String preset) {
-        if (activeBufferPreset.equals(preset)) {
+        return ensurePlaybackEngine(preset, activeDecoderMode);
+    }
+
+    public boolean ensurePlaybackEngine(@NonNull String bufferPreset, @NonNull String decoderMode) {
+        if (activeBufferPreset.equals(bufferPreset) && activeDecoderMode.equals(decoderMode)) {
             return false;
         }
-        activeBufferPreset = preset;
+        activeBufferPreset = bufferPreset;
+        activeDecoderMode = decoderMode;
         if (exoPlayer != null) {
             exoPlayer.removeListener(playerListener);
             exoPlayer.release();
         }
-        exoPlayer = buildExoPlayer(preset);
+        exoPlayer = buildExoPlayer(bufferPreset, decoderMode);
         return true;
     }
 
@@ -201,7 +242,7 @@ public class PopTubePlayerController {
             long startPositionMs,
             boolean audioOnly
     ) {
-        ensureBufferPreset(settings.getVideoBufferPreset());
+        ensurePlaybackEngine(settings.getVideoBufferPreset(), settings.getDecoderMode());
         this.currentPlaybackInfo = info;
         this.currentSubtitle = subtitle;
         this.currentSpeed = settings.getDefaultSpeed();

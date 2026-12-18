@@ -110,12 +110,22 @@ public class SettingsCoordinator {
                         "",
                         settings.getPreferredMaxHeight() + "p"));
                 rows.add(new SettingsAdapter.SettingRow(
+                        "remember_quality",
+                        context.getString(R.string.setting_remember_quality_title),
+                        context.getString(R.string.setting_remember_quality_desc),
+                        settings.isRememberQualityFromPlayer() ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
                         "codec",
                         context.getString(R.string.setting_codec_title),
                         "",
                         PlayerSettings.CODEC_AUTO.equals(settings.getPreferredCodec())
                                 ? context.getString(R.string.setting_codec_auto)
                                 : settings.getPreferredCodec().toUpperCase(Locale.ROOT)));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "decoder_mode",
+                        context.getString(R.string.setting_decoder_title),
+                        context.getString(R.string.setting_decoder_desc),
+                        getDecoderLabel(settings.getDecoderMode())));
                 rows.add(new SettingsAdapter.SettingRow(
                         "buffer_size",
                         context.getString(R.string.setting_buffer_title),
@@ -301,8 +311,22 @@ public class SettingsCoordinator {
                 settings.setSeekBackKeyAction((settings.getSeekBackKeyAction() + 1) % 2);
                 break;
             case "max_quality": {
-                int[] heights = {2160, 1440, 1080, 720};
+                int[] heights = {2160, 1440, 1080, 720, 480, 360};
                 settings.setPreferredMaxHeight(nextIntInCycle(heights, settings.getPreferredMaxHeight()));
+                break;
+            }
+            case "remember_quality":
+                settings.setRememberQualityFromPlayer(!settings.isRememberQualityFromPlayer());
+                break;
+            case "decoder_mode": {
+                String[] modes = {
+                        PlayerSettings.DECODER_AUTO,
+                        PlayerSettings.DECODER_HARDWARE,
+                        PlayerSettings.DECODER_SOFTWARE
+                };
+                int idx = Arrays.asList(modes).indexOf(settings.getDecoderMode());
+                settings.setDecoderMode(modes[(idx + 1) % modes.length]);
+                host.onBufferPresetChanged();
                 break;
             }
             case "codec": {
@@ -576,6 +600,18 @@ public class SettingsCoordinator {
             case PlayerSettings.BUFFER_MEDIUM:
             default:
                 return context.getString(R.string.buffer_medium);
+        }
+    }
+
+    private String getDecoderLabel(String mode) {
+        switch (mode) {
+            case PlayerSettings.DECODER_HARDWARE:
+                return context.getString(R.string.decoder_hardware);
+            case PlayerSettings.DECODER_SOFTWARE:
+                return context.getString(R.string.decoder_software);
+            case PlayerSettings.DECODER_AUTO:
+            default:
+                return context.getString(R.string.decoder_auto);
         }
     }
 }

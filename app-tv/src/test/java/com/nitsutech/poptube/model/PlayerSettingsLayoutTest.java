@@ -43,4 +43,17 @@ public class PlayerSettingsLayoutTest {
         settings.resetOsdLayoutDefaults();
         assertEquals(1, settings.getOsdButtonIndexInZone("queue"));
     }
+
+    @Test
+    public void remembersPerChannelSubtitlesAndReordersRail() {
+        PlayerSettings settings = new PlayerSettings();
+        settings.setChannelSubtitlePref("UC_MrBeast2", true, "es");
+        PlayerSettings.ChannelSubtitlePref pref = settings.getChannelSubtitlePref("UC_MrBeast2");
+        assertTrue(pref.enabled);
+        assertEquals("es", pref.languageCode);
+
+        int homeIdx = settings.getRailSectionOrder().indexOf("home");
+        assertTrue(settings.moveRailSection("shorts", -1));
+        assertEquals(homeIdx, settings.getRailSectionOrder().indexOf("shorts"));
+    }
 }

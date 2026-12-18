@@ -218,9 +218,21 @@ public final class StreamSelector {
                 withinLimit.add(v);
             }
         }
-        List<StreamVariant> pool = withinLimit.isEmpty() ? candidates : withinLimit;
+        if (withinLimit.isEmpty()) {
+            return Collections.min(candidates, (a, b) -> {
+                int heightCmp = Integer.compare(a.getHeight(), b.getHeight());
+                if (heightCmp != 0) {
+                    return heightCmp;
+                }
+                int codecCmp = Integer.compare(codecRank(b.getCodec(), preferredCodec), codecRank(a.getCodec(), preferredCodec));
+                if (codecCmp != 0) {
+                    return codecCmp;
+                }
+                return Integer.compare(b.getBitrate(), a.getBitrate());
+            });
+        }
 
-        return Collections.max(pool, (a, b) -> {
+        return Collections.max(withinLimit, (a, b) -> {
             int heightCmp = Integer.compare(a.getHeight(), b.getHeight());
             if (heightCmp != 0) {
                 return heightCmp;

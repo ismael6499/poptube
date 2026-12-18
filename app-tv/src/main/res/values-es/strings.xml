@@ -242,6 +242,25 @@
     <string name="buffer_high">Alto</string>
     <string name="buffer_very_high">Muy alto</string>
     <string name="top_search_hint">Buscar en YouTube</string>
+    <string name="nav_shorts">Shorts</string>
+    <string name="nav_playlists">Playlists</string>
+    <string name="account_sign_in">Iniciar sesión</string>
+    <string name="setting_decoder_title">Decodificador de video</string>
+    <string name="setting_decoder_desc">Elegí entre decodificación por hardware o software alternativo.</string>
+    <string name="decoder_auto">Automático (Default)</string>
+    <string name="decoder_hardware">Solo Hardware</string>
+    <string name="decoder_software">Software</string>
+    <string name="setting_remember_quality_title">Recordar calidad elegida</string>
+    <string name="setting_remember_quality_desc">Guarda la calidad que elegís dentro del reproductor como tope por defecto.</string>
+    <string name="rail_menu_title">Menú: %1$s</string>
+    <string name="rail_action_refresh">Refrescar contenido</string>
+    <string name="rail_action_move_up">Mover arriba</string>
+    <string name="rail_action_move_down">Mover abajo</string>
+    <string name="rail_action_cancel">Cancelar</string>
+    <string name="section_shorts_empty">Todavía no hay Shorts cargados.</string>
+    <string name="section_playlists_empty">No hay playlists disponibles todavía.</string>
+    <string name="asmr_black_on">Pantalla negra activada (el audio continúa)</string>
+    <string name="asmr_black_off">Video restaurado</string>
     <string name="state_on">ACTIVADO</string>
     <string name="state_off">DESACTIVADO</string>
 </resources>

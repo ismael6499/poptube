@@ -55,8 +55,8 @@ for (const file of layoutFiles) {
 
 const mainLayout = fs.readFileSync(path.join(layoutDir, 'activity_main.xml'), 'utf8');
 const requiredIds = [
-    'navRail', 'railSearch', 'railHome', 'railMusic', 'railSubscriptions', 'railLibrary', 'railSettings',
-    'btnTopBrowseSearch', 'chipsRecyclerView', 'shelvesRecyclerView', 'searchContainer', 'keyboardGrid', 'btnVoiceSearch',
+    'navRail', 'railSearch', 'railHome', 'railShorts', 'railMusic', 'railSubscriptions', 'railPlaylists', 'railLibrary', 'railSettings',
+    'railDynamicGroup', 'topRightBrandLogo', 'btnTopBrowseSearch', 'chipsRecyclerView', 'shelvesRecyclerView', 'searchContainer', 'keyboardGrid', 'btnVoiceSearch',
     'playerOverlay', 'playerView', 'silentStatusPill', 'osdContainer', 'osdSeekBar',
     'osdHeaderGroup', 'osdControlsGroup', 'osdShelvesContainer', 'osdShelvesRecycler',
     'osdLeftPillGroup', 'osdRightPillGroup', 'pillMediaMode', 'pillDescription',

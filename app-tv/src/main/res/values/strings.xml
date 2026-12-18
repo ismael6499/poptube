@@ -242,6 +242,25 @@
     <string name="buffer_high">High</string>
     <string name="buffer_very_high">Very High</string>
     <string name="top_search_hint">Search YouTube</string>
+    <string name="nav_shorts">Shorts</string>
+    <string name="nav_playlists">Playlists</string>
+    <string name="account_sign_in">Sign in</string>
+    <string name="setting_decoder_title">Video Decoder Mode</string>
+    <string name="setting_decoder_desc">Switch between hardware accelerated decoding or software fallback.</string>
+    <string name="decoder_auto">Auto (Default)</string>
+    <string name="decoder_hardware">Hardware Only</string>
+    <string name="decoder_software">Software Fallback</string>
+    <string name="setting_remember_quality_title">Remember Player Quality</string>
+    <string name="setting_remember_quality_desc">Save quality picked inside the player as the new default limit.</string>
+    <string name="rail_menu_title">Menu: %1$s</string>
+    <string name="rail_action_refresh">Refresh content</string>
+    <string name="rail_action_move_up">Move up</string>
+    <string name="rail_action_move_down">Move down</string>
+    <string name="rail_action_cancel">Cancel</string>
+    <string name="section_shorts_empty">No Shorts loaded yet.</string>
+    <string name="section_playlists_empty">No playlists available yet.</string>
+    <string name="asmr_black_on">Black video mode enabled (audio continues)</string>
+    <string name="asmr_black_off">Video restored</string>
     <string name="state_on">ON</string>
     <string name="state_off">OFF</string>
 </resources>

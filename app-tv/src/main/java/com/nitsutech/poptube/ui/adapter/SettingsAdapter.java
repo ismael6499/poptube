@@ -94,7 +94,12 @@ public class SettingsAdapter extends RecyclerView.Adapter<SettingsAdapter.Settin
             holder.desc.setVisibility(View.VISIBLE);
             holder.desc.setText(row.description);
         }
-        holder.value.setText(row.valueText);
+        if (row.valueText == null || row.valueText.trim().isEmpty()) {
+            holder.value.setVisibility(View.GONE);
+        } else {
+            holder.value.setVisibility(View.VISIBLE);
+            holder.value.setText(row.valueText);
+        }
         holder.itemView.setOnClickListener(v -> {
             int pos = holder.getBindingAdapterPosition();
             if (pos != RecyclerView.NO_POSITION && listener != null) {

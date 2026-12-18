@@ -48,6 +48,27 @@ public class PlayerSettings implements Serializable {
     public static final String BUFFER_HIGH = "high";
     public static final String BUFFER_VERY_HIGH = "very_high";
 
+    public static final String DECODER_AUTO = "auto";
+    public static final String DECODER_HARDWARE = "hardware";
+    public static final String DECODER_SOFTWARE = "software";
+
+    public static class ChannelSubtitlePref implements Serializable {
+        public boolean enabled;
+        public String languageCode;
+
+        public ChannelSubtitlePref() {
+        }
+
+        public ChannelSubtitlePref(boolean enabled, String languageCode) {
+            this.enabled = enabled;
+            this.languageCode = languageCode == null ? "" : languageCode;
+        }
+    }
+
+    private static final List<String> DEFAULT_RAIL_ORDER = Arrays.asList(
+            "search", "home", "shorts", "music", "subscriptions", "playlists", "library"
+    );
+
     public static final String SCALE_COMPACT = "compact";
     public static final String SCALE_NORMAL = "normal";
     public static final String SCALE_LARGE = "large";
@@ -107,6 +128,10 @@ public class PlayerSettings implements Serializable {
     private boolean loungeCastEnabled = false;
     private String preferredAudioLanguage = AUDIO_LANG_ORIGINAL;
     private String videoBufferPreset = BUFFER_MEDIUM;
+    private String decoderMode = DECODER_AUTO;
+    private boolean rememberQualityFromPlayer = true;
+    private Map<String, ChannelSubtitlePref> channelSubtitles = new LinkedHashMap<>();
+    private List<String> railSectionOrder = new ArrayList<>(DEFAULT_RAIL_ORDER);
 
     // Configurable OSD buttons & global UI scale preferences
     private List<String> osdLeftButtons = new ArrayList<>(DEFAULT_LEFT_BUTTONS);
@@ -316,6 +341,62 @@ public class PlayerSettings implements Serializable {
 
     public void setVideoBufferPreset(String videoBufferPreset) {
         this.videoBufferPreset = videoBufferPreset == null ? BUFFER_MEDIUM : videoBufferPreset;
+    }
+
+    public String getDecoderMode() {
+        return decoderMode == null || decoderMode.isEmpty() ? DECODER_AUTO : decoderMode;
+    }
+
+    public void setDecoderMode(String decoderMode) {
+        this.decoderMode = decoderMode == null ? DECODER_AUTO : decoderMode;
+    }
+
+    public boolean isRememberQualityFromPlayer() {
+        return rememberQualityFromPlayer;
+    }
+
+    public void setRememberQualityFromPlayer(boolean rememberQualityFromPlayer) {
+        this.rememberQualityFromPlayer = rememberQualityFromPlayer;
+    }
+
+    public ChannelSubtitlePref getChannelSubtitlePref(String channelKey) {
+        if (channelSubtitles == null || channelKey == null || channelKey.isEmpty()) {
+            return null;
+        }
+        return channelSubtitles.get(channelKey);
+    }
+
+    public void setChannelSubtitlePref(String channelKey, boolean enabled, String languageCode) {
+        if (channelKey == null || channelKey.isEmpty()) {
+            return;
+        }
+        if (channelSubtitles == null) {
+            channelSubtitles = new LinkedHashMap<>();
+        }
+        channelSubtitles.put(channelKey, new ChannelSubtitlePref(enabled, languageCode));
+    }
+
+    public List<String> getRailSectionOrder() {
+        if (railSectionOrder == null) {
+            railSectionOrder = new ArrayList<>(DEFAULT_RAIL_ORDER);
+        }
+        for (String key : DEFAULT_RAIL_ORDER) {
+            if (!railSectionOrder.contains(key)) {
+                railSectionOrder.add(key);
+            }
+        }
+        return railSectionOrder;
+    }
+
+    public boolean moveRailSection(String key, int delta) {
+        List<String> order = getRailSectionOrder();
+        int idx = order.indexOf(key);
+        int nextIdx = idx + delta;
+        if (idx < 0 || nextIdx < 0 || nextIdx >= order.size()) {
+            return false;
+        }
+        Collections.swap(order, idx, nextIdx);
+        return true;
     }
 
     public List<String> getOsdLeftButtons() {

@@ -47,7 +47,7 @@ public class InnerTubeClient {
     private static final String SUGGEST_URL = "https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&q=";
     private static final String LIVE_HUB_BROWSE_ID = "UC4R8DWoMoI7CAwX8_LjQHig";
     private static final MediaType JSON_MEDIA_TYPE = MediaType.parse("application/json; charset=utf-8");
-    private static final ExecutorService PARALLEL_POOL = Executors.newFixedThreadPool(4);
+    private static final ExecutorService PARALLEL_POOL = Executors.newFixedThreadPool(8);
 
     private final OkHttpClient httpClient;
     private final Gson gson = new Gson();
@@ -61,7 +61,7 @@ public class InnerTubeClient {
     }
 
     public HomeFeedResult fetchHomeFeed(String chipParams, String languageCode, String countryCode) throws IOException {
-        return fetchHomeFeed(null, chipParams, languageCode, countryCode);
+        return fetchHomeFeed(null, chipParams, languageCode, countryCode, false, 0);
     }
 
     public HomeFeedResult fetchHomeFeed(
@@ -70,9 +70,20 @@ public class InnerTubeClient {
             String languageCode,
             String countryCode
     ) throws IOException {
+        return fetchHomeFeed(accessToken, chipParams, languageCode, countryCode, false, 0);
+    }
+
+    public HomeFeedResult fetchHomeFeed(
+            String accessToken,
+            String chipParams,
+            String languageCode,
+            String countryCode,
+            boolean hideShorts,
+            int refreshSeed
+    ) throws IOException {
         String activeChip = chipParams == null ? CHIP_ALL : chipParams;
 
-        if (accessToken != null && !accessToken.isEmpty() && !isSyntheticChip(activeChip)) {
+        if (accessToken != null && !accessToken.isEmpty() && !isSyntheticChip(activeChip) && refreshSeed == 0) {
             JsonObject payload = buildWebContextPayload(languageCode, countryCode);
             payload.addProperty("browseId", "FEwhat_to_watch");
             if (!activeChip.isEmpty()) {
@@ -95,7 +106,70 @@ public class InnerTubeClient {
             return buildCategoryHomeFeed(activeChip, languageCode, countryCode);
         }
 
-        return buildDefaultUnauthenticatedHome(defaultHomeChips(activeChip), languageCode, countryCode);
+        return buildDefaultUnauthenticatedHome(
+                defaultHomeChips(activeChip), languageCode, countryCode, hideShorts, refreshSeed);
+    }
+
+    public HomeFeedResult fetchShortsFeed(String languageCode, String countryCode, int refreshSeed) {
+        HomeFeedResult res = new HomeFeedResult();
+        String[] queriesA = {"#shorts trending", "#shorts funny viral", "#shorts music dance"};
+        String[] queriesB = {"#shorts gaming", "#shorts tech gadgets", "#shorts sports skills"};
+        String q1 = queriesA[Math.abs(refreshSeed) % queriesA.length];
+        String q2 = queriesB[Math.abs(refreshSeed) % queriesB.length];
+        CompletableFuture<ShelfSection> f1 = CompletableFuture.supplyAsync(() -> {
+            try {
+                List<MediaItem> items = search(q1, languageCode, countryCode);
+                return items.isEmpty() ? null : new ShelfSection("Shorts \u00B7 Trending", items);
+            } catch (Exception e) {
+                return null;
+            }
+        }, PARALLEL_POOL);
+        CompletableFuture<ShelfSection> f2 = CompletableFuture.supplyAsync(() -> {
+            try {
+                List<MediaItem> items = search(q2, languageCode, countryCode);
+                return items.isEmpty() ? null : new ShelfSection("Shorts \u00B7 Highlights", items);
+            } catch (Exception e) {
+                return null;
+            }
+        }, PARALLEL_POOL);
+        List<ShelfSection> shelves = new ArrayList<>();
+        ShelfSection s1 = f1.join();
+        ShelfSection s2 = f2.join();
+        if (s1 != null) shelves.add(s1);
+        if (s2 != null) shelves.add(s2);
+        res.setShelves(shelves);
+        return res;
+    }
+
+    public HomeFeedResult fetchPlaylistsFeed(
+            String accessToken,
+            String languageCode,
+            String countryCode,
+            int refreshSeed
+    ) {
+        HomeFeedResult res = new HomeFeedResult();
+        List<ShelfSection> shelves = new ArrayList<>();
+        if (accessToken != null && !accessToken.isEmpty()) {
+            ShelfSection watchLater = fetchBrowseShelf(accessToken, "VLWL", "Watch Later", languageCode, countryCode);
+            if (watchLater != null && !watchLater.getItems().isEmpty()) {
+                shelves.add(watchLater);
+            }
+            ShelfSection liked = fetchBrowseShelf(accessToken, "VLLL", "Liked Videos", languageCode, countryCode);
+            if (liked != null && !liked.getItems().isEmpty()) {
+                shelves.add(liked);
+            }
+        }
+        String[] playlistQueries = {"top music playlist mix", "best coding documentary series"};
+        String pq = playlistQueries[Math.abs(refreshSeed) % playlistQueries.length];
+        try {
+            List<MediaItem> featured = search(pq, languageCode, countryCode);
+            if (!featured.isEmpty()) {
+                shelves.add(new ShelfSection("Featured Playlists & Mixes", featured));
+            }
+        } catch (Exception ignored) {
+        }
+        res.setShelves(shelves);
+        return res;
     }
 
     public HomeFeedResult fetchSubscriptionsFeed(
@@ -524,20 +598,36 @@ public class InnerTubeClient {
     private HomeFeedResult buildDefaultUnauthenticatedHome(
             List<CategoryChip> chips,
             String languageCode,
-            String countryCode
+            String countryCode,
+            boolean hideShorts,
+            int refreshSeed
     ) {
         HomeFeedResult out = new HomeFeedResult();
         out.setChips(chips);
         String regionLabel = countryCode != null && !countryCode.isEmpty() ? countryCode : "US";
+        String[] popVariants = {"trending videos " + regionLabel, "popular videos today " + regionLabel, "viral videos " + regionLabel};
+        String popQuery = popVariants[Math.abs(refreshSeed) % popVariants.length];
 
         CompletableFuture<ShelfSection> fPopular = CompletableFuture.supplyAsync(() -> {
             try {
-                List<MediaItem> items = search("trending videos " + regionLabel, languageCode, countryCode);
+                List<MediaItem> items = search(popQuery, languageCode, countryCode);
                 return items.isEmpty() ? null : new ShelfSection("Recommended", items);
             } catch (Exception e) {
                 return null;
             }
         }, PARALLEL_POOL);
+
+        CompletableFuture<ShelfSection> fShorts = hideShorts
+                ? CompletableFuture.completedFuture(null)
+                : CompletableFuture.supplyAsync(() -> {
+                    try {
+                        String sq = refreshSeed % 2 == 0 ? "#shorts trending" : "#shorts viral funny";
+                        List<MediaItem> items = search(sq, languageCode, countryCode);
+                        return items.isEmpty() ? null : new ShelfSection("Shorts", items);
+                    } catch (Exception e) {
+                        return null;
+                    }
+                }, PARALLEL_POOL);
 
         CompletableFuture<ShelfSection> fLive = CompletableFuture.supplyAsync(() -> {
             try {
@@ -550,7 +640,8 @@ public class InnerTubeClient {
 
         CompletableFuture<ShelfSection> fMusic = CompletableFuture.supplyAsync(() -> {
             try {
-                List<MediaItem> items = search("official music video", languageCode, countryCode);
+                String mq = refreshSeed % 2 == 0 ? "official music video" : "top hits music 2026";
+                List<MediaItem> items = search(mq, languageCode, countryCode);
                 return items.isEmpty() ? null : new ShelfSection("Music", items);
             } catch (Exception e) {
                 return null;
@@ -595,7 +686,7 @@ public class InnerTubeClient {
 
         List<ShelfSection> shelves = new ArrayList<>();
         for (CompletableFuture<ShelfSection> f : Arrays.asList(
-                fPopular, fLive, fMusic, fGaming, fTech, fEntertainment, fSports)) {
+                fPopular, fShorts, fLive, fMusic, fGaming, fTech, fEntertainment, fSports)) {
             ShelfSection s = f.join();
             if (s != null) {
                 shelves.add(s);
@@ -655,7 +746,8 @@ public class InnerTubeClient {
                 secondaryTitle = "Top Plays";
                 break;
             default:
-                return buildDefaultUnauthenticatedHome(result.getChips(), languageCode, countryCode);
+                return buildDefaultUnauthenticatedHome(
+                        result.getChips(), languageCode, countryCode, false, 0);
         }
 
         CompletableFuture<ShelfSection> fPrimary = CompletableFuture.supplyAsync(() -> {
