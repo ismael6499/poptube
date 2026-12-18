@@ -158,7 +158,7 @@ public class InnerTubeClient {
                 }
             }
             List<CompletableFuture<List<MediaItem>>> recFutures = new ArrayList<>();
-            int maxSeeds = Math.min(3, seeds.size());
+            int maxSeeds = Math.min(5, seeds.size());
             for (int i = 0; i < maxSeeds; i++) {
                 String sid = seeds.get((i + Math.abs(refreshSeed)) % seeds.size());
                 recFutures.add(CompletableFuture.supplyAsync(
@@ -485,12 +485,12 @@ public class InnerTubeClient {
         Set<String> seedSet = new LinkedHashSet<>();
         if (historyVideoIds != null) {
             for (String hid : historyVideoIds) {
-                if (hid != null && !hid.isEmpty() && seedSet.add(hid) && seeds.size() < 2) {
+                if (hid != null && !hid.isEmpty() && seedSet.add(hid) && seeds.size() < 4) {
                     seeds.add(hid);
                 }
             }
         }
-        for (int i = 0; i < liked.size() && seeds.size() < 4; i++) {
+        for (int i = 0; i < liked.size() && seeds.size() < 6; i++) {
             String lid = liked.get((i + Math.abs(refreshSeed)) % liked.size()).getVideoId();
             if (lid != null && !lid.isEmpty() && seedSet.add(lid)) {
                 seeds.add(lid);
@@ -529,7 +529,15 @@ public class InnerTubeClient {
             }
         }
 
-        List<MediaItem> recommended = interleaveDiverseItems(recVideoLists, 2, 32);
+        List<MediaItem> recommended = interleaveDiverseItems(recVideoLists, 2, 40);
+        if (!recVideoLists.isEmpty() && historyVideoIds != null && !historyVideoIds.isEmpty()) {
+            int histCount = Math.min(historyVideoIds.size(), Math.min(4, recVideoLists.size()));
+            List<MediaItem> becauseWatched = interleaveDiverseItems(recVideoLists.subList(0, histCount), 2, 24);
+            if (becauseWatched.size() >= 6) {
+                personalShelves.add(new ShelfSection("Because You Watched", becauseWatched));
+                usedTitles.add("because you watched");
+            }
+        }
         if (!recommended.isEmpty()) {
             personalShelves.add(new ShelfSection("Recommended For You", recommended));
             usedTitles.add("recommended for you");
@@ -537,7 +545,8 @@ public class InnerTubeClient {
 
         List<MediaItem> diverseSubs = applyPerChannelCap(subVideos, 3, 30);
         if (!diverseSubs.isEmpty()) {
-            personalShelves.add(new ShelfSection("From Your Subscriptions", diverseSubs));
+            personalShelves.add(new ShelfSection("Recently Uploaded", diverseSubs));
+            usedTitles.add("recently uploaded");
             usedTitles.add("from your subscriptions");
         }
 
@@ -583,6 +592,38 @@ public class InnerTubeClient {
         } catch (Exception e) {
             return new ArrayList<>();
         }
+    }
+
+    /**
+     * Fetches additional related items (used to extend a shelf row while the user scrolls it).
+     * Items already in {@code existingIds} are skipped.
+     */
+    public List<MediaItem> fetchMoreRelated(
+            List<String> seedVideoIds,
+            Set<String> existingIds,
+            boolean shortsOnly,
+            String languageCode,
+            String countryCode,
+            int maxItems
+    ) {
+        List<CompletableFuture<List<MediaItem>>> futures = new ArrayList<>();
+        for (String sid : seedVideoIds) {
+            futures.add(CompletableFuture.supplyAsync(
+                    () -> fetchRelatedNextItems(sid, languageCode, countryCode), PARALLEL_POOL));
+        }
+        List<List<MediaItem>> lists = new ArrayList<>();
+        for (CompletableFuture<List<MediaItem>> f : futures) {
+            List<MediaItem> filtered = new ArrayList<>();
+            for (MediaItem m : f.join()) {
+                if (m.getVideoId() == null || existingIds.contains(m.getVideoId())
+                        || m.isShortForm() != shortsOnly) {
+                    continue;
+                }
+                filtered.add(m);
+            }
+            lists.add(filtered);
+        }
+        return interleaveDiverseItems(lists, 3, maxItems);
     }
 
     private static List<MediaItem> applyPerChannelCap(List<MediaItem> source, int maxPerChannel, int totalCap) {

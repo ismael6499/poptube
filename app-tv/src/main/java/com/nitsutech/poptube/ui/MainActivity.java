@@ -3054,8 +3054,114 @@ public class MainActivity extends AppCompatActivity {
         if (rowCards == null) {
             return false;
         }
-        return stepHorizontalRecyclerFocus(rowCards, focused, keyCode, repeatCount, 185L, true,
-                this::restoreSectionRailFocus);
+        return stepShelfRow(rowCards, focused, keyCode, repeatCount);
+    }
+
+    private final java.util.Set<ShelfSection> rowsLoadingMore = new java.util.HashSet<>();
+    private final java.util.Set<ShelfSection> rowsExhausted = new java.util.HashSet<>();
+
+    /**
+     * Steps focus one card at a time inside a Home/Shorts shelf, keeping the focused card in the
+     * first or second slot of the row (it only drifts toward the end when no more cards can load).
+     */
+    private boolean stepShelfRow(RecyclerView row, View focused, int keyCode, int repeatCount) {
+        int pos = findChildAdapterPositionContaining(row, focused);
+        int count = row.getAdapter() != null ? row.getAdapter().getItemCount() : 0;
+        if (pos < 0 || !(row.getLayoutManager() instanceof LinearLayoutManager)) {
+            return false;
+        }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && pos <= 0) {
+            restoreSectionRailFocus();
+            return true;
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastSearchHorizontalNavMs < 185L) {
+            return true;
+        }
+        lastSearchHorizontalNavMs = now;
+        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && count - pos <= 10) {
+            maybeLoadMoreShelfRow(row);
+        }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && pos >= count - 1) {
+            return true;
+        }
+        int target = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? pos + 1 : pos - 1;
+        int stride = focused.getWidth();
+        ViewGroup.LayoutParams lp = focused.getLayoutParams();
+        if (lp instanceof ViewGroup.MarginLayoutParams) {
+            stride += ((ViewGroup.MarginLayoutParams) lp).leftMargin
+                    + ((ViewGroup.MarginLayoutParams) lp).rightMargin;
+        }
+        int offset = target <= 0 ? 0 : stride;
+        ((LinearLayoutManager) row.getLayoutManager()).scrollToPositionWithOffset(target, offset);
+        focusRowPositionWhenReady(row, target, 0);
+        return true;
+    }
+
+    private void focusRowPositionWhenReady(RecyclerView row, int position, int attempt) {
+        row.post(() -> {
+            RecyclerView.ViewHolder vh = row.findViewHolderForAdapterPosition(position);
+            if (vh != null) {
+                vh.itemView.requestFocus();
+            } else if (attempt < 5) {
+                mainHandler.postDelayed(() -> focusRowPositionWhenReady(row, position, attempt + 1), 30L);
+            }
+        });
+    }
+
+    private void maybeLoadMoreShelfRow(RecyclerView row) {
+        View itemView = shelvesRecyclerView.findContainingItemView(row);
+        int shelfPos = itemView != null ? shelvesRecyclerView.getChildAdapterPosition(itemView) : -1;
+        List<ShelfSection> shelves = shelfAdapter.getShelvesSnapshot();
+        if (shelfPos < 0 || shelfPos >= shelves.size()) {
+            return;
+        }
+        ShelfSection section = shelves.get(shelfPos);
+        if (rowsLoadingMore.contains(section) || rowsExhausted.contains(section)
+                || section.getItems().isEmpty()) {
+            return;
+        }
+        if (!(row.getAdapter() instanceof com.nitsutech.poptube.ui.adapter.VideoCardAdapter)) {
+            return;
+        }
+        rowsLoadingMore.add(section);
+        final List<MediaItem> current = new ArrayList<>(section.getItems());
+        final boolean shortsOnly = current.get(0).isShortForm();
+        final Locale locale = Locale.getDefault();
+        executor.execute(() -> {
+            java.util.Set<String> existing = new java.util.HashSet<>();
+            for (MediaItem m : current) {
+                if (m.getVideoId() != null) {
+                    existing.add(m.getVideoId());
+                }
+            }
+            List<String> seeds = new ArrayList<>();
+            for (int i = current.size() - 1; i >= 0 && seeds.size() < 4; i -= 3) {
+                if (current.get(i).getVideoId() != null) {
+                    seeds.add(current.get(i).getVideoId());
+                }
+            }
+            List<MediaItem> more = new ArrayList<>();
+            try {
+                more = innerTubeClient.fetchMoreRelated(
+                        seeds, existing, shortsOnly, locale.getLanguage(), locale.getCountry(), 24);
+            } catch (Exception e) {
+                Log.e("PopTube", "loadMoreShelfRow failed", e);
+            }
+            final List<MediaItem> result = more;
+            mainHandler.post(() -> {
+                rowsLoadingMore.remove(section);
+                if (result.isEmpty()) {
+                    rowsExhausted.add(section);
+                    return;
+                }
+                section.getItems().addAll(result);
+                RecyclerView.Adapter<?> ad = row.getAdapter();
+                if (ad instanceof com.nitsutech.poptube.ui.adapter.VideoCardAdapter) {
+                    ((com.nitsutech.poptube.ui.adapter.VideoCardAdapter) ad).appendItems(result);
+                }
+            });
+        });
     }
 
     /**
