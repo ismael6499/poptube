@@ -496,7 +496,7 @@ public class InnerTubeClient {
                 seeds.add(lid);
             }
         }
-        for (int i = 0; i < subVideos.size() && seeds.size() < 3; i++) {
+        for (int i = 0; i < subVideos.size() && seeds.size() < 8; i++) {
             String sid = subVideos.get(i).getVideoId();
             if (sid != null && !sid.isEmpty() && seedSet.add(sid)) {
                 seeds.add(sid);
@@ -510,7 +510,10 @@ public class InnerTubeClient {
         }
         List<List<MediaItem>> recVideoLists = new ArrayList<>();
         List<List<MediaItem>> recShortLists = new ArrayList<>();
+        List<Boolean> recFromHistory = new ArrayList<>();
+        int nfIdx = 0;
         for (CompletableFuture<List<MediaItem>> nf : nextFutures) {
+            boolean fromHistory = historyVideoIds != null && historyVideoIds.contains(seeds.get(nfIdx++));
             List<MediaItem> raw = nf.join();
             List<MediaItem> vids = new ArrayList<>();
             List<MediaItem> shs = new ArrayList<>();
@@ -523,21 +526,40 @@ public class InnerTubeClient {
             }
             if (!vids.isEmpty()) {
                 recVideoLists.add(vids);
+                recFromHistory.add(fromHistory);
             }
             if (!shs.isEmpty()) {
                 recShortLists.add(shs);
             }
         }
 
-        List<MediaItem> recommended = interleaveDiverseItems(recVideoLists, 2, 40);
-        if (!recVideoLists.isEmpty() && historyVideoIds != null && !historyVideoIds.isEmpty()) {
-            int histCount = Math.min(historyVideoIds.size(), Math.min(4, recVideoLists.size()));
-            List<MediaItem> becauseWatched = interleaveDiverseItems(recVideoLists.subList(0, histCount), 2, 24);
-            if (becauseWatched.size() >= 6) {
-                personalShelves.add(new ShelfSection("Because You Watched", becauseWatched));
-                usedTitles.add("because you watched");
-            }
+        List<List<MediaItem>> histLists = new ArrayList<>();
+        List<List<MediaItem>> otherLists = new ArrayList<>();
+        for (int i = 0; i < recVideoLists.size(); i++) {
+            (recFromHistory.get(i) ? histLists : otherLists).add(recVideoLists.get(i));
         }
+        List<MediaItem> becauseWatched = interleaveDiverseItems(histLists, 2, 24);
+        Set<String> bwIds = new LinkedHashSet<>();
+        if (becauseWatched.size() >= 6) {
+            for (MediaItem m : becauseWatched) {
+                bwIds.add(m.getVideoId());
+            }
+            personalShelves.add(new ShelfSection("Because You Watched", becauseWatched));
+            usedTitles.add("because you watched");
+        }
+        // Recommended For You: built from likes/subscription seeds and never repeats the shelf above
+        List<List<MediaItem>> recSources = otherLists.isEmpty() ? histLists : otherLists;
+        List<List<MediaItem>> dedupedSources = new ArrayList<>();
+        for (List<MediaItem> src : recSources) {
+            List<MediaItem> d = new ArrayList<>();
+            for (MediaItem m : src) {
+                if (!bwIds.contains(m.getVideoId())) {
+                    d.add(m);
+                }
+            }
+            dedupedSources.add(d);
+        }
+        List<MediaItem> recommended = interleaveDiverseItems(dedupedSources, 2, 40);
         if (!recommended.isEmpty()) {
             personalShelves.add(new ShelfSection("Recommended For You", recommended));
             usedTitles.add("recommended for you");
