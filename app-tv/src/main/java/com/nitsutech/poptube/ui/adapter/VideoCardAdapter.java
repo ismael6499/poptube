@@ -28,10 +28,17 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
     private final List<MediaItem> items = new ArrayList<>();
     private final boolean squareCards;
     private final OnMediaClickListener listener;
+    private float cardScaleFactor = 1.0f;
+    private float textScaleFactor = 1.0f;
 
     public VideoCardAdapter(boolean squareCards, OnMediaClickListener listener) {
         this.squareCards = squareCards;
         this.listener = listener;
+    }
+
+    public void setScaleFactors(float cardScaleFactor, float textScaleFactor) {
+        this.cardScaleFactor = cardScaleFactor;
+        this.textScaleFactor = textScaleFactor;
     }
 
     public void submitList(List<MediaItem> newItems) {
@@ -47,7 +54,29 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
     public CardViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         int layoutId = squareCards ? R.layout.item_square_card : R.layout.item_video_card;
         View view = LayoutInflater.from(parent.getContext()).inflate(layoutId, parent, false);
-        return new CardViewHolder(view);
+        CardViewHolder holder = new CardViewHolder(view);
+        if (Math.abs(cardScaleFactor - 1.0f) > 0.01f) {
+            ViewGroup.LayoutParams cardLp = view.getLayoutParams();
+            if (cardLp != null && cardLp.width > 0) {
+                cardLp.width = Math.round(cardLp.width * cardScaleFactor);
+                view.setLayoutParams(cardLp);
+            }
+            ViewGroup.LayoutParams thumbLp = holder.thumbnail.getLayoutParams();
+            if (thumbLp != null) {
+                if (thumbLp.width > 0) {
+                    thumbLp.width = Math.round(thumbLp.width * cardScaleFactor);
+                }
+                if (thumbLp.height > 0) {
+                    thumbLp.height = Math.round(thumbLp.height * cardScaleFactor);
+                }
+                holder.thumbnail.setLayoutParams(thumbLp);
+            }
+        }
+        if (Math.abs(textScaleFactor - 1.0f) > 0.01f) {
+            holder.title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f * textScaleFactor);
+            holder.subtitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f * textScaleFactor);
+        }
+        return holder;
     }
 
     @Override

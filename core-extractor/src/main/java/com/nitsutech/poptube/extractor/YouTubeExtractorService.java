@@ -147,8 +147,22 @@ public class YouTubeExtractorService {
             v.setAudioOnly(true);
             v.setItag(as.getItag());
             if (as.getAudioLocale() != null) {
-                v.setLanguage(as.getAudioLocale().getDisplayLanguage());
+                v.setLanguageCode(as.getAudioLocale().getLanguage());
             }
+            String trackName = as.getAudioTrackName();
+            if (trackName != null && !trackName.isEmpty()) {
+                v.setLanguage(trackName);
+            } else if (as.getAudioLocale() != null) {
+                v.setLanguage(as.getAudioLocale().getDisplayName());
+            }
+            if (as.getAudioTrackId() != null) {
+                v.setAudioTrackId(as.getAudioTrackId());
+            }
+            boolean isOrig = (as.getAudioTrackType() != null
+                    && as.getAudioTrackType().name().equalsIgnoreCase("ORIGINAL"))
+                    || (trackName != null && trackName.toLowerCase().contains("original"))
+                    || as.getAudioTrackId() == null;
+            v.setAudioOriginal(isOrig);
             out.add(v);
         }
         return out;

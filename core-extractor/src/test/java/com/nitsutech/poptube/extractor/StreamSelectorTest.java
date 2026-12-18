@@ -53,6 +53,53 @@ public class StreamSelectorTest {
         assertEquals(720, selected.video.getHeight());
     }
 
+    @Test
+    public void prefersOriginalAudioOverEqualBitrateDubs() {
+        PlaybackInfo info = new PlaybackInfo();
+        StreamVariant v1080 = video(1080, 60, "vp9", 4_000_000, true, 303);
+        info.setVideoOnlyStreams(List.of(v1080));
+
+        StreamVariant arabic = audioWithLang("opus", 160_000, 251, "ar", "Arabic", false, false);
+        StreamVariant original = audioWithLang("opus", 160_000, 251, "en", "English (original)", true, true);
+        StreamVariant spanish = audioWithLang("opus", 160_000, 251, "es", "Spanish", false, false);
+        info.setAudioStreams(Arrays.asList(arabic, spanish, original));
+
+        PlayerSettings settings = new PlayerSettings();
+        settings.setPreferredAudioLanguage(PlayerSettings.AUDIO_LANG_ORIGINAL);
+
+        StreamSelector.SelectedStreams selected = StreamSelector.selectBest(info, settings, null);
+        assertNotNull(selected.audio);
+        assertEquals("en", selected.audio.getLanguageCode());
+        assertTrue(selected.audio.isAudioOriginal());
+    }
+
+    @Test
+    public void prefersConfiguredAudioLanguageWhenSet() {
+        PlaybackInfo info = new PlaybackInfo();
+        info.setVideoOnlyStreams(List.of(video(1080, 60, "vp9", 4_000_000, true, 303)));
+
+        StreamVariant original = audioWithLang("opus", 160_000, 251, "en", "English (original)", true, true);
+        StreamVariant spanish = audioWithLang("opus", 160_000, 251, "es", "Spanish (Mexico)", false, false);
+        info.setAudioStreams(Arrays.asList(original, spanish));
+
+        PlayerSettings settings = new PlayerSettings();
+        settings.setPreferredAudioLanguage("es");
+
+        StreamSelector.SelectedStreams selected = StreamSelector.selectBest(info, settings, null);
+        assertNotNull(selected.audio);
+        assertEquals("es", selected.audio.getLanguageCode());
+    }
+
+    @Test
+    public void displayLabelNeverDuplicatesFps() {
+        StreamVariant v = video(1080, 60, "vp9", 4_000_000, true, 303);
+        v.setResolution("1080p60");
+        assertEquals("1080p60 \u00B7 VP9", v.getDisplayLabel());
+
+        StreamVariant vNoFpsSuffix = video(1080, 60, "av1", 3_500_000, true, 399);
+        assertEquals("1080p60 \u00B7 AV1", vNoFpsSuffix.getDisplayLabel());
+    }
+
     private static StreamVariant video(int height, int fps, String codec, int bitrate, boolean videoOnly, int itag) {
         StreamVariant v = new StreamVariant();
         v.setUrl("https://example.com/v/" + itag);
@@ -74,6 +121,17 @@ public class StreamSelectorTest {
         a.setBitrate(bitrate);
         a.setAudioOnly(true);
         a.setItag(itag);
+        return a;
+    }
+
+    private static StreamVariant audioWithLang(String codec, int bitrate, int itag,
+                                               String langCode, String label,
+                                               boolean isOriginal, boolean isDefault) {
+        StreamVariant a = audio(codec, bitrate, itag);
+        a.setLanguageCode(langCode);
+        a.setResolution(label);
+        a.setAudioOriginal(isOriginal);
+        a.setAudioDefault(isDefault);
         return a;
     }
 }

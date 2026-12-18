@@ -742,8 +742,17 @@
             android:id="@+id/playerView"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            app:keep_content_on_player_reset="false"
             app:resize_mode="fit"
+            app:shutter_background_color="#000000"
             app:use_controller="false" />
+
+        <View
+            android:id="@+id/playerBlackCurtain"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#000000"
+            android:visibility="gone" />
 
         <!-- YouTube Music TV Song-Mode Stage (Dynamic Backdrop + Square Cover + Synced Lyrics) -->
         <FrameLayout
@@ -849,6 +858,25 @@
             android:indeterminateTint="@color/yt_red"
             android:visibility="gone" />
 
+        <!-- Floating 5s Media Mode Prompt (Song / Video / Lyrics) -->
+        <Button
+            android:id="@+id/btnMediaModePrompt"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="44dp"
+            android:layout_marginBottom="40dp"
+            android:background="@drawable/bg_pill_focus"
+            android:focusable="true"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:text="@string/player_pill_media_mode"
+            android:textAllCaps="false"
+            android:textColor="@color/yt_text_primary"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <!-- Floating Skip Segment Pill (SponsorBlock SKIP_BUTTON mode) -->
         <Button
             android:id="@+id/btnSkipSegment"
@@ -894,14 +922,15 @@
 
             <!-- Top Gradient Info -->
             <LinearLayout
+                android:id="@+id/osdHeaderGroup"
                 android:layout_width="match_parent"
                 android:layout_height="170dp"
                 android:layout_gravity="top"
                 android:background="@drawable/bg_osd_top_gradient"
                 android:orientation="vertical"
-                android:paddingStart="44dp"
+                android:paddingStart="36dp"
                 android:paddingTop="32dp"
-                android:paddingEnd="44dp">
+                android:paddingEnd="36dp">
 
                 <TextView
                     android:id="@+id/osdVideoTitle"
@@ -922,16 +951,17 @@
                     android:textSize="14sp" />
             </LinearLayout>
 
-            <!-- Bottom Gradient Scrub Bar + Centered YouTube TV Transport + Up Next -->
+            <!-- Phase 1: Bottom Timeline + Configurable Transport & Action Pills -->
             <LinearLayout
+                android:id="@+id/osdControlsGroup"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_gravity="bottom"
                 android:background="@drawable/bg_osd_bottom_gradient"
                 android:orientation="vertical"
-                android:paddingStart="44dp"
+                android:paddingStart="36dp"
                 android:paddingTop="68dp"
-                android:paddingEnd="44dp"
+                android:paddingEnd="36dp"
                 android:paddingBottom="18dp">
 
                 <!-- Timestamps directly above SeekBar ends (YouTube TV style) -->
@@ -975,11 +1005,12 @@
                         android:layout_height="24dp"
                         android:focusable="true"
                         android:max="1000"
-                        android:paddingStart="0dp"
-                        android:paddingEnd="0dp"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
                         android:progressDrawable="@drawable/bg_yt_seekbar"
                         android:splitTrack="false"
-                        android:thumb="@drawable/ic_seek_thumb" />
+                        android:thumb="@drawable/ic_seek_thumb"
+                        android:thumbOffset="7dp" />
                 </FrameLayout>
 
                 <!-- Focused action label above transport row -->
@@ -1000,15 +1031,15 @@
                     android:visibility="invisible"
                     tools:text="Quality" />
 
-                <!-- YouTube TV 3-Column Uniform Controls Row (Zero overlap) -->
+                <!-- YouTube TV 3-Column Configurable Controls Row -->
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="54dp"
+                    android:layout_height="60dp"
                     android:layout_marginTop="4dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <!-- Left Grouped Circular Icons -->
+                    <!-- Left Configurable Pill Group -->
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -1017,72 +1048,87 @@
                         android:orientation="horizontal">
 
                         <LinearLayout
+                            android:id="@+id/osdLeftPillGroup"
                             android:layout_width="wrap_content"
-                            android:layout_height="44dp"
+                            android:layout_height="wrap_content"
                             android:background="@drawable/bg_osd_pill_group"
                             android:gravity="center_vertical"
+                            android:minHeight="44dp"
                             android:orientation="horizontal"
-                            android:paddingStart="4dp"
-                            android:paddingEnd="4dp">
+                            android:paddingStart="6dp"
+                            android:paddingTop="4dp"
+                            android:paddingEnd="6dp"
+                            android:paddingBottom="4dp">
 
                             <ImageButton
-                                android:id="@+id/pillSongVideo"
-                                android:layout_width="34dp"
-                                android:layout_height="34dp"
-                                android:layout_marginEnd="3dp"
-                                android:background="@drawable/bg_circle_button"
-                                android:contentDescription="@string/player_pill_song_video"
+                                android:id="@+id/pillMediaMode"
+                                android:layout_width="36dp"
+                                android:layout_height="36dp"
+                                android:layout_marginEnd="2dp"
+                                android:background="@drawable/bg_osd_icon_transparent"
+                                android:contentDescription="@string/player_pill_media_mode"
                                 android:focusable="true"
                                 android:src="@drawable/ic_song_video" />
 
                             <ImageButton
                                 android:id="@+id/pillQueue"
-                                android:layout_width="34dp"
-                                android:layout_height="34dp"
-                                android:layout_marginEnd="3dp"
-                                android:background="@drawable/bg_circle_button"
+                                android:layout_width="36dp"
+                                android:layout_height="36dp"
+                                android:layout_marginEnd="2dp"
+                                android:background="@drawable/bg_osd_icon_transparent"
                                 android:contentDescription="@string/player_pill_queue"
                                 android:focusable="true"
                                 android:src="@drawable/ic_queue_music" />
 
                             <ImageButton
-                                android:id="@+id/pillLyrics"
-                                android:layout_width="34dp"
-                                android:layout_height="34dp"
-                                android:layout_marginEnd="3dp"
-                                android:background="@drawable/bg_circle_button"
-                                android:contentDescription="@string/player_pill_lyrics"
+                                android:id="@+id/pillDescription"
+                                android:layout_width="36dp"
+                                android:layout_height="36dp"
+                                android:layout_marginEnd="2dp"
+                                android:background="@drawable/bg_osd_icon_transparent"
+                                android:contentDescription="@string/player_pill_description"
                                 android:focusable="true"
-                                android:src="@drawable/ic_lyrics" />
-
-                            <ImageButton
-                                android:id="@+id/pillPip"
-                                android:layout_width="34dp"
-                                android:layout_height="34dp"
-                                android:layout_marginEnd="3dp"
-                                android:background="@drawable/bg_circle_button"
-                                android:contentDescription="@string/player_pill_pip"
-                                android:focusable="true"
-                                android:src="@drawable/ic_pip_btn" />
+                                android:src="@drawable/ic_description" />
 
                             <ImageButton
                                 android:id="@+id/pillChapters"
-                                android:layout_width="34dp"
-                                android:layout_height="34dp"
-                                android:layout_marginEnd="3dp"
-                                android:background="@drawable/bg_circle_button"
+                                android:layout_width="36dp"
+                                android:layout_height="36dp"
+                                android:layout_marginEnd="2dp"
+                                android:background="@drawable/bg_osd_icon_transparent"
                                 android:contentDescription="@string/player_pill_chapters"
                                 android:focusable="true"
-                                android:src="@drawable/ic_chapters" />
+                                android:src="@drawable/ic_chapters"
+                                android:visibility="gone" />
+
+                            <ImageButton
+                                android:id="@+id/pillAudioLang"
+                                android:layout_width="36dp"
+                                android:layout_height="36dp"
+                                android:layout_marginEnd="2dp"
+                                android:background="@drawable/bg_osd_icon_transparent"
+                                android:contentDescription="@string/player_pill_audio_lang"
+                                android:focusable="true"
+                                android:src="@drawable/ic_language" />
 
                             <ImageButton
                                 android:id="@+id/pillSave"
-                                android:layout_width="34dp"
-                                android:layout_height="34dp"
-                                android:background="@drawable/bg_circle_button"
+                                android:layout_width="36dp"
+                                android:layout_height="36dp"
+                                android:layout_marginEnd="2dp"
+                                android:background="@drawable/bg_osd_icon_transparent"
                                 android:contentDescription="@string/player_pill_save"
                                 android:focusable="true"
                                 android:src="@drawable/ic_playlist_add" />
+
+                            <ImageButton
+                                android:id="@+id/pillPip"
+                                android:layout_width="36dp"
+                                android:layout_height="36dp"
+                                android:background="@drawable/bg_osd_icon_transparent"
+                                android:contentDescription="@string/player_pill_pip"
+                                android:focusable="true"
+                                android:src="@drawable/ic_pip_btn" />
                         </LinearLayout>
                     </LinearLayout>
 
@@ -1090,6 +1136,8 @@
                     <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_marginEnd="8dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
@@ -1097,7 +1145,7 @@
                             android:id="@+id/pillPrev"
                             android:layout_width="40dp"
                             android:layout_height="40dp"
-                            android:layout_marginEnd="14dp"
+                            android:layout_marginEnd="10dp"
                             android:background="@drawable/bg_circle_button"
                             android:contentDescription="@string/player_up_next"
                             android:focusable="true"
@@ -1116,14 +1164,14 @@
                             android:id="@+id/pillNext"
                             android:layout_width="40dp"
                             android:layout_height="40dp"
-                            android:layout_marginStart="14dp"
+                            android:layout_marginStart="10dp"
                             android:background="@drawable/bg_circle_button"
                             android:contentDescription="@string/player_up_next"
                             android:focusable="true"
                             android:src="@drawable/ic_next" />
                     </LinearLayout>
 
-                    <!-- Right Grouped Circular Icons -->
+                    <!-- Right Configurable Pill Group -->
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -1132,20 +1180,24 @@
                         android:orientation="horizontal">
 
                         <LinearLayout
+                            android:id="@+id/osdRightPillGroup"
                             android:layout_width="wrap_content"
-                            android:layout_height="44dp"
+                            android:layout_height="wrap_content"
                             android:background="@drawable/bg_osd_pill_group"
                             android:gravity="center_vertical"
+                            android:minHeight="44dp"
                             android:orientation="horizontal"
-                            android:paddingStart="4dp"
-                            android:paddingEnd="4dp">
+                            android:paddingStart="6dp"
+                            android:paddingTop="4dp"
+                            android:paddingEnd="6dp"
+                            android:paddingBottom="4dp">
 
                             <ImageButton
                                 android:id="@+id/pillLike"
                                 android:layout_width="36dp"
                                 android:layout_height="36dp"
-                                android:layout_marginEnd="3dp"
-                                android:background="@drawable/bg_circle_button"
+                                android:layout_marginEnd="2dp"
+                                android:background="@drawable/bg_osd_icon_transparent"
                                 android:contentDescription="@string/player_pill_like"
                                 android:focusable="true"
                                 android:src="@drawable/ic_thumb_up" />
@@ -1154,8 +1206,8 @@
                                 android:id="@+id/pillDislike"
                                 android:layout_width="36dp"
                                 android:layout_height="36dp"
-                                android:layout_marginEnd="3dp"
-                                android:background="@drawable/bg_circle_button"
+                                android:layout_marginEnd="2dp"
+                                android:background="@drawable/bg_osd_icon_transparent"
                                 android:contentDescription="@string/player_pill_dislike"
                                 android:focusable="true"
                                 android:src="@drawable/ic_thumb_down" />
@@ -1164,8 +1216,8 @@
                                 android:id="@+id/pillComments"
                                 android:layout_width="36dp"
                                 android:layout_height="36dp"
-                                android:layout_marginEnd="3dp"
-                                android:background="@drawable/bg_circle_button"
+                                android:layout_marginEnd="2dp"
+                                android:background="@drawable/bg_osd_icon_transparent"
                                 android:contentDescription="@string/player_pill_comments"
                                 android:focusable="true"
                                 android:src="@drawable/ic_comment" />
@@ -1174,47 +1226,57 @@
                                 android:id="@+id/pillQuality"
                                 android:layout_width="36dp"
                                 android:layout_height="36dp"
-                                android:layout_marginEnd="3dp"
-                                android:background="@drawable/bg_circle_button"
+                                android:layout_marginEnd="2dp"
+                                android:background="@drawable/bg_osd_icon_transparent"
                                 android:contentDescription="@string/player_pill_quality"
                                 android:focusable="true"
                                 android:src="@drawable/ic_quality" />
 
                             <ImageButton
-                                android:id="@+id/pillSpeed"
-                                android:layout_width="36dp"
-                                android:layout_height="36dp"
-                                android:layout_marginEnd="3dp"
-                                android:background="@drawable/bg_circle_button"
-                                android:contentDescription="@string/player_pill_speed"
-                                android:focusable="true"
-                                android:src="@drawable/ic_speed" />
-
-                            <ImageButton
                                 android:id="@+id/pillCaptions"
                                 android:layout_width="36dp"
                                 android:layout_height="36dp"
-                                android:layout_marginEnd="3dp"
-                                android:background="@drawable/bg_circle_button"
+                                android:layout_marginEnd="2dp"
+                                android:background="@drawable/bg_osd_icon_transparent"
                                 android:contentDescription="@string/player_pill_captions"
                                 android:focusable="true"
                                 android:src="@drawable/ic_captions" />
 
                             <ImageButton
-                                android:id="@+id/pillSleepTimer"
+                                android:id="@+id/pillSpeed"
                                 android:layout_width="36dp"
                                 android:layout_height="36dp"
-                                android:layout_marginEnd="3dp"
-                                android:background="@drawable/bg_circle_button"
-                                android:contentDescription="@string/player_pill_sleep_timer"
+                                android:layout_marginEnd="2dp"
+                                android:background="@drawable/bg_osd_icon_transparent"
+                                android:contentDescription="@string/player_pill_speed"
+                                android:focusable="true"
+                                android:src="@drawable/ic_speed" />
+
+                            <ImageButton
+                                android:id="@+id/pillSleep"
+                                android:layout_width="36dp"
+                                android:layout_height="36dp"
+                                android:layout_marginEnd="2dp"
+                                android:background="@drawable/bg_osd_icon_transparent"
+                                android:contentDescription="@string/player_pill_sleep"
                                 android:focusable="true"
                                 android:src="@drawable/ic_sleep_timer" />
+
+                            <ImageButton
+                                android:id="@+id/pillScreenOff"
+                                android:layout_width="36dp"
+                                android:layout_height="36dp"
+                                android:layout_marginEnd="2dp"
+                                android:background="@drawable/bg_osd_icon_transparent"
+                                android:contentDescription="@string/player_pill_screen_off"
+                                android:focusable="true"
+                                android:src="@drawable/ic_screen_off" />
 
                             <ImageButton
                                 android:id="@+id/pillStats"
                                 android:layout_width="36dp"
                                 android:layout_height="36dp"
-                                android:background="@drawable/bg_circle_button"
+                                android:background="@drawable/bg_osd_icon_transparent"
                                 android:contentDescription="@string/player_pill_stats"
                                 android:focusable="true"
                                 android:src="@drawable/ic_stats" />
@@ -1222,11 +1284,36 @@
                     </LinearLayout>
                 </LinearLayout>
 
+                <TextView
+                    android:id="@+id/osdRelatedHint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/player_related_hint"
+                    android:textColor="@color/yt_text_secondary"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- Phase 2: YouTube TV Dedicated Related & Mix Shelves Mode (Shown on DPAD_DOWN from controls) -->
+            <LinearLayout
+                android:id="@+id/osdShelvesContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
+                android:background="@drawable/bg_osd_bottom_gradient"
+                android:orientation="vertical"
+                android:paddingStart="36dp"
+                android:paddingTop="80dp"
+                android:paddingEnd="36dp"
+                android:paddingBottom="22dp"
+                android:visibility="gone">
+
                 <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/osdUpNextRecycler"
+                    android:id="@+id/osdShelvesRecycler"
                     android:layout_width="match_parent"
-                    android:layout_height="170dp"
-                    android:layout_marginTop="8dp" />
+                    android:layout_height="265dp" />
             </LinearLayout>
         </FrameLayout>
 
@@ -1275,14 +1362,21 @@
                     android:textSize="13sp" />
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/drawerStatsBody"
+            <ScrollView
+                android:id="@+id/drawerStatsScroll"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:lineSpacingExtra="6dp"
-                android:textColor="@color/yt_text_secondary"
-                android:textSize="14sp"
-                android:visibility="gone" />
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/drawerStatsBody"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingExtra="6dp"
+                    android:textColor="@color/yt_text_secondary"
+                    android:textSize="14sp" />
+            </ScrollView>
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/drawerOptionsRecycler"

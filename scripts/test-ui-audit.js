@@ -58,7 +58,10 @@ const requiredIds = [
     'navRail', 'railSearch', 'railHome', 'railMusic', 'railSubscriptions', 'railLibrary', 'railSettings',
     'chipsRecyclerView', 'shelvesRecyclerView', 'searchContainer', 'keyboardGrid', 'btnVoiceSearch',
     'playerOverlay', 'playerView', 'silentStatusPill', 'osdContainer', 'osdSeekBar',
-    'osdUpNextRecycler', 'playerRightDrawer', 'miniPlayerContainer'
+    'osdHeaderGroup', 'osdControlsGroup', 'osdShelvesContainer', 'osdShelvesRecycler',
+    'osdLeftPillGroup', 'osdRightPillGroup', 'pillMediaMode', 'pillDescription',
+    'pillAudioLang', 'pillSpeed', 'pillSleep', 'pillScreenOff', 'pillStats',
+    'btnMediaModePrompt', 'playerRightDrawer', 'drawerStatsScroll', 'miniPlayerContainer'
 ];
 for (const id of requiredIds) {
     if (!mainLayout.includes(`@+id/${id}`)) {

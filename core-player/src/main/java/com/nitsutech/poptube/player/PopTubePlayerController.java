@@ -35,6 +35,7 @@ public class PopTubePlayerController {
     public interface Callback {
         void onPlaybackStateChanged(int playbackState, boolean isPlaying);
         void onVideoSizeChanged(int width, int height);
+        void onRenderedFirstFrame();
         void onPlayerError(@NonNull String message);
         void onMediaEnded();
     }
@@ -87,6 +88,13 @@ public class PopTubePlayerController {
             }
 
             @Override
+            public void onRenderedFirstFrame() {
+                if (callback != null) {
+                    callback.onRenderedFirstFrame();
+                }
+            }
+
+            @Override
             public void onPlayerError(@NonNull PlaybackException error) {
                 if (callback != null) {
                     callback.onPlayerError(error.getMessage() != null ? error.getMessage() : "Playback error");
@@ -122,13 +130,25 @@ public class PopTubePlayerController {
             long startPositionMs,
             boolean audioOnly
     ) {
+        return play(info, settings, explicitQuality, null, subtitle, startPositionMs, audioOnly);
+    }
+
+    public boolean play(
+            @NonNull PlaybackInfo info,
+            @NonNull PlayerSettings settings,
+            @Nullable StreamVariant explicitQuality,
+            @Nullable StreamVariant explicitAudio,
+            @Nullable SubtitleTrack subtitle,
+            long startPositionMs,
+            boolean audioOnly
+    ) {
         this.currentPlaybackInfo = info;
         this.currentSubtitle = subtitle;
         this.currentSpeed = settings.getDefaultSpeed();
         this.audioOnlyMode = audioOnly;
         this.currentSelection = audioOnly
-                ? StreamSelector.selectAudioOnly(info)
-                : StreamSelector.selectBest(info, settings, explicitQuality);
+                ? StreamSelector.selectAudioOnly(info, settings)
+                : StreamSelector.selectBest(info, settings, explicitQuality, explicitAudio);
 
         MediaSource source = MediaSourceFactoryHelper.buildMediaSource(context, info, currentSelection, subtitle);
         if (source == null) {
@@ -154,7 +174,22 @@ public class PopTubePlayerController {
         }
         long pos = Math.max(0L, exoPlayer.getCurrentPosition());
         boolean wasPlaying = exoPlayer.isPlaying();
-        boolean ok = play(currentPlaybackInfo, settings, variant, currentSubtitle, pos);
+        StreamVariant curAudio = currentSelection != null ? currentSelection.audio : null;
+        boolean ok = play(currentPlaybackInfo, settings, variant, curAudio, currentSubtitle, pos, audioOnlyMode);
+        if (ok) {
+            exoPlayer.setPlayWhenReady(wasPlaying);
+        }
+        return ok;
+    }
+
+    public boolean switchAudioTrack(@NonNull StreamVariant audioVariant, @NonNull PlayerSettings settings) {
+        if (currentPlaybackInfo == null) {
+            return false;
+        }
+        long pos = Math.max(0L, exoPlayer.getCurrentPosition());
+        boolean wasPlaying = exoPlayer.isPlaying();
+        StreamVariant curVideo = currentSelection != null ? currentSelection.video : null;
+        boolean ok = play(currentPlaybackInfo, settings, curVideo, audioVariant, currentSubtitle, pos, audioOnlyMode);
         if (ok) {
             exoPlayer.setPlayWhenReady(wasPlaying);
         }
@@ -247,6 +282,14 @@ public class PopTubePlayerController {
 
     public void resume() {
         exoPlayer.play();
+    }
+
+    public void clearCurrentPlayback() {
+        exoPlayer.stop();
+        exoPlayer.clearMediaItems();
+        this.currentPlaybackInfo = null;
+        this.currentSelection = null;
+        this.currentSubtitle = null;
     }
 
     public void release() {

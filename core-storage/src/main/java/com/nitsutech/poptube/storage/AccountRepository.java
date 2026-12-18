@@ -27,6 +27,7 @@ public class AccountRepository {
     private static final String KEY_ACTIVE_ID = "active_account_id";
     private static final String KEY_OAUTH_CLIENT = "oauth_client_config";
     private static final String KEY_LOCAL_LIKED = "local_liked_videos";
+    private static final String KEY_LOCAL_DISLIKED = "local_disliked_videos";
     private static final String KEY_LOCAL_WATCH_LATER = "local_watch_later";
 
     private final SharedPreferences prefs;
@@ -123,9 +124,43 @@ public class AccountRepository {
         boolean exists = list.removeIf(v -> v.getVideoId() != null && v.getVideoId().equals(item.getVideoId()));
         if (!exists) {
             list.add(0, item);
+            removeFromList(KEY_LOCAL_DISLIKED, item.getVideoId());
         }
         prefs.edit().putString(KEY_LOCAL_LIKED, gson.toJson(list)).apply();
         return !exists;
+    }
+
+    public boolean toggleLocalDislike(@NonNull MediaItem item) {
+        List<MediaItem> list = loadMediaList(KEY_LOCAL_DISLIKED);
+        boolean exists = list.removeIf(v -> v.getVideoId() != null && v.getVideoId().equals(item.getVideoId()));
+        if (!exists) {
+            list.add(0, item);
+            removeFromList(KEY_LOCAL_LIKED, item.getVideoId());
+        }
+        prefs.edit().putString(KEY_LOCAL_DISLIKED, gson.toJson(list)).apply();
+        return !exists;
+    }
+
+    public boolean isLocallyDisliked(@Nullable String videoId) {
+        if (videoId == null) {
+            return false;
+        }
+        for (MediaItem item : loadMediaList(KEY_LOCAL_DISLIKED)) {
+            if (videoId.equals(item.getVideoId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void removeFromList(String key, @Nullable String videoId) {
+        if (videoId == null) {
+            return;
+        }
+        List<MediaItem> list = loadMediaList(key);
+        if (list.removeIf(v -> videoId.equals(v.getVideoId()))) {
+            prefs.edit().putString(key, gson.toJson(list)).apply();
+        }
     }
 
     public boolean isLocallyLiked(@Nullable String videoId) {

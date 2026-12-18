@@ -130,6 +130,26 @@ final class AndroidVrStreamFallback {
 
             if (mime.startsWith("audio/")) {
                 sv.setAudioOnly(true);
+                if (f.has("audioTrack") && f.get("audioTrack").isJsonObject()) {
+                    JsonObject track = f.getAsJsonObject("audioTrack");
+                    String disp = readString(track, "displayName");
+                    String id = readString(track, "id");
+                    boolean isDef = track.has("audioIsDefault") && track.get("audioIsDefault").getAsBoolean();
+                    sv.setLanguage(disp);
+                    sv.setAudioTrackId(id);
+                    sv.setAudioDefault(isDef);
+                    if (!id.isEmpty()) {
+                        int dot = id.indexOf('.');
+                        String rawCode = dot > 0 ? id.substring(0, dot) : id;
+                        int dash = rawCode.indexOf('-');
+                        sv.setLanguageCode(dash > 0 ? rawCode.substring(0, dash) : rawCode);
+                    }
+                    String dispLower = disp.toLowerCase();
+                    boolean orig = dispLower.contains("original") || id.endsWith(".4") || isDef;
+                    sv.setAudioOriginal(orig);
+                } else {
+                    sv.setAudioOriginal(true);
+                }
                 audioOnly.add(sv);
             } else if (mime.startsWith("video/")) {
                 int height = f.has("height") ? f.get("height").getAsInt() : 0;

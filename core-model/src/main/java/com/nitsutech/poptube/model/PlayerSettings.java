@@ -1,7 +1,11 @@
 package com.nitsutech.poptube.model;
 
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -37,6 +41,42 @@ public class PlayerSettings implements Serializable {
     public static final int PIP_TOP_LEFT = 2;
     public static final int PIP_TOP_RIGHT = 3;
 
+    public static final String AUDIO_LANG_ORIGINAL = "original";
+
+    public static final String SCALE_COMPACT = "compact";
+    public static final String SCALE_NORMAL = "normal";
+    public static final String SCALE_LARGE = "large";
+
+    public static final String ZONE_LEFT = "left";
+    public static final String ZONE_RIGHT = "right";
+    public static final String ZONE_HIDDEN = "hidden";
+
+    public static final String[] ALL_OSD_BUTTON_IDS = {
+            "media_mode",
+            "queue",
+            "description",
+            "chapters",
+            "audio_lang",
+            "save",
+            "pip",
+            "like",
+            "dislike",
+            "comments",
+            "quality",
+            "captions",
+            "speed",
+            "sleep",
+            "screen_off",
+            "stats"
+    };
+
+    private static final List<String> DEFAULT_LEFT_BUTTONS = Arrays.asList(
+            "media_mode", "queue", "description", "chapters", "audio_lang", "save", "pip"
+    );
+    private static final List<String> DEFAULT_RIGHT_BUTTONS = Arrays.asList(
+            "like", "dislike", "comments", "quality", "captions", "speed", "sleep", "screen_off", "stats"
+    );
+
     private boolean silentOkPause = true;
     private int osdAutoHideMs = 4000;
     private int seekStepSeconds = 10;
@@ -47,7 +87,7 @@ public class PlayerSettings implements Serializable {
     private boolean autoPlayNext = true;
     private boolean backEntersPip = false;
     private int pipCorner = PIP_BOTTOM_RIGHT;
-    private boolean preferMusicSongMode = true;
+    private boolean preferMusicSongMode = false;
 
     // Milestone 4 advanced TV options (SponsorBlock strictly OFF by default)
     private Map<String, SponsorAction> sponsorCategoryActions = new LinkedHashMap<>();
@@ -60,6 +100,15 @@ public class PlayerSettings implements Serializable {
     private boolean hideBreakingNews = false;
     private int seekBackKeyAction = 0; // 0 = seek step, 1 = prev/restart
     private boolean loungeCastEnabled = false;
+    private String preferredAudioLanguage = AUDIO_LANG_ORIGINAL;
+
+    // Configurable OSD buttons & global UI scale preferences
+    private List<String> osdLeftButtons = new ArrayList<>(DEFAULT_LEFT_BUTTONS);
+    private List<String> osdRightButtons = new ArrayList<>(DEFAULT_RIGHT_BUTTONS);
+    private List<String> osdHiddenButtons = new ArrayList<>();
+    private String osdButtonScale = SCALE_NORMAL;
+    private String shelfCardScale = SCALE_NORMAL;
+    private String uiTextScale = SCALE_NORMAL;
 
     public boolean isSilentOkPause() {
         return silentOkPause;
@@ -243,5 +292,139 @@ public class PlayerSettings implements Serializable {
 
     public void setLoungeCastEnabled(boolean loungeCastEnabled) {
         this.loungeCastEnabled = loungeCastEnabled;
+    }
+
+    public String getPreferredAudioLanguage() {
+        return preferredAudioLanguage == null || preferredAudioLanguage.isEmpty()
+                ? AUDIO_LANG_ORIGINAL : preferredAudioLanguage;
+    }
+
+    public void setPreferredAudioLanguage(String preferredAudioLanguage) {
+        this.preferredAudioLanguage = preferredAudioLanguage == null || preferredAudioLanguage.isEmpty()
+                ? AUDIO_LANG_ORIGINAL : preferredAudioLanguage;
+    }
+
+    public List<String> getOsdLeftButtons() {
+        ensureOsdButtonListsInitialized();
+        return osdLeftButtons;
+    }
+
+    public List<String> getOsdRightButtons() {
+        ensureOsdButtonListsInitialized();
+        return osdRightButtons;
+    }
+
+    public List<String> getOsdHiddenButtons() {
+        ensureOsdButtonListsInitialized();
+        return osdHiddenButtons;
+    }
+
+    public String getOsdButtonZone(String id) {
+        ensureOsdButtonListsInitialized();
+        if (osdLeftButtons.contains(id)) {
+            return ZONE_LEFT;
+        }
+        if (osdRightButtons.contains(id)) {
+            return ZONE_RIGHT;
+        }
+        return ZONE_HIDDEN;
+    }
+
+    public int getOsdButtonIndexInZone(String id) {
+        ensureOsdButtonListsInitialized();
+        int idx = osdLeftButtons.indexOf(id);
+        if (idx >= 0) {
+            return idx;
+        }
+        idx = osdRightButtons.indexOf(id);
+        if (idx >= 0) {
+            return idx;
+        }
+        return osdHiddenButtons.indexOf(id);
+    }
+
+    public void cycleOsdButtonZone(String id) {
+        ensureOsdButtonListsInitialized();
+        String cur = getOsdButtonZone(id);
+        osdLeftButtons.remove(id);
+        osdRightButtons.remove(id);
+        osdHiddenButtons.remove(id);
+        if (ZONE_LEFT.equals(cur)) {
+            osdRightButtons.add(id);
+        } else if (ZONE_RIGHT.equals(cur)) {
+            osdHiddenButtons.add(id);
+        } else {
+            osdLeftButtons.add(id);
+        }
+    }
+
+    public boolean moveOsdButton(String id, int delta) {
+        ensureOsdButtonListsInitialized();
+        List<String> targetList = osdLeftButtons.contains(id) ? osdLeftButtons
+                : (osdRightButtons.contains(id) ? osdRightButtons : null);
+        if (targetList == null) {
+            return false;
+        }
+        int idx = targetList.indexOf(id);
+        int nextIdx = idx + delta;
+        if (idx < 0 || nextIdx < 0 || nextIdx >= targetList.size()) {
+            return false;
+        }
+        Collections.swap(targetList, idx, nextIdx);
+        return true;
+    }
+
+    public void resetOsdLayoutDefaults() {
+        osdLeftButtons = new ArrayList<>(DEFAULT_LEFT_BUTTONS);
+        osdRightButtons = new ArrayList<>(DEFAULT_RIGHT_BUTTONS);
+        osdHiddenButtons = new ArrayList<>();
+        osdButtonScale = SCALE_NORMAL;
+    }
+
+    private void ensureOsdButtonListsInitialized() {
+        if (osdLeftButtons == null) {
+            osdLeftButtons = new ArrayList<>(DEFAULT_LEFT_BUTTONS);
+        }
+        if (osdRightButtons == null) {
+            osdRightButtons = new ArrayList<>(DEFAULT_RIGHT_BUTTONS);
+        }
+        if (osdHiddenButtons == null) {
+            osdHiddenButtons = new ArrayList<>();
+        }
+        for (String id : ALL_OSD_BUTTON_IDS) {
+            if (!osdLeftButtons.contains(id)
+                    && !osdRightButtons.contains(id)
+                    && !osdHiddenButtons.contains(id)) {
+                if (DEFAULT_LEFT_BUTTONS.contains(id)) {
+                    osdLeftButtons.add(id);
+                } else {
+                    osdRightButtons.add(id);
+                }
+            }
+        }
+    }
+
+    public String getOsdButtonScale() {
+        return osdButtonScale == null || osdButtonScale.isEmpty() ? SCALE_NORMAL : osdButtonScale;
+    }
+
+    public void setOsdButtonScale(String osdButtonScale) {
+        this.osdButtonScale = osdButtonScale == null ? SCALE_NORMAL : osdButtonScale;
+    }
+
+    public String getShelfCardScale() {
+        return shelfCardScale == null || shelfCardScale.isEmpty() ? SCALE_NORMAL : shelfCardScale;
+    }
+
+    public void setShelfCardScale(String shelfCardScale) {
+        this.shelfCardScale = shelfCardScale == null ? SCALE_NORMAL : shelfCardScale;
+    }
+
+    public String getUiTextScale() {
+        return uiTextScale == null || uiTextScale.isEmpty() ? SCALE_NORMAL : uiTextScale;
+    }
+
+    public void setUiTextScale(String uiTextScale) {
+        this.uiTextScale = uiTextScale == null ? SCALE_NORMAL : uiTextScale;
     }
 }

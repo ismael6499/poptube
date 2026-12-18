@@ -22,9 +22,20 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
 
     private final List<ShelfSection> shelves = new ArrayList<>();
     private final VideoCardAdapter.OnMediaClickListener mediaClickListener;
+    private float cardScaleFactor = 1.0f;
+    private float textScaleFactor = 1.0f;
 
     public ShelfAdapter(VideoCardAdapter.OnMediaClickListener mediaClickListener) {
         this.mediaClickListener = mediaClickListener;
+    }
+
+    public void setScaleFactors(float cardScaleFactor, float textScaleFactor) {
+        if (Math.abs(this.cardScaleFactor - cardScaleFactor) > 0.01f
+                || Math.abs(this.textScaleFactor - textScaleFactor) > 0.01f) {
+            this.cardScaleFactor = cardScaleFactor;
+            this.textScaleFactor = textScaleFactor;
+            notifyDataSetChanged();
+        }
     }
 
     public void submitList(List<ShelfSection> newShelves) {
@@ -51,6 +62,7 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
         } else {
             holder.title.setVisibility(View.VISIBLE);
             holder.title.setText(title);
+            holder.title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20f * textScaleFactor);
         }
 
         if (holder.recyclerView.getLayoutManager() == null) {
@@ -58,6 +70,7 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
                     new LinearLayoutManager(holder.itemView.getContext(), RecyclerView.HORIZONTAL, false));
         }
         VideoCardAdapter cardAdapter = new VideoCardAdapter(section.isSquareCards(), mediaClickListener);
+        cardAdapter.setScaleFactors(cardScaleFactor, textScaleFactor);
         cardAdapter.submitList(section.getItems());
         holder.recyclerView.setAdapter(cardAdapter);
     }

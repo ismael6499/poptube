@@ -30,10 +30,14 @@ public final class StreamSelector {
     }
 
     public static SelectedStreams selectAudioOnly(PlaybackInfo info) {
+        return selectAudioOnly(info, null);
+    }
+
+    public static SelectedStreams selectAudioOnly(PlaybackInfo info, PlayerSettings settings) {
         if (info == null) {
             return new SelectedStreams(null, null, false);
         }
-        StreamVariant bestAudio = selectBestAudio(info.getAudioStreams());
+        StreamVariant bestAudio = selectBestAudio(info.getAudioStreams(), settings);
         if (bestAudio != null) {
             return new SelectedStreams(null, bestAudio, false);
         }
@@ -42,10 +46,20 @@ public final class StreamSelector {
     }
 
     public static SelectedStreams selectBest(PlaybackInfo info, PlayerSettings settings, StreamVariant explicitVideo) {
+        return selectBest(info, settings, explicitVideo, null);
+    }
+
+    public static SelectedStreams selectBest(
+            PlaybackInfo info,
+            PlayerSettings settings,
+            StreamVariant explicitVideo,
+            StreamVariant explicitAudio
+    ) {
         if (info == null) {
             return new SelectedStreams(null, null, false);
         }
-        StreamVariant bestAudio = selectBestAudio(info.getAudioStreams());
+        StreamVariant bestAudio = explicitAudio != null
+                ? explicitAudio : selectBestAudio(info.getAudioStreams(), settings);
         StreamVariant chosenVideo = explicitVideo != null
                 ? explicitVideo
                 : selectBestVideo(info.getVideoOnlyStreams(), info.getMuxedStreams(), settings);
@@ -53,7 +67,7 @@ public final class StreamSelector {
         if (chosenVideo == null) {
             return new SelectedStreams(null, bestAudio, false);
         }
-        if (chosenVideo.isMuxed()) {
+        if (chosenVideo.isMuxed() && explicitAudio == null) {
             return new SelectedStreams(chosenVideo, null, false);
         }
         if (bestAudio != null) {
@@ -100,10 +114,21 @@ public final class StreamSelector {
     }
 
     public static StreamVariant selectBestAudio(List<StreamVariant> audioStreams) {
+        return selectBestAudio(audioStreams, null);
+    }
+
+    public static StreamVariant selectBestAudio(List<StreamVariant> audioStreams, PlayerSettings settings) {
         if (audioStreams == null || audioStreams.isEmpty()) {
             return null;
         }
+        final String prefLang = settings != null
+                ? settings.getPreferredAudioLanguage().toLowerCase() : PlayerSettings.AUDIO_LANG_ORIGINAL;
+
         return Collections.max(audioStreams, (a, b) -> {
+            int langCmp = Integer.compare(scoreAudioTrack(a, prefLang), scoreAudioTrack(b, prefLang));
+            if (langCmp != 0) {
+                return langCmp;
+            }
             boolean aOpus = a.getCodec() != null && a.getCodec().toLowerCase().contains("opus");
             boolean bOpus = b.getCodec() != null && b.getCodec().toLowerCase().contains("opus");
             int bitrateCmp = Integer.compare(a.getBitrate(), b.getBitrate());
@@ -112,6 +137,50 @@ public final class StreamSelector {
             }
             return bitrateCmp;
         });
+    }
+
+    private static int scoreAudioTrack(StreamVariant sv, String prefLang) {
+        String code = sv.getLanguageCode() != null ? sv.getLanguageCode().toLowerCase() : "";
+        String name = sv.getLanguage() != null ? sv.getLanguage().toLowerCase() : "";
+        if (!PlayerSettings.AUDIO_LANG_ORIGINAL.equals(prefLang)) {
+            if (!code.isEmpty() && (code.equals(prefLang) || code.startsWith(prefLang))) {
+                return 200 + (sv.isAudioOriginal() ? 10 : 0);
+            }
+            if (name.contains(prefLang)) {
+                return 180;
+            }
+        }
+        if (sv.isAudioOriginal()) {
+            return 100;
+        }
+        if (sv.isAudioDefault()) {
+            return 60;
+        }
+        if (name.isEmpty()) {
+            return 40;
+        }
+        return 0;
+    }
+
+    public static List<StreamVariant> getSelectableAudioTracks(PlaybackInfo info) {
+        List<StreamVariant> out = new ArrayList<>();
+        if (info == null || info.getAudioStreams() == null) {
+            return out;
+        }
+        // Keep highest bitrate representative per distinct audio track / language
+        java.util.LinkedHashMap<String, StreamVariant> byTrack = new java.util.LinkedHashMap<>();
+        for (StreamVariant sv : info.getAudioStreams()) {
+            String key = (sv.getAudioTrackId() != null && !sv.getAudioTrackId().isEmpty())
+                    ? sv.getAudioTrackId()
+                    : (sv.getLanguage() != null && !sv.getLanguage().isEmpty() ? sv.getLanguage() : "original");
+            StreamVariant prev = byTrack.get(key);
+            if (prev == null || sv.getBitrate() > prev.getBitrate()) {
+                byTrack.put(key, sv);
+            }
+        }
+        out.addAll(byTrack.values());
+        Collections.sort(out, (a, b) -> Boolean.compare(b.isAudioOriginal(), a.isAudioOriginal()));
+        return out;
     }
 
     private static StreamVariant selectBestVideo(

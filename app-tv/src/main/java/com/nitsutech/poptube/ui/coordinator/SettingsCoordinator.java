@@ -24,10 +24,17 @@ public class SettingsCoordinator {
         void onSubtitlesStyleChanged();
         void onLinkTvCodeRequested();
         void onHomeCleanupToggled();
+        void onPlayerButtonsChanged();
+        void onUiScaleChanged();
     }
+
+    private static final int MODE_CHANGE_ZONE = 0;
+    private static final int MODE_MOVE_UP = 1;
+    private static final int MODE_MOVE_DOWN = 2;
 
     private final Context context;
     private String activeCategory = "controls";
+    private int buttonEditMode = MODE_CHANGE_ZONE;
 
     public SettingsCoordinator(@NonNull Context context) {
         this.context = context;
@@ -52,6 +59,9 @@ public class SettingsCoordinator {
                 new SettingCategoryAdapter.CategoryItem(
                         "player", context.getString(R.string.settings_cat_player),
                         "player".equals(activeCategory)),
+                new SettingCategoryAdapter.CategoryItem(
+                        "player_buttons", context.getString(R.string.settings_cat_player_buttons),
+                        "player_buttons".equals(activeCategory)),
                 new SettingCategoryAdapter.CategoryItem(
                         "sponsorblock", context.getString(R.string.settings_cat_sponsorblock),
                         "sponsorblock".equals(activeCategory)),
@@ -111,6 +121,11 @@ public class SettingsCoordinator {
                         "",
                         settings.getDefaultSpeed() + "x"));
                 rows.add(new SettingsAdapter.SettingRow(
+                        "audio_lang",
+                        context.getString(R.string.setting_audio_lang_title),
+                        context.getString(R.string.setting_audio_lang_desc),
+                        getAudioLangLabel(settings.getPreferredAudioLanguage())));
+                rows.add(new SettingsAdapter.SettingRow(
                         "afr",
                         context.getString(R.string.setting_afr_title),
                         context.getString(R.string.setting_afr_desc),
@@ -144,6 +159,32 @@ public class SettingsCoordinator {
                         context.getString(R.string.setting_music_default_desc),
                         context.getString(settings.isPreferMusicSongMode()
                                 ? R.string.player_mode_song : R.string.player_mode_video)));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "osd_timeout",
+                        context.getString(R.string.setting_osd_timeout_title),
+                        "",
+                        getOsdTimeoutLabel(settings.getOsdAutoHideMs())));
+                break;
+
+            case "player_buttons":
+                rows.add(new SettingsAdapter.SettingRow(
+                        "btn_click_mode",
+                        context.getString(R.string.pbtn_click_mode_title),
+                        "",
+                        getButtonClickModeLabel()));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "btn_osd_size",
+                        context.getString(R.string.pbtn_size_title),
+                        "",
+                        getScaleLabel(settings.getOsdButtonScale())));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "btn_reset_layout",
+                        context.getString(R.string.pbtn_reset_title),
+                        "",
+                        ""));
+                appendOrderedButtonRows(rows, settings, settings.getOsdLeftButtons());
+                appendOrderedButtonRows(rows, settings, settings.getOsdRightButtons());
+                appendOrderedButtonRows(rows, settings, settings.getOsdHiddenButtons());
                 break;
 
             case "sponsorblock":
@@ -200,6 +241,16 @@ public class SettingsCoordinator {
                         context.getString(R.string.setting_hide_news_title),
                         context.getString(R.string.setting_hide_news_desc),
                         settings.isHideBreakingNews() ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "card_scale",
+                        context.getString(R.string.setting_card_scale_title),
+                        "",
+                        getScaleLabel(settings.getShelfCardScale())));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "text_scale",
+                        context.getString(R.string.setting_text_scale_title),
+                        "",
+                        getScaleLabel(settings.getUiTextScale())));
                 break;
         }
         return rows;
@@ -210,6 +261,18 @@ public class SettingsCoordinator {
             @NonNull PlayerSettings settings,
             @NonNull HostActions host
     ) {
+        if (row.id.startsWith("pbtn_")) {
+            String btnId = row.id.substring(5);
+            if (buttonEditMode == MODE_MOVE_UP) {
+                settings.moveOsdButton(btnId, -1);
+            } else if (buttonEditMode == MODE_MOVE_DOWN) {
+                settings.moveOsdButton(btnId, 1);
+            } else {
+                settings.cycleOsdButtonZone(btnId);
+            }
+            host.onPlayerButtonsChanged();
+            return;
+        }
         if (row.id.startsWith("sb_")) {
             String cat = row.id.substring(3);
             PlayerSettings.SponsorAction cur = settings.getSponsorAction(cat);
@@ -259,6 +322,12 @@ public class SettingsCoordinator {
                 settings.setDefaultSpeed(speeds[nextIdx]);
                 break;
             }
+            case "audio_lang": {
+                String[] langs = {PlayerSettings.AUDIO_LANG_ORIGINAL, "es", "en", "pt", "ja", "ko"};
+                int idx = Arrays.asList(langs).indexOf(settings.getPreferredAudioLanguage());
+                settings.setPreferredAudioLanguage(langs[(idx + 1) % langs.length]);
+                break;
+            }
             case "afr":
                 settings.setAfrEnabled(!settings.isAfrEnabled());
                 break;
@@ -277,6 +346,30 @@ public class SettingsCoordinator {
                 break;
             case "music_default":
                 settings.setPreferMusicSongMode(!settings.isPreferMusicSongMode());
+                break;
+            case "osd_timeout": {
+                int[] timeouts = {3000, 4000, 6000, 10000, 3600000};
+                settings.setOsdAutoHideMs(nextIntInCycle(timeouts, settings.getOsdAutoHideMs()));
+                break;
+            }
+            case "btn_click_mode":
+                buttonEditMode = (buttonEditMode + 1) % 3;
+                break;
+            case "btn_osd_size":
+                settings.setOsdButtonScale(nextScale(settings.getOsdButtonScale()));
+                host.onPlayerButtonsChanged();
+                break;
+            case "btn_reset_layout":
+                settings.resetOsdLayoutDefaults();
+                host.onPlayerButtonsChanged();
+                break;
+            case "card_scale":
+                settings.setShelfCardScale(nextScale(settings.getShelfCardScale()));
+                host.onUiScaleChanged();
+                break;
+            case "text_scale":
+                settings.setUiTextScale(nextScale(settings.getUiTextScale()));
+                host.onUiScaleChanged();
                 break;
             case "sub_size": {
                 int[] sizes = {18, 22, 26, 32};
@@ -365,6 +458,26 @@ public class SettingsCoordinator {
         }
     }
 
+    private String getAudioLangLabel(String code) {
+        if (PlayerSettings.AUDIO_LANG_ORIGINAL.equals(code)) {
+            return context.getString(R.string.setting_audio_lang_original);
+        }
+        switch (code) {
+            case "es":
+                return "Español";
+            case "en":
+                return "English";
+            case "pt":
+                return "Português";
+            case "ja":
+                return "日本語";
+            case "ko":
+                return "한국어";
+            default:
+                return code.toUpperCase(Locale.ROOT);
+        }
+    }
+
     private static int nextIntInCycle(int[] values, int current) {
         for (int i = 0; i < values.length; i++) {
             if (values[i] == current) {
@@ -372,5 +485,65 @@ public class SettingsCoordinator {
             }
         }
         return values[0];
+    }
+
+    private void appendOrderedButtonRows(
+            List<SettingsAdapter.SettingRow> rows,
+            PlayerSettings settings,
+            List<String> ids
+    ) {
+        for (String id : ids) {
+            String title = context.getString(OsdLayoutCoordinator.getLabelResForId(id));
+            String zone = settings.getOsdButtonZone(id);
+            int idx = settings.getOsdButtonIndexInZone(id) + 1;
+            String value;
+            if (PlayerSettings.ZONE_LEFT.equals(zone)) {
+                value = context.getString(R.string.pbtn_zone_left, idx);
+            } else if (PlayerSettings.ZONE_RIGHT.equals(zone)) {
+                value = context.getString(R.string.pbtn_zone_right, idx);
+            } else {
+                value = context.getString(R.string.pbtn_zone_hidden);
+            }
+            rows.add(new SettingsAdapter.SettingRow("pbtn_" + id, title, "", value));
+        }
+    }
+
+    private String getButtonClickModeLabel() {
+        switch (buttonEditMode) {
+            case MODE_MOVE_UP:
+                return context.getString(R.string.pbtn_mode_up);
+            case MODE_MOVE_DOWN:
+                return context.getString(R.string.pbtn_mode_down);
+            case MODE_CHANGE_ZONE:
+            default:
+                return context.getString(R.string.pbtn_mode_zone);
+        }
+    }
+
+    private String getOsdTimeoutLabel(int ms) {
+        if (ms >= 60000) {
+            return context.getString(R.string.setting_osd_timeout_never);
+        }
+        return (ms / 1000) + "s";
+    }
+
+    private String getScaleLabel(String scale) {
+        if (PlayerSettings.SCALE_COMPACT.equals(scale)) {
+            return context.getString(R.string.scale_compact);
+        }
+        if (PlayerSettings.SCALE_LARGE.equals(scale)) {
+            return context.getString(R.string.scale_large);
+        }
+        return context.getString(R.string.scale_normal);
+    }
+
+    private static String nextScale(String cur) {
+        if (PlayerSettings.SCALE_COMPACT.equals(cur)) {
+            return PlayerSettings.SCALE_NORMAL;
+        }
+        if (PlayerSettings.SCALE_NORMAL.equals(cur)) {
+            return PlayerSettings.SCALE_LARGE;
+        }
+        return PlayerSettings.SCALE_COMPACT;
     }
 }

@@ -268,19 +268,111 @@ public class InnerTubeClient {
         if (json == null || json.isEmpty()) {
             return "";
         }
+        try {
+            JsonObject root = gson.fromJson(json, JsonObject.class);
+            if (root != null) {
+                String astToken = findCommentsTokenRecursive(root);
+                if (!astToken.isEmpty()) {
+                    return astToken;
+                }
+            }
+        } catch (Exception ignored) {
+        }
         int idx = json.indexOf("comments-section");
+        if (idx < 0) {
+            idx = json.indexOf("comment-item-section");
+        }
         if (idx < 0) {
             return "";
         }
-        int subStart = Math.max(0, idx - 400);
-        int subEnd = Math.min(json.length(), idx + 800);
+        int subStart = Math.max(0, idx - 1400);
+        int subEnd = Math.min(json.length(), idx + 1400);
         String slice = json.substring(subStart, subEnd);
-        int tokIdx = slice.indexOf("\"token\":\"");
-        if (tokIdx >= 0) {
-            int start = tokIdx + 9;
-            int end = slice.indexOf('"', start);
-            if (end > start) {
-                return slice.substring(start, end);
+        int tokIdx = slice.lastIndexOf("\"token\":\"");
+        if (tokIdx < 0) {
+            tokIdx = slice.indexOf("\"continuation\":\"");
+            if (tokIdx >= 0) {
+                int start = tokIdx + 16;
+                int end = slice.indexOf('"', start);
+                if (end > start) {
+                    return slice.substring(start, end);
+                }
+            }
+            return "";
+        }
+        int start = tokIdx + 9;
+        int end = slice.indexOf('"', start);
+        if (end > start) {
+            return slice.substring(start, end);
+        }
+        return "";
+    }
+
+    private String findCommentsTokenRecursive(JsonElement node) {
+        if (node == null || node.isJsonNull()) {
+            return "";
+        }
+        if (node.isJsonObject()) {
+            JsonObject obj = node.getAsJsonObject();
+            String sectionId = obj.has("sectionIdentifier") ? obj.get("sectionIdentifier").getAsString() : "";
+            String targetId = obj.has("targetId") ? obj.get("targetId").getAsString() : "";
+            String panelId = obj.has("panelIdentifier") ? obj.get("panelIdentifier").getAsString() : "";
+            if ("comment-item-section".equals(sectionId)
+                    || "comments-section".equals(targetId)
+                    || "engagement-panel-comments-section".equals(panelId)
+                    || "engagement-panel-comments-section".equals(targetId)) {
+                String token = extractContinuationTokenRecursive(obj);
+                if (!token.isEmpty()) {
+                    return token;
+                }
+            }
+            for (String key : obj.keySet()) {
+                String found = findCommentsTokenRecursive(obj.get(key));
+                if (!found.isEmpty()) {
+                    return found;
+                }
+            }
+        } else if (node.isJsonArray()) {
+            for (JsonElement el : node.getAsJsonArray()) {
+                String found = findCommentsTokenRecursive(el);
+                if (!found.isEmpty()) {
+                    return found;
+                }
+            }
+        }
+        return "";
+    }
+
+    private String extractContinuationTokenRecursive(JsonElement node) {
+        if (node == null || node.isJsonNull()) {
+            return "";
+        }
+        if (node.isJsonObject()) {
+            JsonObject obj = node.getAsJsonObject();
+            if (obj.has("continuationCommand") && obj.get("continuationCommand").isJsonObject()) {
+                JsonObject cc = obj.getAsJsonObject("continuationCommand");
+                if (cc.has("token")) {
+                    return cc.get("token").getAsString();
+                }
+            }
+            if (obj.has("nextContinuationData") && obj.get("nextContinuationData").isJsonObject()) {
+                JsonObject ncd = obj.getAsJsonObject("nextContinuationData");
+                if (ncd.has("continuation")) {
+                    return ncd.get("continuation").getAsString();
+                }
+            }
+            for (String key : obj.keySet()) {
+                String found = extractContinuationTokenRecursive(obj.get(key));
+                if (!found.isEmpty()) {
+                    return found;
+                }
+            }
+        } else if (node.isJsonArray()) {
+            for (JsonElement el : node.getAsJsonArray()) {
+                String found = extractContinuationTokenRecursive(el);
+                if (!found.isEmpty()) {
+                    return found;
+                }
             }
         }
         return "";
@@ -298,7 +390,7 @@ public class InnerTubeClient {
     }
 
     private void collectCommentsRecursive(JsonElement node, List<VideoComment> out) {
-        if (node == null || node.isJsonNull() || out.size() >= 25) {
+        if (node == null || node.isJsonNull() || out.size() >= 40) {
             return;
         }
         if (node.isJsonObject()) {
@@ -310,8 +402,11 @@ public class InnerTubeClient {
                 JsonObject toolbar = payload.getAsJsonObject("toolbar");
                 if (props != null) {
                     String text = "";
-                    if (props.has("content") && props.getAsJsonObject("content").has("content")) {
-                        text = props.getAsJsonObject("content").get("content").getAsString();
+                    if (props.has("content") && props.get("content").isJsonObject()) {
+                        JsonObject contentObj = props.getAsJsonObject("content");
+                        if (contentObj.has("content")) {
+                            text = contentObj.get("content").getAsString();
+                        }
                     }
                     String published = props.has("publishedTime") ? props.get("publishedTime").getAsString() : "";
                     String authorName = author != null && author.has("displayName")
@@ -324,6 +419,17 @@ public class InnerTubeClient {
                 }
                 return;
             }
+            if (obj.has("commentRenderer")) {
+                JsonObject cr = obj.getAsJsonObject("commentRenderer");
+                String authorName = readLegacyText(cr.get("authorText"));
+                String published = readLegacyText(cr.get("publishedTimeText"));
+                String text = readLegacyText(cr.get("contentText"));
+                String likes = readLegacyText(cr.get("voteCount"));
+                if (!text.isEmpty()) {
+                    out.add(new VideoComment(authorName, published, text, likes));
+                }
+                return;
+            }
             for (String key : obj.keySet()) {
                 collectCommentsRecursive(obj.get(key), out);
             }
@@ -332,6 +438,26 @@ public class InnerTubeClient {
                 collectCommentsRecursive(el, out);
             }
         }
+    }
+
+    private String readLegacyText(JsonElement el) {
+        if (el == null || el.isJsonNull() || !el.isJsonObject()) {
+            return "";
+        }
+        JsonObject obj = el.getAsJsonObject();
+        if (obj.has("simpleText")) {
+            return obj.get("simpleText").getAsString();
+        }
+        if (obj.has("runs") && obj.get("runs").isJsonArray()) {
+            StringBuilder sb = new StringBuilder();
+            for (JsonElement runEl : obj.getAsJsonArray("runs")) {
+                if (runEl.isJsonObject() && runEl.getAsJsonObject().has("text")) {
+                    sb.append(runEl.getAsJsonObject().get("text").getAsString());
+                }
+            }
+            return sb.toString();
+        }
+        return "";
     }
 
     public HomeFeedResult fetchLiveHubFeed(String languageCode, String countryCode) throws IOException {

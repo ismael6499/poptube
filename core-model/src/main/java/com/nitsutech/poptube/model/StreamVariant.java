@@ -18,19 +18,25 @@ public class StreamVariant implements Serializable {
     private boolean audioOnly;
     private boolean muxed;
     private String language;
+    private String languageCode;
+    private String audioTrackId;
+    private boolean audioOriginal;
+    private boolean audioDefault;
     private int itag;
 
     public String getDisplayLabel() {
         if (audioOnly) {
             int kbps = bitrate > 0 ? bitrate / 1000 : 0;
-            return kbps > 0 ? kbps + " kbps (" + (codec != null ? codec : "audio") + ")" : "Audio";
+            String trackName = (language != null && !language.isEmpty()) ? language : "Original";
+            String tech = kbps > 0 ? kbps + " kbps (" + (codec != null ? codec : "audio") + ")" : "Audio";
+            return trackName + " \u00B7 " + tech;
         }
         String base = resolution != null && !resolution.isEmpty() ? resolution : (height > 0 ? height + "p" : "Auto");
-        if (fps > 30) {
+        if (fps > 30 && !base.contains(String.valueOf(fps))) {
             base += fps;
         }
         if (codec != null && !codec.isEmpty()) {
-            base += " · " + codec.toUpperCase();
+            base += " \u00B7 " + codec.toUpperCase();
         }
         return base;
     }
@@ -121,6 +127,38 @@ public class StreamVariant implements Serializable {
 
     public void setLanguage(String language) {
         this.language = language;
+    }
+
+    public String getLanguageCode() {
+        return languageCode;
+    }
+
+    public void setLanguageCode(String languageCode) {
+        this.languageCode = languageCode;
+    }
+
+    public String getAudioTrackId() {
+        return audioTrackId;
+    }
+
+    public void setAudioTrackId(String audioTrackId) {
+        this.audioTrackId = audioTrackId;
+    }
+
+    public boolean isAudioOriginal() {
+        return audioOriginal;
+    }
+
+    public void setAudioOriginal(boolean audioOriginal) {
+        this.audioOriginal = audioOriginal;
+    }
+
+    public boolean isAudioDefault() {
+        return audioDefault;
+    }
+
+    public void setAudioDefault(boolean audioDefault) {
+        this.audioDefault = audioDefault;
     }
 
     public int getItag() {
