@@ -127,7 +127,7 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
     public void onBindViewHolder(@NonNull CardViewHolder holder, int position) {
         MediaItem item = items.get(position);
         holder.title.setText(item.getTitle() != null ? item.getTitle() : "");
-        holder.subtitle.setText(buildSubtitle(item));
+        holder.subtitle.setText(buildSubtitle(holder, item));
 
         if (holder.durationBadge != null) {
             if (item.isLive()) {
@@ -176,6 +176,30 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
                 listener.onMediaClick(item);
             }
         });
+    }
+
+    private static CharSequence buildSubtitle(CardViewHolder holder, MediaItem item) {
+        String channel = item.getChannelName() != null ? item.getChannelName() : "";
+        String meta = item.getViewCountText() != null ? item.getViewCountText() : "";
+        if (channel.isEmpty() || meta.isEmpty()) {
+            return channel.isEmpty() ? meta : channel;
+        }
+        android.text.TextPaint paint = holder.subtitle.getPaint();
+        float density = holder.itemView.getResources().getDisplayMetrics().density;
+        int widthPx = holder.subtitle.getWidth();
+        if (widthPx <= 0) {
+            ViewGroup.LayoutParams lp = holder.itemView.getLayoutParams();
+            int cardPx = lp != null && lp.width > 0 ? lp.width : Math.round(220f * density);
+            widthPx = cardPx - Math.round(8f * density);
+        }
+        String tail = " \u00B7 " + meta;
+        float avail = widthPx - paint.measureText(tail);
+        if (avail < paint.measureText("\u2026") * 2) {
+            return meta;
+        }
+        CharSequence shown = android.text.TextUtils.ellipsize(
+                channel, paint, avail, android.text.TextUtils.TruncateAt.END);
+        return shown.toString() + tail;
     }
 
     private static String buildSubtitle(MediaItem item) {
