@@ -4820,8 +4820,37 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
         });
+        final String clickedRowId = row.id;
         settingsRepository.save(settings);
         refreshSettingsRows();
+        if (clickedRowId.startsWith("pbtn_")) {
+            focusSettingsRowById(clickedRowId);
+        }
+    }
+
+    private void focusSettingsRowById(@NonNull String rowId) {
+        int pos = settingsAdapter.findPositionById(rowId);
+        if (pos < 0) {
+            return;
+        }
+        settingsRecyclerView.scrollToPosition(pos);
+        settingsRecyclerView.post(() -> {
+            if (settingsContainer.getVisibility() != View.VISIBLE) {
+                return;
+            }
+            RecyclerView.ViewHolder vh = settingsRecyclerView.findViewHolderForAdapterPosition(pos);
+            if (vh != null) {
+                vh.itemView.requestFocus();
+            } else {
+                settingsRecyclerView.scrollToPosition(pos);
+                settingsRecyclerView.post(() -> {
+                    RecyclerView.ViewHolder vhRetry = settingsRecyclerView.findViewHolderForAdapterPosition(pos);
+                    if (vhRetry != null) {
+                        vhRetry.itemView.requestFocus();
+                    }
+                });
+            }
+        });
     }
 
     private List<ShelfSection> filterShelves(List<ShelfSection> raw) {

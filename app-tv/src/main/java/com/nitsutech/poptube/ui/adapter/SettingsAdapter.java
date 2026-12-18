@@ -6,6 +6,7 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.nitsutech.poptube.R;
@@ -49,32 +50,54 @@ public class SettingsAdapter extends RecyclerView.Adapter<SettingsAdapter.Settin
         return rows.get(position).id.hashCode();
     }
 
+    public int findPositionById(String id) {
+        if (id == null) {
+            return -1;
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            if (id.equals(rows.get(i).id)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     public void submitList(List<SettingRow> newRows) {
-        if (newRows != null && newRows.size() == rows.size() && !rows.isEmpty()) {
-            boolean sameOrder = true;
-            for (int i = 0; i < rows.size(); i++) {
-                if (!rows.get(i).id.equals(newRows.get(i).id)) {
-                    sameOrder = false;
-                    break;
-                }
-            }
-            if (sameOrder) {
-                for (int i = 0; i < rows.size(); i++) {
-                    SettingRow oldRow = rows.get(i);
-                    SettingRow nextRow = newRows.get(i);
-                    if (!oldRow.valueText.equals(nextRow.valueText) || !oldRow.title.equals(nextRow.title)) {
-                        rows.set(i, nextRow);
-                        notifyItemChanged(i);
-                    }
-                }
-                return;
-            }
+        final List<SettingRow> next = newRows == null ? new ArrayList<>() : new ArrayList<>(newRows);
+        if (rows.isEmpty()) {
+            rows.addAll(next);
+            notifyDataSetChanged();
+            return;
         }
+        final List<SettingRow> old = new ArrayList<>(rows);
+        DiffUtil.DiffResult diff = DiffUtil.calculateDiff(new DiffUtil.Callback() {
+            @Override
+            public int getOldListSize() {
+                return old.size();
+            }
+
+            @Override
+            public int getNewListSize() {
+                return next.size();
+            }
+
+            @Override
+            public boolean areItemsTheSame(int oldItemPosition, int newItemPosition) {
+                return old.get(oldItemPosition).id.equals(next.get(newItemPosition).id);
+            }
+
+            @Override
+            public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
+                SettingRow o = old.get(oldItemPosition);
+                SettingRow n = next.get(newItemPosition);
+                return o.title.equals(n.title)
+                        && o.description.equals(n.description)
+                        && o.valueText.equals(n.valueText);
+            }
+        });
         rows.clear();
-        if (newRows != null) {
-            rows.addAll(newRows);
-        }
-        notifyDataSetChanged();
+        rows.addAll(next);
+        diff.dispatchUpdatesTo(this);
     }
 
     @NonNull

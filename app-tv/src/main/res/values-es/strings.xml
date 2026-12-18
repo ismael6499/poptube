@@ -261,6 +261,8 @@
     <string name="scale_normal">Estándar</string>
     <string name="scale_large">Grande</string>
     <string name="pbtn_click_mode_title">Acción al hacer clic</string>
+    <string name="pbtn_click_mode_desc">Los 16 botones están abajo (Izquierda, Derecha, Oculto). Cambiá el modo para moverlos arriba o abajo.</string>
+    <string name="pbtn_hidden_move_hint">Botón oculto: cambiá Acción al hacer clic a Cambiar zona para mostrarlo primero.</string>
     <string name="pbtn_mode_zone">Cambiar zona (Izq / Der / Ocultar)</string>
     <string name="pbtn_mode_up">Mover antes en el grupo</string>
     <string name="pbtn_mode_down">Mover después en el grupo</string>

@@ -136,7 +136,7 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
                 .into(holder.thumbnail);
 
         holder.itemView.setOnFocusChangeListener((v, hasFocus) -> {
-            float scale = hasFocus ? 1.12f : 1.0f;
+            float scale = hasFocus ? 1.08f : 1.0f;
             float z = hasFocus ? 10f : 0f;
             v.animate().scaleX(scale).scaleY(scale).translationZ(z).setDuration(120).start();
             

@@ -367,6 +367,8 @@
                 android:id="@+id/browseContainer"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:orientation="vertical"
                 android:paddingTop="20dp">
 
@@ -424,14 +426,17 @@
                 <FrameLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="1">
+                    android:layout_weight="1"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
 
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/shelvesRecyclerView"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
+                        android:clipChildren="false"
                         android:clipToPadding="false"
-                        android:paddingTop="12dp"
+                        android:paddingTop="8dp"
                         android:paddingBottom="32dp" />
 
                     <include
@@ -673,6 +678,8 @@
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:clipChildren="false"
+                            android:clipToPadding="false"
                             android:orientation="vertical"
                             android:paddingBottom="18dp">
 
@@ -680,7 +687,7 @@
                                 android:id="@+id/searchResultsLabel"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginBottom="6dp"
+                                android:layout_marginBottom="2dp"
                                 android:text="@string/search_results_title"
                                 android:textColor="@color/yt_text_primary"
                                 android:textSize="17sp"
@@ -690,15 +697,19 @@
                             <androidx.recyclerview.widget.RecyclerView
                                 android:id="@+id/searchResultsRecycler"
                                 android:layout_width="match_parent"
-                                android:layout_height="205dp"
+                                android:layout_height="wrap_content"
+                                android:clipChildren="false"
+                                android:clipToPadding="false"
+                                android:paddingTop="8dp"
+                                android:paddingBottom="12dp"
                                 android:visibility="gone" />
 
                             <TextView
                                 android:id="@+id/searchWatchedLabel"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="12dp"
-                                android:layout_marginBottom="6dp"
+                                android:layout_marginTop="8dp"
+                                android:layout_marginBottom="2dp"
                                 android:text="@string/search_watched_title"
                                 android:textColor="@color/yt_text_primary"
                                 android:textSize="17sp"
@@ -708,15 +719,19 @@
                             <androidx.recyclerview.widget.RecyclerView
                                 android:id="@+id/searchWatchedRecycler"
                                 android:layout_width="match_parent"
-                                android:layout_height="205dp"
+                                android:layout_height="wrap_content"
+                                android:clipChildren="false"
+                                android:clipToPadding="false"
+                                android:paddingTop="8dp"
+                                android:paddingBottom="12dp"
                                 android:visibility="gone" />
 
                             <TextView
                                 android:id="@+id/searchShortsLabel"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="12dp"
-                                android:layout_marginBottom="6dp"
+                                android:layout_marginTop="8dp"
+                                android:layout_marginBottom="2dp"
                                 android:text="@string/search_shorts_title"
                                 android:textColor="@color/yt_text_primary"
                                 android:textSize="17sp"
@@ -726,7 +741,11 @@
                             <androidx.recyclerview.widget.RecyclerView
                                 android:id="@+id/searchShortsRecycler"
                                 android:layout_width="match_parent"
-                                android:layout_height="205dp"
+                                android:layout_height="wrap_content"
+                                android:clipChildren="false"
+                                android:clipToPadding="false"
+                                android:paddingTop="8dp"
+                                android:paddingBottom="12dp"
                                 android:visibility="gone" />
                         </LinearLayout>
                     </ScrollView>

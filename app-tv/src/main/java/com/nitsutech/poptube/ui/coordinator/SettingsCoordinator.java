@@ -207,7 +207,7 @@ public class SettingsCoordinator {
                 rows.add(new SettingsAdapter.SettingRow(
                         "btn_click_mode",
                         context.getString(R.string.pbtn_click_mode_title),
-                        "",
+                        context.getString(R.string.pbtn_click_mode_desc),
                         getButtonClickModeLabel()));
                 rows.add(new SettingsAdapter.SettingRow(
                         "btn_osd_size",
@@ -351,11 +351,30 @@ public class SettingsCoordinator {
         if (row.id.startsWith("pbtn_")) {
             String btnId = row.id.substring(5);
             if (buttonEditMode == MODE_MOVE_UP) {
+                if (PlayerSettings.ZONE_HIDDEN.equals(settings.getOsdButtonZone(btnId))) {
+                    android.widget.Toast.makeText(
+                            context, R.string.pbtn_hidden_move_hint, android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 settings.moveOsdButton(btnId, -1);
             } else if (buttonEditMode == MODE_MOVE_DOWN) {
+                if (PlayerSettings.ZONE_HIDDEN.equals(settings.getOsdButtonZone(btnId))) {
+                    android.widget.Toast.makeText(
+                            context, R.string.pbtn_hidden_move_hint, android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 settings.moveOsdButton(btnId, 1);
             } else {
                 settings.cycleOsdButtonZone(btnId);
+                String zone = settings.getOsdButtonZone(btnId);
+                int idx = settings.getOsdButtonIndexInZone(btnId) + 1;
+                String zoneText = PlayerSettings.ZONE_LEFT.equals(zone)
+                        ? context.getString(R.string.pbtn_zone_left, idx)
+                        : (PlayerSettings.ZONE_RIGHT.equals(zone)
+                        ? context.getString(R.string.pbtn_zone_right, idx)
+                        : context.getString(R.string.pbtn_zone_hidden));
+                android.widget.Toast.makeText(
+                        context, row.title + " \u2192 " + zoneText, android.widget.Toast.LENGTH_SHORT).show();
             }
             host.onPlayerButtonsChanged();
             return;

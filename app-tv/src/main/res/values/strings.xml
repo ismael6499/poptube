@@ -261,6 +261,8 @@
     <string name="scale_normal">Standard</string>
     <string name="scale_large">Large</string>
     <string name="pbtn_click_mode_title">Row Click Action</string>
+    <string name="pbtn_click_mode_desc">All 16 player buttons are listed below (Left, Right, Hidden). Switch mode to move buttons up/down.</string>
+    <string name="pbtn_hidden_move_hint">Hidden button: switch Row Click Action to Change Zone to show it first.</string>
     <string name="pbtn_mode_zone">Change Zone (Left / Right / Hide)</string>
     <string name="pbtn_mode_up">Move Earlier in Group</string>
     <string name="pbtn_mode_down">Move Later in Group</string>
