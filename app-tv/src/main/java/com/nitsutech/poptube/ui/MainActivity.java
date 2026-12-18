@@ -283,6 +283,7 @@ public class MainActivity extends AppCompatActivity {
     @Nullable
     private SubtitleTrack activePrimarySubtitleTrack;
     private long activeSubtitleLoadToken = 0L;
+    private long activePlayRequestToken = 0L;
 
     // Dedicated YouTube TV Shorts Player
     private FrameLayout shortsPlayerContainer;
@@ -1515,6 +1516,8 @@ public class MainActivity extends AppCompatActivity {
                 if (playerOverlay.getVisibility() == View.VISIBLE) {
                     if (isShortsPlayerActive) {
                         closePlayerCompletely();
+                    } else if (playerLoadingSpinner.getVisibility() == View.VISIBLE) {
+                        closePlayerCompletely();
                     } else if (osdContainer.getVisibility() == View.VISIBLE) {
                         hideOsd();
                     } else if (settings.isBackEntersPip()) {
@@ -2377,6 +2380,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         currentPlayingMedia = item;
+        final long playToken = ++activePlayRequestToken;
         isMusicSongMode = songMode;
         isAsmrBlackMode = false;
         hasLyricsAvailable = false;
@@ -2473,7 +2477,8 @@ public class MainActivity extends AppCompatActivity {
                         MainActivity.this, info.getSubtitles());
                 info.setSubtitles(verifiedSubs);
                 mainHandler.post(() -> {
-                    if (currentPlayingMedia == null || !targetVideoId.equals(currentPlayingMedia.getVideoId())) {
+                    if (playToken != activePlayRequestToken
+                            || currentPlayingMedia == null || !targetVideoId.equals(currentPlayingMedia.getVideoId())) {
                         return;
                     }
                     if (!isShortsPlayerActive && !isMusicContext && info.isMusicContent()) {
@@ -2524,6 +2529,9 @@ public class MainActivity extends AppCompatActivity {
                 });
             } catch (Exception e) {
                 mainHandler.post(() -> {
+                    if (playToken != activePlayRequestToken) {
+                        return;
+                    }
                     playerLoadingSpinner.setVisibility(View.GONE);
                     Toast.makeText(MainActivity.this,
                             getString(R.string.player_error, e.getMessage() != null ? e.getMessage() : ""),
@@ -2598,6 +2606,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void closePlayerCompletely() {
+        activePlayRequestToken++;
+        currentPlayingMedia = null;
+        playerLoadingSpinner.setVisibility(View.GONE);
         isMiniPlayerActive = false;
         isAsmrBlackMode = false;
         boolean wasShorts = isShortsPlayerActive;
