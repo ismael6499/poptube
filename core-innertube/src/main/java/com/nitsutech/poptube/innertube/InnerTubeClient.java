@@ -574,7 +574,36 @@ public class InnerTubeClient {
         JsonObject payload = buildWebContextPayload(languageCode, countryCode);
         payload.addProperty("query", query);
         String responseJson = postJson(SEARCH_URL, gson.toJson(payload), null);
-        return parser.parseSearchResponse(responseJson);
+        List<MediaItem> items = new ArrayList<>(parser.parseSearchResponse(responseJson));
+        if (items.size() < 16) {
+            String cont = extractContinuationTokenRecursive(gson.fromJson(responseJson, JsonObject.class));
+            if (cont != null && !cont.isEmpty()) {
+                try {
+                    JsonObject contPayload = buildWebContextPayload(languageCode, countryCode);
+                    contPayload.addProperty("continuation", cont);
+                    String nextJson = postJson(SEARCH_URL, gson.toJson(contPayload), null);
+                    for (MediaItem extra : parser.parseSearchResponse(nextJson)) {
+                        if (!containsVideoId(items, extra.getVideoId())) {
+                            items.add(extra);
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return items;
+    }
+
+    private static boolean containsVideoId(List<MediaItem> list, String videoId) {
+        if (videoId == null || videoId.isEmpty()) {
+            return true;
+        }
+        for (MediaItem m : list) {
+            if (videoId.equals(m.getVideoId())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public List<String> fetchSearchSuggestions(String query) throws IOException {

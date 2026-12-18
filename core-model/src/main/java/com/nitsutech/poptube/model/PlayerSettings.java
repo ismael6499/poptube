@@ -100,7 +100,7 @@ public class PlayerSettings implements Serializable {
             "media_mode", "queue", "description", "chapters", "audio_lang", "save", "pip"
     );
     private static final List<String> DEFAULT_RIGHT_BUTTONS = Arrays.asList(
-            "like", "dislike", "comments", "quality", "captions", "speed", "sleep", "screen_off", "stats"
+            "like", "dislike", "comments", "captions", "quality", "speed", "sleep", "screen_off", "stats"
     );
 
     private boolean silentOkPause = true;
@@ -130,6 +130,7 @@ public class PlayerSettings implements Serializable {
     private String videoBufferPreset = BUFFER_MEDIUM;
     private String decoderMode = DECODER_AUTO;
     private boolean rememberQualityFromPlayer = true;
+    private boolean saveSearchHistoryLocally = false;
     private Map<String, ChannelSubtitlePref> channelSubtitles = new LinkedHashMap<>();
     private List<String> railSectionOrder = new ArrayList<>(DEFAULT_RAIL_ORDER);
 
@@ -137,6 +138,7 @@ public class PlayerSettings implements Serializable {
     private List<String> osdLeftButtons = new ArrayList<>(DEFAULT_LEFT_BUTTONS);
     private List<String> osdRightButtons = new ArrayList<>(DEFAULT_RIGHT_BUTTONS);
     private List<String> osdHiddenButtons = new ArrayList<>();
+    private int osdLayoutVersion = 0;
     private String osdButtonScale = SCALE_NORMAL;
     private String shelfCardScale = SCALE_NORMAL;
     private String uiTextScale = SCALE_NORMAL;
@@ -359,6 +361,14 @@ public class PlayerSettings implements Serializable {
         this.rememberQualityFromPlayer = rememberQualityFromPlayer;
     }
 
+    public boolean isSaveSearchHistoryLocally() {
+        return saveSearchHistoryLocally;
+    }
+
+    public void setSaveSearchHistoryLocally(boolean saveSearchHistoryLocally) {
+        this.saveSearchHistoryLocally = saveSearchHistoryLocally;
+    }
+
     public ChannelSubtitlePref getChannelSubtitlePref(String channelKey) {
         if (channelSubtitles == null || channelKey == null || channelKey.isEmpty()) {
             return null;
@@ -474,6 +484,21 @@ public class PlayerSettings implements Serializable {
         osdRightButtons = new ArrayList<>(DEFAULT_RIGHT_BUTTONS);
         osdHiddenButtons = new ArrayList<>();
         osdButtonScale = SCALE_NORMAL;
+        osdLayoutVersion = 2;
+    }
+
+    public boolean migrateCaptionsBeforeQualityIfNeeded() {
+        if (osdLayoutVersion >= 2) {
+            return false;
+        }
+        osdLayoutVersion = 2;
+        ensureOsdButtonListsInitialized();
+        int qIdx = osdRightButtons.indexOf("quality");
+        int cIdx = osdRightButtons.indexOf("captions");
+        if (qIdx >= 0 && cIdx == qIdx + 1) {
+            Collections.swap(osdRightButtons, qIdx, cIdx);
+        }
+        return true;
     }
 
     private void ensureOsdButtonListsInitialized() {

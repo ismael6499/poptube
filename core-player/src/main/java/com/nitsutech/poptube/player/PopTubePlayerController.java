@@ -304,7 +304,8 @@ public class PopTubePlayerController {
         long pos = Math.max(0L, exoPlayer.getCurrentPosition());
         boolean wasPlaying = exoPlayer.isPlaying();
         StreamVariant currentVideo = currentSelection != null ? currentSelection.video : null;
-        boolean ok = play(currentPlaybackInfo, settings, currentVideo, subtitle, pos);
+        StreamVariant currentAudio = currentSelection != null ? currentSelection.audio : null;
+        boolean ok = play(currentPlaybackInfo, settings, currentVideo, currentAudio, subtitle, pos, audioOnlyMode);
         if (ok) {
             exoPlayer.setPlayWhenReady(wasPlaying);
         }

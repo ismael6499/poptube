@@ -267,6 +267,11 @@ public class SettingsCoordinator {
                         context.getString(R.string.setting_text_scale_title),
                         "",
                         getScaleLabel(settings.getUiTextScale())));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "save_search",
+                        context.getString(R.string.setting_save_search_title),
+                        context.getString(R.string.setting_save_search_desc),
+                        settings.isSaveSearchHistoryLocally() ? on : off));
                 break;
         }
         return rows;
@@ -412,6 +417,9 @@ public class SettingsCoordinator {
             case "text_scale":
                 settings.setUiTextScale(nextScale(settings.getUiTextScale()));
                 host.onUiScaleChanged();
+                break;
+            case "save_search":
+                settings.setSaveSearchHistoryLocally(!settings.isSaveSearchHistoryLocally());
                 break;
             case "sub_size": {
                 int[] sizes = {18, 22, 26, 32};

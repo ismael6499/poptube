@@ -261,6 +261,9 @@
     <string name="section_playlists_empty">No playlists available yet.</string>
     <string name="asmr_black_on">Black video mode enabled (audio continues)</string>
     <string name="asmr_black_off">Video restored</string>
+    <string name="setting_save_search_title">Save Search History</string>
+    <string name="setting_save_search_desc">Store recent searches on this TV (disabled by default).</string>
+    <string name="subtitle_fallback_toast">Captions unavailable for this track; playing without captions</string>
     <string name="state_on">ON</string>
     <string name="state_off">OFF</string>
 </resources>

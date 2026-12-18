@@ -261,6 +261,9 @@
     <string name="section_playlists_empty">No hay playlists disponibles todavía.</string>
     <string name="asmr_black_on">Pantalla negra activada (el audio continúa)</string>
     <string name="asmr_black_off">Video restaurado</string>
+    <string name="setting_save_search_title">Guardar historial de búsqueda</string>
+    <string name="setting_save_search_desc">Guarda búsquedas recientes en esta TV (desactivado por defecto).</string>
+    <string name="subtitle_fallback_toast">Subtítulo no compatible; continuando sin subtítulos</string>
     <string name="state_on">ACTIVADO</string>
     <string name="state_off">DESACTIVADO</string>
 </resources>

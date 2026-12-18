@@ -180,6 +180,7 @@ public class MainActivity extends AppCompatActivity {
     private RecyclerView keyboardGrid;
     private RecyclerView searchSuggestionsRecycler;
     private TextView searchSuggestionsLabel;
+    private TextView searchResultsLabel;
     private RecyclerView searchResultsRecycler;
     private ProgressBar searchProgress;
 
@@ -343,6 +344,9 @@ public class MainActivity extends AppCompatActivity {
         accountRepository.applyBuildDefaultsIfUnset(
                 BuildConfig.OAUTH_CLIENT_ID, BuildConfig.OAUTH_CLIENT_SECRET);
         settings = settingsRepository.load();
+        if (settings.migrateCaptionsBeforeQualityIfNeeded()) {
+            settingsRepository.save(settings);
+        }
         StreamSelector.setHardwareAv1Supported(detectHardwareAv1Support());
         settingsCoordinator = new SettingsCoordinator(this);
         afrCoordinator = new AutoFrameRateCoordinator(this);
@@ -478,6 +482,7 @@ public class MainActivity extends AppCompatActivity {
         keyboardGrid = findViewById(R.id.keyboardGrid);
         searchSuggestionsRecycler = findViewById(R.id.searchSuggestionsRecycler);
         searchSuggestionsLabel = findViewById(R.id.searchSuggestionsLabel);
+        searchResultsLabel = findViewById(R.id.searchResultsLabel);
         searchResultsRecycler = findViewById(R.id.searchResultsRecycler);
         searchProgress = findViewById(R.id.searchProgress);
 
@@ -591,12 +596,12 @@ public class MainActivity extends AppCompatActivity {
             searchInput.setSelection(chip.getTitle().length());
             executeSearch(chip.getTitle());
         });
-        searchSuggestionsRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
+        searchSuggestionsRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
         searchSuggestionsRecycler.setAdapter(suggestionAdapter);
         disableChangeAnimations(searchSuggestionsRecycler);
 
         searchResultAdapter = new VideoCardAdapter(false, this::playMediaItem);
-        searchResultsRecycler.setLayoutManager(new GridLayoutManager(this, 2));
+        searchResultsRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
         searchResultsRecycler.setAdapter(searchResultAdapter);
 
         osdShelfAdapter = new ShelfAdapter(item -> {
@@ -881,6 +886,8 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btnKeySpace).setOnClickListener(v -> searchInput.append(" "));
         findViewById(R.id.btnKeyClear).setOnClickListener(v -> {
             searchInput.setText("");
+            searchResultsLabel.setVisibility(View.GONE);
+            searchResultsRecycler.setVisibility(View.GONE);
             refreshRecentSearches();
         });
         findViewById(R.id.btnKeyGo).setOnClickListener(v -> executeSearch(searchInput.getText().toString()));
@@ -980,7 +987,19 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPlayerError(@NonNull String message) {
                 mainHandler.post(() -> {
+                    if (playerController.getCurrentSubtitle() != null) {
+                        playerController.switchSubtitle(null, settings);
+                        if (!isAsmrBlackMode) {
+                            playerBlackCurtain.setVisibility(View.GONE);
+                        }
+                        Toast.makeText(MainActivity.this,
+                                R.string.subtitle_fallback_toast, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
                     playerLoadingSpinner.setVisibility(View.GONE);
+                    if (!isAsmrBlackMode) {
+                        playerBlackCurtain.setVisibility(View.GONE);
+                    }
                     Toast.makeText(MainActivity.this,
                             getString(R.string.player_error, message), Toast.LENGTH_LONG).show();
                 });
@@ -1487,12 +1506,21 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void refreshRecentSearches() {
-        searchSuggestionsLabel.setText(R.string.search_recent_title);
+        if (!settings.isSaveSearchHistoryLocally()) {
+            searchSuggestionsLabel.setVisibility(View.GONE);
+            searchSuggestionsRecycler.setVisibility(View.GONE);
+            suggestionAdapter.submitList(new ArrayList<>());
+            return;
+        }
         List<String> recent = historyRepository.getSearchHistory();
         List<CategoryChip> chips = new ArrayList<>();
         for (String q : recent) {
             chips.add(new CategoryChip(q, q, false));
         }
+        boolean hasRecent = !chips.isEmpty();
+        searchSuggestionsLabel.setText(R.string.search_recent_title);
+        searchSuggestionsLabel.setVisibility(hasRecent ? View.VISIBLE : View.GONE);
+        searchSuggestionsRecycler.setVisibility(hasRecent ? View.VISIBLE : View.GONE);
         suggestionAdapter.submitList(chips);
     }
 
@@ -1505,11 +1533,14 @@ public class MainActivity extends AppCompatActivity {
             try {
                 List<String> suggestions = innerTubeClient.fetchSearchSuggestions(query);
                 mainHandler.post(() -> {
-                    searchSuggestionsLabel.setText(R.string.search_suggestions_title);
                     List<CategoryChip> chips = new ArrayList<>();
                     for (String s : suggestions) {
                         chips.add(new CategoryChip(s, s, false));
                     }
+                    boolean hasSuggestions = !chips.isEmpty();
+                    searchSuggestionsLabel.setText(R.string.search_suggestions_title);
+                    searchSuggestionsLabel.setVisibility(hasSuggestions ? View.VISIBLE : View.GONE);
+                    searchSuggestionsRecycler.setVisibility(hasSuggestions ? View.VISIBLE : View.GONE);
                     suggestionAdapter.submitList(chips);
                 });
             } catch (Exception ignored) {
@@ -1522,7 +1553,11 @@ public class MainActivity extends AppCompatActivity {
         if (query.isEmpty()) {
             return;
         }
-        historyRepository.recordSearch(query);
+        if (settings.isSaveSearchHistoryLocally()) {
+            historyRepository.recordSearch(query);
+        }
+        searchResultsLabel.setVisibility(View.GONE);
+        searchResultsRecycler.setVisibility(View.GONE);
         searchProgress.setVisibility(View.VISIBLE);
         Locale locale = Locale.getDefault();
         executor.execute(() -> {
@@ -1537,9 +1572,13 @@ public class MainActivity extends AppCompatActivity {
                     searchProgress.setVisibility(View.GONE);
                     searchResultAdapter.submitList(filtered);
                     if (filtered.isEmpty()) {
+                        searchResultsLabel.setVisibility(View.GONE);
+                        searchResultsRecycler.setVisibility(View.GONE);
                         Toast.makeText(MainActivity.this,
                                 getString(R.string.search_no_results, query), Toast.LENGTH_SHORT).show();
                     } else {
+                        searchResultsLabel.setVisibility(View.VISIBLE);
+                        searchResultsRecycler.setVisibility(View.VISIBLE);
                         searchResultsRecycler.requestFocus();
                     }
                 });
@@ -1885,6 +1924,11 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
         }
+        if (searchContainer.getVisibility() == View.VISIBLE && event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (handleSearchDpadNavigation(event.getKeyCode())) {
+                return true;
+            }
+        }
         if (event.getAction() == KeyEvent.ACTION_DOWN
                 && (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN
                 || event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP)) {
@@ -1893,6 +1937,61 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    private boolean handleSearchDpadNavigation(int keyCode) {
+        View focused = getCurrentFocus();
+        if (focused == null || !isDescendantOf(focused, searchContainer)) {
+            return false;
+        }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            boolean atRightEdge = focused == findViewById(R.id.btnKeyGo) || focused == searchInput;
+            if (isDescendantOf(focused, keyboardGrid)) {
+                int pos = findChildAdapterPositionContaining(keyboardGrid, focused);
+                atRightEdge = (pos >= 0 && (pos % 7 == 6));
+            }
+            if (atRightEdge) {
+                if (searchSuggestionsRecycler.getVisibility() == View.VISIBLE
+                        && suggestionAdapter.getItemCount() > 0) {
+                    focusFirstRecyclerItem(searchSuggestionsRecycler);
+                } else if (searchResultsRecycler.getVisibility() == View.VISIBLE
+                        && searchResultAdapter.getItemCount() > 0) {
+                    focusFirstRecyclerItem(searchResultsRecycler);
+                }
+                return true;
+            }
+        } else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+            boolean atBottomKeys = focused == btnKeySymbols
+                    || focused == findViewById(R.id.btnKeySpace)
+                    || focused == findViewById(R.id.btnKeyClear)
+                    || focused == findViewById(R.id.btnKeyGo);
+            if (atBottomKeys) {
+                if (searchResultsRecycler.getVisibility() == View.VISIBLE
+                        && searchResultAdapter.getItemCount() > 0) {
+                    focusFirstRecyclerItem(searchResultsRecycler);
+                }
+                return true;
+            }
+            if (isDescendantOf(focused, searchSuggestionsRecycler)) {
+                if (searchResultsRecycler.getVisibility() == View.VISIBLE
+                        && searchResultAdapter.getItemCount() > 0) {
+                    focusFirstRecyclerItem(searchResultsRecycler);
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void focusFirstRecyclerItem(RecyclerView rv) {
+        rv.post(() -> {
+            RecyclerView.ViewHolder vh = rv.findViewHolderForAdapterPosition(0);
+            if (vh != null) {
+                vh.itemView.requestFocus();
+            } else {
+                rv.requestFocus();
+            }
+        });
     }
 
     private boolean shouldBlockVerticalListBoundary(int keyCode) {

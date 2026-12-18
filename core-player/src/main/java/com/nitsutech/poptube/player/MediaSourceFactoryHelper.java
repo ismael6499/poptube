@@ -8,6 +8,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.OptIn;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.okhttp.OkHttpDataSource;
@@ -110,9 +111,11 @@ public final class MediaSourceFactoryHelper {
         }
 
         if (activeSubtitle != null && activeSubtitle.getUrl() != null && !activeSubtitle.getUrl().isEmpty()) {
+            String subUrl = normalizeSubtitleUrl(activeSubtitle.getUrl());
+            String mime = resolveSubtitleMime(subUrl, activeSubtitle.getMimeType());
             MediaItem.SubtitleConfiguration subtitleConfig = new MediaItem.SubtitleConfiguration.Builder(
-                    Uri.parse(activeSubtitle.getUrl()))
-                    .setMimeType(activeSubtitle.getMimeType() != null ? activeSubtitle.getMimeType() : "text/vtt")
+                    Uri.parse(subUrl))
+                    .setMimeType(mime)
                     .setLanguage(activeSubtitle.getLanguageCode())
                     .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
                     .build();
@@ -125,5 +128,31 @@ public final class MediaSourceFactoryHelper {
             return sources.get(0);
         }
         return new MergingMediaSource(true, true, sources.toArray(new MediaSource[0]));
+    }
+
+    private static String normalizeSubtitleUrl(@NonNull String rawUrl) {
+        if (!rawUrl.contains("youtube.com/api/timedtext")) {
+            return rawUrl;
+        }
+        if (rawUrl.contains("fmt=")) {
+            return rawUrl.replaceAll("fmt=[^&]+", "fmt=vtt");
+        }
+        return rawUrl + (rawUrl.contains("?") ? "&fmt=vtt" : "?fmt=vtt");
+    }
+
+    private static String resolveSubtitleMime(@NonNull String url, @Nullable String rawMime) {
+        if (url.contains("fmt=vtt")) {
+            return MimeTypes.TEXT_VTT;
+        }
+        if (rawMime != null) {
+            String lower = rawMime.toLowerCase();
+            if (lower.contains("ttml")) {
+                return MimeTypes.APPLICATION_TTML;
+            }
+            if (lower.contains("srt") || lower.contains("subrip")) {
+                return MimeTypes.APPLICATION_SUBRIP;
+            }
+        }
+        return MimeTypes.TEXT_VTT;
     }
 }
