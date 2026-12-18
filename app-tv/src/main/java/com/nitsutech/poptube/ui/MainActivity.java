@@ -1829,13 +1829,29 @@ public class MainActivity extends AppCompatActivity {
         Locale locale = Locale.getDefault();
         executor.execute(() -> {
             List<ShelfSection> combined = new ArrayList<>();
+            List<ShelfSection> remoteShelves = new ArrayList<>();
             try {
                 String accessToken = getValidAccessToken();
                 HomeFeedResult remote = innerTubeClient.fetchAccountLibrary(
                         accessToken, locale.getLanguage(), locale.getCountry());
-                combined.addAll(filterShelves(remote.getShelves()));
+                remoteShelves.addAll(filterShelves(remote.getShelves()));
             } catch (Exception e) {
                 Log.w("PopTube", "loadAccountLibrary remote failed", e);
+            }
+            List<MediaItem> localHistory = historyRepository.getWatchHistory();
+            if (!localHistory.isEmpty() && !hasShelfWithTitleOrAlias(remoteShelves, "Watch History",
+                    getString(R.string.section_library_title))) {
+                combined.add(new ShelfSection(getString(R.string.section_library_title), localHistory));
+            }
+            for (ShelfSection rs : remoteShelves) {
+                String t = rs.getTitle() != null ? rs.getTitle() : "";
+                if ("Watch History".equalsIgnoreCase(t)) {
+                    combined.add(new ShelfSection(getString(R.string.section_library_title), rs.getItems()));
+                } else if ("Liked Videos".equalsIgnoreCase(t)) {
+                    combined.add(new ShelfSection(getString(R.string.section_library_liked), rs.getItems()));
+                } else {
+                    combined.add(rs);
+                }
             }
             appendLocalLibraryShelves(combined);
             mainHandler.post(() -> {
@@ -1867,23 +1883,28 @@ public class MainActivity extends AppCompatActivity {
 
     private void appendLocalLibraryShelves(List<ShelfSection> sections) {
         List<MediaItem> history = historyRepository.getWatchHistory();
-        if (!history.isEmpty() && !hasShelfWithTitle(sections, getString(R.string.section_library_title))) {
+        if (!history.isEmpty() && !hasShelfWithTitleOrAlias(
+                sections, getString(R.string.section_library_title), "Watch History")) {
             sections.add(new ShelfSection(getString(R.string.section_library_title), history));
         }
         List<MediaItem> liked = accountRepository.getLocalLikedVideos();
-        if (!liked.isEmpty() && !hasShelfWithTitle(sections, getString(R.string.section_library_liked))) {
+        if (!liked.isEmpty() && !hasShelfWithTitleOrAlias(
+                sections, getString(R.string.section_library_liked), "Liked Videos")) {
             sections.add(new ShelfSection(getString(R.string.section_library_liked), liked));
         }
         List<MediaItem> watchLater = accountRepository.getLocalWatchLater();
-        if (!watchLater.isEmpty() && !hasShelfWithTitle(sections, getString(R.string.section_library_watch_later))) {
+        if (!watchLater.isEmpty() && !hasShelfWithTitleOrAlias(
+                sections, getString(R.string.section_library_watch_later), "Watch Later")) {
             sections.add(new ShelfSection(getString(R.string.section_library_watch_later), watchLater));
         }
     }
 
-    private boolean hasShelfWithTitle(List<ShelfSection> sections, String title) {
+    private boolean hasShelfWithTitleOrAlias(List<ShelfSection> sections, String... titles) {
         for (ShelfSection s : sections) {
-            if (title.equalsIgnoreCase(s.getTitle())) {
-                return true;
+            for (String t : titles) {
+                if (t != null && t.equalsIgnoreCase(s.getTitle())) {
+                    return true;
+                }
             }
         }
         return false;
@@ -4513,7 +4534,7 @@ public class MainActivity extends AppCompatActivity {
         executor.execute(() -> {
             String token = getValidAccessToken();
             if (token != null) {
-                innerTubeClient.rateVideo(token, target.getVideoId(), likedNow ? "LIKE" : "INDIFFERENT");
+                innerTubeClient.rateVideo(token, target.getVideoId(), likedNow ? "like" : "none");
             }
         });
         resetOsdAutoHide();
@@ -4534,7 +4555,7 @@ public class MainActivity extends AppCompatActivity {
         executor.execute(() -> {
             String token = getValidAccessToken();
             if (token != null) {
-                innerTubeClient.rateVideo(token, target.getVideoId(), dislikedNow ? "DISLIKE" : "INDIFFERENT");
+                innerTubeClient.rateVideo(token, target.getVideoId(), dislikedNow ? "dislike" : "none");
             }
         });
         resetOsdAutoHide();

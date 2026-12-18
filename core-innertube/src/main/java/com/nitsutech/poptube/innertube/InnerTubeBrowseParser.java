@@ -159,6 +159,14 @@ public final class InnerTubeBrowseParser {
         }
         if (node.isJsonObject()) {
             JsonObject obj = node.getAsJsonObject();
+            if (obj.has("shortsLockupViewModel")) {
+                addIfValid(parseShortsLockupViewModel(obj.getAsJsonObject("shortsLockupViewModel")), out, seenIds);
+                return;
+            }
+            if (obj.has("reelItemRenderer")) {
+                addIfValid(parseReelItemRenderer(obj.getAsJsonObject("reelItemRenderer")), out, seenIds);
+                return;
+            }
             if (obj.has("videoRenderer")) {
                 addIfValid(parseVideoRenderer(obj.getAsJsonObject("videoRenderer")), out, seenIds);
                 return;
@@ -213,15 +221,159 @@ public final class InnerTubeBrowseParser {
             channel = readText(vr.get("shortBylineText"));
         }
         item.setChannelName(channel);
-        item.setDurationText(readText(vr.get("lengthText")));
+        String durationText = readText(vr.get("lengthText"));
+        item.setDurationText(durationText);
+        long durationSecs = parseClockDurationSeconds(durationText);
+        item.setDurationSeconds(durationSecs);
         item.setViewCountText(readText(vr.get("shortViewCountText")));
         if (item.getViewCountText().isEmpty()) {
             item.setViewCountText(readText(vr.get("viewCountText")));
         }
         item.setPublishedTimeText(readText(vr.get("publishedTimeText")));
         item.setThumbnailUrl(pickBestThumbnail(vr.get("thumbnail"), videoId));
-        item.setLive("LIVE".equalsIgnoreCase(item.getDurationText()) || hasLiveBadge(vr));
+        item.setLive("LIVE".equalsIgnoreCase(durationText) || hasLiveBadge(vr));
+        boolean shortEndpoint = hasShortsNavigationEndpoint(vr) || hasShortsOverlay(vr);
+        item.setShortForm(shortEndpoint && !item.isLive() && (durationSecs <= 0 || durationSecs <= 180));
         return item;
+    }
+
+    private MediaItem parseShortsLockupViewModel(JsonObject vm) {
+        if (vm == null) {
+            return null;
+        }
+        String videoId = "";
+        if (vm.has("onTap") && vm.getAsJsonObject("onTap").has("innertubeCommand")) {
+            JsonObject cmd = vm.getAsJsonObject("onTap").getAsJsonObject("innertubeCommand");
+            if (cmd.has("reelWatchEndpoint") && cmd.getAsJsonObject("reelWatchEndpoint").has("videoId")) {
+                videoId = readString(cmd.getAsJsonObject("reelWatchEndpoint"), "videoId");
+            }
+        }
+        if (videoId.isEmpty() && vm.has("inlinePlayerData")
+                && vm.getAsJsonObject("inlinePlayerData").has("onVisible")) {
+            JsonObject onVis = vm.getAsJsonObject("inlinePlayerData").getAsJsonObject("onVisible");
+            if (onVis.has("innertubeCommand") && onVis.getAsJsonObject("innertubeCommand").has("watchEndpoint")) {
+                videoId = readString(
+                        onVis.getAsJsonObject("innertubeCommand").getAsJsonObject("watchEndpoint"), "videoId");
+            }
+        }
+        if (videoId.isEmpty() && vm.has("entityId")) {
+            String entity = readString(vm, "entityId");
+            if (entity.startsWith("shorts-shelf-item-") && entity.length() >= "shorts-shelf-item-".length() + 11) {
+                videoId = entity.substring("shorts-shelf-item-".length(), "shorts-shelf-item-".length() + 11);
+            }
+        }
+        if (videoId.length() != 11) {
+            return null;
+        }
+
+        MediaItem item = new MediaItem();
+        item.setVideoId(videoId);
+        item.setShortForm(true);
+
+        if (vm.has("overlayMetadata") && vm.get("overlayMetadata").isJsonObject()) {
+            JsonObject om = vm.getAsJsonObject("overlayMetadata");
+            if (om.has("primaryText")) {
+                item.setTitle(readText(om.get("primaryText")));
+            }
+            if (om.has("secondRow") && om.getAsJsonObject("secondRow").has("metadataParts")) {
+                JsonArray parts = om.getAsJsonObject("secondRow").getAsJsonArray("metadataParts");
+                if (parts != null && parts.size() > 0 && parts.get(0).isJsonObject()
+                        && parts.get(0).getAsJsonObject().has("text")) {
+                    item.setViewCountText(readText(parts.get(0).getAsJsonObject().get("text")));
+                }
+            }
+        }
+        if ((item.getTitle() == null || item.getTitle().isEmpty()) && vm.has("accessibilityText")) {
+            String a11y = readString(vm, "accessibilityText");
+            int commaIdx = a11y.lastIndexOf(", ");
+            item.setTitle(commaIdx > 0 ? a11y.substring(0, commaIdx) : a11y);
+        }
+
+        String thumbUrl = "";
+        if (vm.has("thumbnailViewModel") && vm.getAsJsonObject("thumbnailViewModel").has("thumbnailViewModel")) {
+            JsonObject tvm = vm.getAsJsonObject("thumbnailViewModel").getAsJsonObject("thumbnailViewModel");
+            if (tvm.has("image") && tvm.getAsJsonObject("image").has("sources")) {
+                JsonArray sources = tvm.getAsJsonObject("image").getAsJsonArray("sources");
+                if (sources != null && sources.size() > 0) {
+                    JsonObject first = sources.get(0).getAsJsonObject();
+                    thumbUrl = readString(first, "url");
+                }
+            }
+        }
+        if (thumbUrl.isEmpty()) {
+            thumbUrl = "https://i.ytimg.com/vi/" + videoId + "/frame0.jpg";
+        }
+        item.setThumbnailUrl(thumbUrl.startsWith("//") ? "https:" + thumbUrl : thumbUrl);
+        return item;
+    }
+
+    private MediaItem parseReelItemRenderer(JsonObject rir) {
+        if (rir == null) {
+            return null;
+        }
+        String videoId = readString(rir, "videoId");
+        if (videoId.isEmpty()) {
+            return null;
+        }
+        MediaItem item = new MediaItem();
+        item.setVideoId(videoId);
+        item.setShortForm(true);
+        item.setTitle(readText(rir.get("headline")));
+        item.setViewCountText(readText(rir.get("viewCountText")));
+        item.setThumbnailUrl(pickBestThumbnail(rir.get("thumbnail"), videoId));
+        return item;
+    }
+
+    private static boolean hasShortsNavigationEndpoint(JsonObject vr) {
+        if (!vr.has("navigationEndpoint") || !vr.get("navigationEndpoint").isJsonObject()) {
+            return false;
+        }
+        JsonObject nav = vr.getAsJsonObject("navigationEndpoint");
+        if (nav.has("reelWatchEndpoint")) {
+            return true;
+        }
+        if (nav.has("commandMetadata") && nav.get("commandMetadata").isJsonObject()) {
+            JsonObject cmd = nav.getAsJsonObject("commandMetadata");
+            if (cmd.has("webCommandMetadata") && cmd.get("webCommandMetadata").isJsonObject()) {
+                String url = readString(cmd.getAsJsonObject("webCommandMetadata"), "url");
+                return url.contains("/shorts/");
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasShortsOverlay(JsonObject vr) {
+        if (!vr.has("thumbnailOverlays") || !vr.get("thumbnailOverlays").isJsonArray()) {
+            return false;
+        }
+        for (JsonElement el : vr.getAsJsonArray("thumbnailOverlays")) {
+            if (el.isJsonObject() && el.getAsJsonObject().has("thumbnailOverlayTimeStatusRenderer")) {
+                JsonObject r = el.getAsJsonObject().getAsJsonObject("thumbnailOverlayTimeStatusRenderer");
+                if ("SHORTS".equalsIgnoreCase(readString(r, "style"))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    static long parseClockDurationSeconds(String durationText) {
+        if (durationText == null || durationText.trim().isEmpty()) {
+            return 0L;
+        }
+        String[] parts = durationText.trim().split(":");
+        if (parts.length < 2 || parts.length > 3) {
+            return 0L;
+        }
+        try {
+            long total = 0L;
+            for (String p : parts) {
+                total = total * 60L + Long.parseLong(p.trim());
+            }
+            return total;
+        } catch (NumberFormatException ignored) {
+            return 0L;
+        }
     }
 
     private MediaItem parseLockupViewModel(JsonObject lm) {

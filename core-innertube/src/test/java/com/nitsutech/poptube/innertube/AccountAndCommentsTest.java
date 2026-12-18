@@ -53,4 +53,16 @@ public class AccountAndCommentsTest {
         profile.setExpiresAtMs(System.currentTimeMillis() + 10_000L);
         assertTrue(profile.isTokenExpired());
     }
+
+    @Test
+    public void testDataApiDurationAndUploadsHelpers() {
+        assertEquals(3750L, InnerTubeClient.parseIsoDurationSeconds("PT1H2M30S"));
+        assertEquals(309L, InnerTubeClient.parseIsoDurationSeconds("PT5M9S"));
+        assertEquals(42L, InnerTubeClient.parseIsoDurationSeconds("PT42S"));
+        assertEquals("1:02:30", InnerTubeClient.formatDurationText(3750L));
+        assertEquals("5:09", InnerTubeClient.formatDurationText(309L));
+        assertEquals("0:42", InnerTubeClient.formatDurationText(42L));
+        assertEquals("UUuAXFkgsw1L7xaCfnd5JJOw", InnerTubeClient.toUploadsPlaylistId("UCuAXFkgsw1L7xaCfnd5JJOw"));
+        assertEquals("", InnerTubeClient.toUploadsPlaylistId("PL1234"));
+    }
 }

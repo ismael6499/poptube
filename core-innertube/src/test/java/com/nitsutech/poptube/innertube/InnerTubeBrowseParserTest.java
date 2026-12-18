@@ -8,6 +8,7 @@ import org.junit.Test;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class InnerTubeBrowseParserTest {
@@ -49,5 +50,25 @@ public class InnerTubeBrowseParserTest {
         assertEquals(2, suggestions.size());
         assertEquals("lofi beats", suggestions.get(0));
         assertEquals("lofi hip hop", suggestions.get(1));
+    }
+
+    @Test
+    public void parsesShortsLockupAndFiltersOutLongVideos() {
+        String searchJson = "{\"contents\":{\"items\":["
+                + "{\"shortsLockupViewModel\":{\"entityId\":\"shorts-shelf-item-Nb-LqCfKjp8\",\"onTap\":{\"innertubeCommand\":{\"reelWatchEndpoint\":{\"videoId\":\"Nb-LqCfKjp8\"}}},\"overlayMetadata\":{\"primaryText\":{\"content\":\"Funny Short\"},\"secondRow\":{\"metadataParts\":[{\"text\":{\"content\":\"1.4M views\"}}]}}}},"
+                + "{\"videoRenderer\":{\"videoId\":\"abc12345678\",\"title\":{\"simpleText\":\"11 Minute Regular Video\"},\"lengthText\":{\"simpleText\":\"11:39\"}}}"
+                + "]}}";
+        InnerTubeBrowseParser parser = new InnerTubeBrowseParser();
+        List<MediaItem> parsed = parser.parseSearchResponse(searchJson);
+        assertEquals(2, parsed.size());
+        assertTrue(parsed.get(0).isShortForm());
+        assertEquals("Nb-LqCfKjp8", parsed.get(0).getVideoId());
+        assertEquals("Funny Short", parsed.get(0).getTitle());
+        assertFalse(parsed.get(1).isShortForm());
+        assertEquals(699L, parsed.get(1).getDurationSeconds());
+
+        List<MediaItem> strictShorts = InnerTubeClient.filterStrictShorts(parsed);
+        assertEquals(1, strictShorts.size());
+        assertEquals("Nb-LqCfKjp8", strictShorts.get(0).getVideoId());
     }
 }
