@@ -26,6 +26,8 @@ public class ChipAdapter extends RecyclerView.Adapter<ChipAdapter.ChipViewHolder
 
     private final List<CategoryChip> chips = new ArrayList<>();
     private final OnChipClickListener listener;
+    private int nextFocusUpId = View.NO_ID;
+    private int nextFocusDownId = View.NO_ID;
 
     public ChipAdapter(OnChipClickListener listener) {
         this.listener = listener;
@@ -92,6 +94,18 @@ public class ChipAdapter extends RecyclerView.Adapter<ChipAdapter.ChipViewHolder
         return 0;
     }
 
+    public void setNavigationTargets(RecyclerView rv, int upId, int downId) {
+        this.nextFocusUpId = upId;
+        this.nextFocusDownId = downId;
+        if (rv != null) {
+            for (int i = 0; i < rv.getChildCount(); i++) {
+                View child = rv.getChildAt(i);
+                child.setNextFocusUpId(upId);
+                child.setNextFocusDownId(downId);
+            }
+        }
+    }
+
     @NonNull
     @Override
     public ChipViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
@@ -104,6 +118,8 @@ public class ChipAdapter extends RecyclerView.Adapter<ChipAdapter.ChipViewHolder
         CategoryChip chip = chips.get(position);
         holder.textView.setText(chip.getTitle());
         holder.textView.setSelected(chip.isSelected());
+        holder.textView.setNextFocusUpId(nextFocusUpId);
+        holder.textView.setNextFocusDownId(nextFocusDownId);
         updateChipTextColor(holder.textView, holder.textView.isFocused());
 
         holder.textView.setOnFocusChangeListener((v, hasFocus) -> {

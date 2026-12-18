@@ -29,6 +29,7 @@ public class MediaItem implements Serializable {
     private boolean shortForm;
     private boolean musicItem;
     private MusicVideoType musicVideoType = MusicVideoType.NONE;
+    private String pairedVideoId;
 
     public MediaItem() {
     }
@@ -165,5 +166,13 @@ public class MediaItem implements Serializable {
 
     public void setMusicVideoType(MusicVideoType musicVideoType) {
         this.musicVideoType = musicVideoType == null ? MusicVideoType.NONE : musicVideoType;
+    }
+
+    public String getPairedVideoId() {
+        return pairedVideoId;
+    }
+
+    public void setPairedVideoId(String pairedVideoId) {
+        this.pairedVideoId = pairedVideoId;
     }
 }

@@ -46,20 +46,25 @@ import com.nitsutech.poptube.extractor.StreamSelector;
 import com.nitsutech.poptube.extractor.YouTubeExtractorService;
 import com.nitsutech.poptube.innertube.GoogleDeviceAuthClient;
 import com.nitsutech.poptube.innertube.InnerTubeClient;
+import com.nitsutech.poptube.innertube.YouTubeMusicClient;
 import com.nitsutech.poptube.model.AccountProfile;
 import com.nitsutech.poptube.model.CategoryChip;
 import com.nitsutech.poptube.model.DeviceCodeResponse;
 import com.nitsutech.poptube.model.HomeFeedResult;
+import com.nitsutech.poptube.model.LyricLine;
 import com.nitsutech.poptube.model.MediaItem;
+import com.nitsutech.poptube.model.MixQueueResult;
 import com.nitsutech.poptube.model.OAuthClientConfig;
 import com.nitsutech.poptube.model.PlaybackInfo;
 import com.nitsutech.poptube.model.PlayerSettings;
 import com.nitsutech.poptube.model.PlaylistSummary;
 import com.nitsutech.poptube.model.ShelfSection;
+import com.nitsutech.poptube.model.SongVideoPair;
 import com.nitsutech.poptube.model.StreamVariant;
 import com.nitsutech.poptube.model.SubtitleTrack;
 import com.nitsutech.poptube.model.VideoChapter;
 import com.nitsutech.poptube.model.VideoComment;
+import com.nitsutech.poptube.player.MixQueueManager;
 import com.nitsutech.poptube.player.PopTubePlayerController;
 import com.nitsutech.poptube.storage.AccountRepository;
 import com.nitsutech.poptube.storage.HistoryRepository;
@@ -68,6 +73,7 @@ import com.nitsutech.poptube.ui.adapter.AccountAvatarAdapter;
 import com.nitsutech.poptube.ui.adapter.ChipAdapter;
 import com.nitsutech.poptube.ui.adapter.DrawerOptionAdapter;
 import com.nitsutech.poptube.ui.adapter.KeyboardAdapter;
+import com.nitsutech.poptube.ui.adapter.LyricsAdapter;
 import com.nitsutech.poptube.ui.adapter.SettingCategoryAdapter;
 import com.nitsutech.poptube.ui.adapter.SettingsAdapter;
 import com.nitsutech.poptube.ui.adapter.ShelfAdapter;
@@ -91,15 +97,18 @@ public class MainActivity extends AppCompatActivity {
     private final NavigationStack navigationStack = new NavigationStack();
 
     private InnerTubeClient innerTubeClient;
+    private YouTubeMusicClient musicClient;
     private GoogleDeviceAuthClient deviceAuthClient;
     private YouTubeExtractorService extractorService;
     private SettingsRepository settingsRepository;
     private HistoryRepository historyRepository;
     private AccountRepository accountRepository;
     private PopTubePlayerController playerController;
+    private final MixQueueManager mixQueueManager = new MixQueueManager();
     private PlayerSettings settings;
 
     // Navigation Rail
+    private LinearLayout mainShell;
     private LinearLayout navRail;
     private TextView railBrandTitle;
     private TextView railBrandBadge;
@@ -165,6 +174,9 @@ public class MainActivity extends AppCompatActivity {
     private TextView osdTimeTotal;
     private SeekBar osdSeekBar;
     private TextView osdActionHint;
+    private ImageButton pillSongVideo;
+    private ImageButton pillQueue;
+    private ImageButton pillLyrics;
     private ImageButton pillSave;
     private ImageButton pillPrev;
     private ImageButton pillPlayPause;
@@ -175,10 +187,33 @@ public class MainActivity extends AppCompatActivity {
     private ImageButton pillQuality;
     private ImageButton pillSpeed;
     private ImageButton pillCaptions;
+    private ImageButton pillSleepTimer;
     private ImageButton pillChapters;
     private ImageButton pillPip;
     private ImageButton pillStats;
     private RecyclerView osdUpNextRecycler;
+
+    // Music Stage, Lyrics & Screen Off
+    private FrameLayout musicStageOverlay;
+    private ImageView musicBackdropArt;
+    private ImageView musicStageCover;
+    private TextView musicStageModeBadge;
+    private LinearLayout musicLyricsPanel;
+    private TextView musicLyricsEmpty;
+    private RecyclerView musicLyricsRecycler;
+    private FrameLayout screenOffOverlay;
+    private LyricsAdapter lyricsAdapter;
+    private String currentMusicMoodParams = YouTubeMusicClient.MOOD_ALL;
+    private boolean isMusicSongMode = false;
+    private boolean isLyricsVisible = false;
+    private int sleepTimerMinutes = 0;
+    private final Runnable sleepTimerRunnable = () -> {
+        sleepTimerMinutes = 0;
+        if (playerController != null) {
+            playerController.pause();
+        }
+        Toast.makeText(MainActivity.this, R.string.sleep_triggered_toast, Toast.LENGTH_LONG).show();
+    };
 
     // Account Overlay
     private FrameLayout accountOverlay;
@@ -242,6 +277,7 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
 
         innerTubeClient = new InnerTubeClient();
+        musicClient = new YouTubeMusicClient();
         deviceAuthClient = new GoogleDeviceAuthClient();
         extractorService = new YouTubeExtractorService();
         settingsRepository = new SettingsRepository(this);
@@ -283,6 +319,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void bindViews() {
+        mainShell = findViewById(R.id.mainShell);
         navRail = findViewById(R.id.navRail);
         railBrandTitle = findViewById(R.id.railBrandTitle);
         railBrandBadge = findViewById(R.id.railBrandBadge);
@@ -345,6 +382,9 @@ public class MainActivity extends AppCompatActivity {
         osdTimeTotal = findViewById(R.id.osdTimeTotal);
         osdSeekBar = findViewById(R.id.osdSeekBar);
         osdActionHint = findViewById(R.id.osdActionHint);
+        pillSongVideo = findViewById(R.id.pillSongVideo);
+        pillQueue = findViewById(R.id.pillQueue);
+        pillLyrics = findViewById(R.id.pillLyrics);
         pillSave = findViewById(R.id.pillSave);
         pillPrev = findViewById(R.id.pillPrev);
         pillPlayPause = findViewById(R.id.pillPlayPause);
@@ -355,10 +395,20 @@ public class MainActivity extends AppCompatActivity {
         pillQuality = findViewById(R.id.pillQuality);
         pillSpeed = findViewById(R.id.pillSpeed);
         pillCaptions = findViewById(R.id.pillCaptions);
+        pillSleepTimer = findViewById(R.id.pillSleepTimer);
         pillChapters = findViewById(R.id.pillChapters);
         pillPip = findViewById(R.id.pillPip);
         pillStats = findViewById(R.id.pillStats);
         osdUpNextRecycler = findViewById(R.id.osdUpNextRecycler);
+
+        musicStageOverlay = findViewById(R.id.musicStageOverlay);
+        musicBackdropArt = findViewById(R.id.musicBackdropArt);
+        musicStageCover = findViewById(R.id.musicStageCover);
+        musicStageModeBadge = findViewById(R.id.musicStageModeBadge);
+        musicLyricsPanel = findViewById(R.id.musicLyricsPanel);
+        musicLyricsEmpty = findViewById(R.id.musicLyricsEmpty);
+        musicLyricsRecycler = findViewById(R.id.musicLyricsRecycler);
+        screenOffOverlay = findViewById(R.id.screenOffOverlay);
 
         accountOverlay = findViewById(R.id.accountOverlay);
         accountPickerPanel = findViewById(R.id.accountPickerPanel);
@@ -393,8 +443,13 @@ public class MainActivity extends AppCompatActivity {
     private void setupAdapters() {
         chipAdapter = new ChipAdapter((chip, position) -> {
             chipAdapter.selectIndex(position);
-            currentChipParams = chip.getParams();
-            loadHomeFeed(currentChipParams);
+            if (navigationStack.getCurrent() == NavigationStack.Section.MUSIC) {
+                currentMusicMoodParams = chip.getParams();
+                loadMusicHome(currentMusicMoodParams);
+            } else {
+                currentChipParams = chip.getParams();
+                loadHomeFeed(currentChipParams);
+            }
         });
         chipsRecyclerView.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
         chipsRecyclerView.setAdapter(chipAdapter);
@@ -417,9 +472,23 @@ public class MainActivity extends AppCompatActivity {
         searchResultsRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
         searchResultsRecycler.setAdapter(searchResultAdapter);
 
-        upNextAdapter = new VideoCardAdapter(false, this::playMediaItem);
+        upNextAdapter = new VideoCardAdapter(false, item -> {
+            int idx = findQueueIndex(item);
+            if (idx >= 0) {
+                MediaItem target = mixQueueManager.jumpTo(idx);
+                if (target != null) {
+                    playMediaItemInternal(target, false, 0L, isMusicSongMode);
+                    return;
+                }
+            }
+            playMediaItem(item);
+        });
         osdUpNextRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
         osdUpNextRecycler.setAdapter(upNextAdapter);
+
+        lyricsAdapter = new LyricsAdapter();
+        musicLyricsRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
+        musicLyricsRecycler.setAdapter(lyricsAdapter);
 
         drawerOptionAdapter = new DrawerOptionAdapter(this::handleDrawerOptionClick);
         drawerOptionsRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
@@ -446,6 +515,9 @@ public class MainActivity extends AppCompatActivity {
                 btnRetryBrowse, btnCloseDrawer, btnPipExpand, btnPipMove, btnPipClose,
                 btnWatchAsGuest, btnConfigOAuth, btnCancelDeviceAuth, btnSaveOAuthAndStart, btnCancelOAuthConfig);
         attachCircleIconFocusContrast(btnVoiceSearch);
+        attachOsdButtonHintAndContrast(pillSongVideo, getString(R.string.player_pill_song_video));
+        attachOsdButtonHintAndContrast(pillQueue, getString(R.string.player_pill_queue));
+        attachOsdButtonHintAndContrast(pillLyrics, getString(R.string.player_pill_lyrics));
         attachOsdButtonHintAndContrast(pillPip, getString(R.string.player_pill_pip));
         attachOsdButtonHintAndContrast(pillChapters, getString(R.string.player_pill_chapters));
         attachOsdButtonHintAndContrast(pillSave, getString(R.string.player_pill_save));
@@ -458,6 +530,7 @@ public class MainActivity extends AppCompatActivity {
         attachOsdButtonHintAndContrast(pillQuality, getString(R.string.player_pill_quality));
         attachOsdButtonHintAndContrast(pillSpeed, getString(R.string.player_pill_speed));
         attachOsdButtonHintAndContrast(pillCaptions, getString(R.string.player_pill_captions));
+        attachOsdButtonHintAndContrast(pillSleepTimer, getString(R.string.player_pill_sleep_timer));
         attachOsdButtonHintAndContrast(pillStats, getString(R.string.player_pill_stats));
     }
 
@@ -635,6 +708,19 @@ public class MainActivity extends AppCompatActivity {
                     if (!settings.isAutoPlayNext()) {
                         return;
                     }
+                    MediaItem nextTrack = mixQueueManager.advanceNext(true);
+                    if (nextTrack != null) {
+                        if (mixQueueManager.getRepeatMode() == MixQueueManager.RepeatMode.ONE
+                                && currentPlayingMedia != null
+                                && nextTrack.getVideoId().equals(currentPlayingMedia.getVideoId())) {
+                            playerController.seekToMs(0L);
+                            playerController.resume();
+                        } else {
+                            playMediaItemInternal(nextTrack, false, 0L, isMusicSongMode);
+                            maybePrefetchMixContinuation();
+                        }
+                        return;
+                    }
                     PlaybackInfo info = playerController.getCurrentPlaybackInfo();
                     if (info != null && info.getRelatedItems() != null && !info.getRelatedItems().isEmpty()) {
                         playMediaItem(info.getRelatedItems().get(0));
@@ -679,11 +765,17 @@ public class MainActivity extends AppCompatActivity {
             if (pos > 5000L) {
                 playerController.seekToMs(0);
             } else {
-                List<MediaItem> history = historyRepository.getWatchHistory();
-                if (history.size() > 1) {
-                    playMediaItem(history.get(1));
+                MediaItem prev = mixQueueManager.goPrevious();
+                if (prev != null && currentPlayingMedia != null
+                        && !prev.getVideoId().equals(currentPlayingMedia.getVideoId())) {
+                    playMediaItemInternal(prev, false, 0L, isMusicSongMode);
                 } else {
-                    playerController.seekToMs(0);
+                    List<MediaItem> history = historyRepository.getWatchHistory();
+                    if (history.size() > 1) {
+                        playMediaItem(history.get(1));
+                    } else {
+                        playerController.seekToMs(0);
+                    }
                 }
             }
             resetOsdAutoHide();
@@ -694,15 +786,25 @@ public class MainActivity extends AppCompatActivity {
             resetOsdAutoHide();
         });
         pillNext.setOnClickListener(v -> {
-            PlaybackInfo info = playerController.getCurrentPlaybackInfo();
-            if (info != null && info.getRelatedItems() != null && !info.getRelatedItems().isEmpty()) {
-                playMediaItem(info.getRelatedItems().get(0));
+            MediaItem nextTrack = mixQueueManager.advanceNext(false);
+            if (nextTrack != null) {
+                playMediaItemInternal(nextTrack, false, 0L, isMusicSongMode);
+                maybePrefetchMixContinuation();
+            } else {
+                PlaybackInfo info = playerController.getCurrentPlaybackInfo();
+                if (info != null && info.getRelatedItems() != null && !info.getRelatedItems().isEmpty()) {
+                    playMediaItem(info.getRelatedItems().get(0));
+                }
             }
             resetOsdAutoHide();
         });
+        pillSongVideo.setOnClickListener(v -> toggleSongVideoMode());
+        pillQueue.setOnClickListener(v -> openQueueDrawer());
+        pillLyrics.setOnClickListener(v -> toggleLyricsPanel());
         pillQuality.setOnClickListener(v -> openQualityDrawer());
         pillSpeed.setOnClickListener(v -> openSpeedDrawer());
         pillCaptions.setOnClickListener(v -> openCaptionsDrawer());
+        pillSleepTimer.setOnClickListener(v -> openSleepTimerDrawer());
         pillChapters.setOnClickListener(v -> openChaptersDrawer());
         pillSave.setOnClickListener(v -> openSavePlaylistDrawer());
         pillLike.setOnClickListener(v -> toggleLikeCurrentVideo());
@@ -796,10 +898,13 @@ public class MainActivity extends AppCompatActivity {
                 break;
             case MUSIC:
                 browseContainer.setVisibility(View.VISIBLE);
-                browseBannerNote.setVisibility(View.VISIBLE);
-                browseBannerNote.setText(R.string.section_music_preview_note);
-                railMusic.setNextFocusRightId(R.id.shelvesRecyclerView);
-                loadMusicPreview();
+                chipsRecyclerView.setVisibility(View.VISIBLE);
+                chipAdapter.submitList(YouTubeMusicClient.defaultMoodChips(currentMusicMoodParams));
+                railMusic.setNextFocusRightId(R.id.chipsRecyclerView);
+                loadMusicHome(currentMusicMoodParams);
+                if (focusContent && chipsRecyclerView.getChildCount() > 0) {
+                    chipsRecyclerView.requestFocus();
+                }
                 break;
             case SUBSCRIPTIONS:
                 browseContainer.setVisibility(View.VISIBLE);
@@ -859,18 +964,22 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private void loadMusicPreview() {
+    private void loadMusicHome(String moodParams) {
         final long token = ++activeLoadToken;
         showBrowseLoading();
         Locale locale = Locale.getDefault();
         executor.execute(() -> {
             try {
-                HomeFeedResult result = innerTubeClient.fetchMusicPreviewFeed(
-                        locale.getLanguage(), locale.getCountry());
+                String accessToken = getValidAccessToken();
+                HomeFeedResult result = musicClient.fetchMusicHome(
+                        accessToken, moodParams, locale.getLanguage(), locale.getCountry());
                 List<ShelfSection> filtered = filterShelves(result.getShelves());
                 mainHandler.post(() -> {
                     if (token != activeLoadToken || navigationStack.getCurrent() != NavigationStack.Section.MUSIC) {
                         return;
+                    }
+                    if (!result.getChips().isEmpty()) {
+                        chipAdapter.submitList(result.getChips());
                     }
                     if (filtered.isEmpty()) {
                         showBrowseMessage(getString(R.string.error_loading_feed), true);
@@ -880,7 +989,7 @@ public class MainActivity extends AppCompatActivity {
                     }
                 });
             } catch (Exception e) {
-                Log.e("PopTube", "loadMusicPreview failed", e);
+                Log.e("PopTube", "loadMusicHome failed", e);
                 mainHandler.post(() -> {
                     if (token == activeLoadToken && navigationStack.getCurrent() == NavigationStack.Section.MUSIC) {
                         showBrowseMessage(getString(R.string.error_loading_feed), true);
@@ -1071,7 +1180,20 @@ public class MainActivity extends AppCompatActivity {
         if (item == null || item.getVideoId() == null || item.getVideoId().isEmpty()) {
             return;
         }
+        boolean musicContext = item.isMusicItem()
+                || navigationStack.getCurrent() == NavigationStack.Section.MUSIC
+                || item.getMusicVideoType() == MediaItem.MusicVideoType.ATV
+                || (item.getPlaylistId() != null && item.getPlaylistId().startsWith("RD"));
+        boolean startSongMode = musicContext && settings.isPreferMusicSongMode();
+        playMediaItemInternal(item, true, 0L, startSongMode);
+    }
+
+    private void playMediaItemInternal(MediaItem item, boolean initNewMix, long startPosMs, boolean songMode) {
+        if (item == null || item.getVideoId() == null || item.getVideoId().isEmpty()) {
+            return;
+        }
         currentPlayingMedia = item;
+        isMusicSongMode = songMode;
         historyRepository.recordWatch(item);
 
         isMiniPlayerActive = false;
@@ -1083,16 +1205,49 @@ public class MainActivity extends AppCompatActivity {
         playerLoadingSpinner.setVisibility(View.VISIBLE);
         osdContainer.setVisibility(View.GONE);
         playerRightDrawer.setVisibility(View.GONE);
+        screenOffOverlay.setVisibility(View.GONE);
         osdVideoTitle.setText(item.getTitle() != null ? item.getTitle() : "");
         osdChannelMeta.setText(item.getChannelName() != null ? item.getChannelName() : "");
+        updateMusicStageVisuals(item);
+        syncOverlayFocusContainment();
         playerOverlay.requestFocus();
+
+        final String targetVideoId = item.getVideoId();
+        Locale locale = Locale.getDefault();
+
+        if (initNewMix) {
+            executor.execute(() -> {
+                try {
+                    MixQueueResult mix = musicClient.fetchMixQueue(
+                            targetVideoId,
+                            item.getPlaylistId(),
+                            null,
+                            locale.getLanguage(),
+                            locale.getCountry());
+                    mainHandler.post(() -> {
+                        if (currentPlayingMedia != null
+                                && targetVideoId.equals(currentPlayingMedia.getVideoId())
+                                && !mix.getTracks().isEmpty()) {
+                            mixQueueManager.startMix(item, mix);
+                            upNextAdapter.submitList(filterItems(mixQueueManager.getQueueSnapshot()));
+                            updateMusicStageVisuals(item);
+                        }
+                    });
+                } catch (Exception ignored) {
+                }
+            });
+        }
 
         executor.execute(() -> {
             try {
-                PlaybackInfo info = extractorService.extractPlaybackInfo(item.getVideoId());
+                PlaybackInfo info = extractorService.extractPlaybackInfo(targetVideoId);
                 mainHandler.post(() -> {
+                    if (currentPlayingMedia == null || !targetVideoId.equals(currentPlayingMedia.getVideoId())) {
+                        return;
+                    }
                     playerLoadingSpinner.setVisibility(View.GONE);
-                    boolean started = playerController.play(info, settings, null, null, 0L);
+                    boolean started = playerController.play(
+                            info, settings, null, null, startPosMs, isMusicSongMode);
                     if (!started) {
                         Toast.makeText(MainActivity.this,
                                 getString(R.string.player_error, "No compatible stream"), Toast.LENGTH_LONG).show();
@@ -1100,7 +1255,13 @@ public class MainActivity extends AppCompatActivity {
                     }
                     osdVideoTitle.setText(info.getTitle());
                     osdChannelMeta.setText(buildPlayerMeta(info));
-                    upNextAdapter.submitList(filterItems(info.getRelatedItems()));
+                    if (mixQueueManager.getQueueSnapshot().isEmpty()) {
+                        mixQueueManager.setSingleFallbackQueue(item, info.getRelatedItems());
+                    }
+                    upNextAdapter.submitList(filterItems(mixQueueManager.getQueueSnapshot()));
+                    if (isLyricsVisible) {
+                        loadLyricsForCurrentTrack(targetVideoId);
+                    }
                 });
             } catch (Exception e) {
                 mainHandler.post(() -> {
@@ -1124,6 +1285,7 @@ public class MainActivity extends AppCompatActivity {
         miniPlayerContainer.setVisibility(View.VISIBLE);
         railNowPlaying.setVisibility(View.VISIBLE);
         isMiniPlayerActive = true;
+        syncOverlayFocusContainment();
         railHome.requestFocus();
     }
 
@@ -1170,6 +1332,7 @@ public class MainActivity extends AppCompatActivity {
 
         fullPlayerView.setPlayer(playerController.getExoPlayer());
         playerOverlay.setVisibility(View.VISIBLE);
+        syncOverlayFocusContainment();
         playerOverlay.requestFocus();
     }
 
@@ -1180,12 +1343,26 @@ public class MainActivity extends AppCompatActivity {
         miniPlayerView.setPlayer(null);
         playerOverlay.setVisibility(View.GONE);
         playerController.pause();
+        syncOverlayFocusContainment();
         railHome.requestFocus();
     }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (accountOverlay.getVisibility() == View.VISIBLE && event.getAction() == KeyEvent.ACTION_DOWN) {
+            boolean handled = super.dispatchKeyEvent(event);
+            View focus = getCurrentFocus();
+            if (focus == null || !isDescendantOf(focus, accountOverlay)) {
+                restoreActiveAccountPanelFocus();
+            }
+            return handled;
+        }
         if (playerOverlay.getVisibility() == View.VISIBLE && event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (screenOffOverlay.getVisibility() == View.VISIBLE) {
+                screenOffOverlay.setVisibility(View.GONE);
+                playerOverlay.requestFocus();
+                return true;
+            }
             int code = event.getKeyCode();
 
             if (playerRightDrawer.getVisibility() == View.VISIBLE) {
@@ -1249,6 +1426,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void showOsd() {
         osdContainer.setVisibility(View.VISIBLE);
+        syncOverlayFocusContainment();
         pillPlayPause.setImageResource(
                 playerController.getExoPlayer().isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);
         updatePlayerProgressUi();
@@ -1259,6 +1437,7 @@ public class MainActivity extends AppCompatActivity {
     private void hideOsd() {
         mainHandler.removeCallbacks(hideOsdRunnable);
         osdContainer.setVisibility(View.GONE);
+        syncOverlayFocusContainment();
         playerOverlay.requestFocus();
     }
 
@@ -1285,6 +1464,12 @@ public class MainActivity extends AppCompatActivity {
         } else {
             osdSeekBar.setProgress(0);
         }
+        if (isLyricsVisible && musicLyricsPanel.getVisibility() == View.VISIBLE && lyricsAdapter.getItemCount() > 0) {
+            int lineIdx = lyricsAdapter.updateActivePosition(pos);
+            if (lineIdx >= 0) {
+                musicLyricsRecycler.smoothScrollToPosition(lineIdx);
+            }
+        }
     }
 
     private enum DrawerMode {
@@ -1294,7 +1479,9 @@ public class MainActivity extends AppCompatActivity {
         CHAPTERS,
         STATS,
         SAVE_PLAYLIST,
-        COMMENTS
+        COMMENTS,
+        QUEUE,
+        SLEEP_TIMER
     }
 
     private DrawerMode activeDrawerMode = DrawerMode.QUALITY;
@@ -1411,8 +1598,19 @@ public class MainActivity extends AppCompatActivity {
     private void openRightDrawer() {
         mainHandler.removeCallbacks(hideOsdRunnable);
         playerRightDrawer.setVisibility(View.VISIBLE);
+        syncOverlayFocusContainment();
         if (drawerOptionsRecycler.getVisibility() == View.VISIBLE && drawerOptionAdapter.getItemCount() > 0) {
-            drawerOptionsRecycler.requestFocus();
+            drawerOptionsRecycler.post(() -> {
+                if (playerRightDrawer.getVisibility() != View.VISIBLE) {
+                    return;
+                }
+                RecyclerView.ViewHolder vh = drawerOptionsRecycler.findViewHolderForAdapterPosition(0);
+                if (vh != null) {
+                    vh.itemView.requestFocus();
+                } else {
+                    drawerOptionsRecycler.requestFocus();
+                }
+            });
         } else {
             btnCloseDrawer.requestFocus();
         }
@@ -1420,7 +1618,12 @@ public class MainActivity extends AppCompatActivity {
 
     private void closeRightDrawer() {
         playerRightDrawer.setVisibility(View.GONE);
-        pillQuality.requestFocus();
+        syncOverlayFocusContainment();
+        if (osdContainer.getVisibility() == View.VISIBLE) {
+            pillQuality.requestFocus();
+        } else {
+            playerOverlay.requestFocus();
+        }
         resetOsdAutoHide();
     }
 
@@ -1465,8 +1668,246 @@ public class MainActivity extends AppCompatActivity {
             }
         } else if (activeDrawerMode == DrawerMode.COMMENTS) {
             return;
+        } else if (activeDrawerMode == DrawerMode.QUEUE) {
+            if ("shuffle".equals(item.payload)) {
+                mixQueueManager.toggleShuffle();
+                upNextAdapter.submitList(filterItems(mixQueueManager.getQueueSnapshot()));
+                openQueueDrawer();
+                return;
+            } else if ("repeat".equals(item.payload)) {
+                mixQueueManager.cycleRepeatMode();
+                openQueueDrawer();
+                return;
+            } else if ("screen_off".equals(item.payload)) {
+                closeRightDrawer();
+                hideOsd();
+                screenOffOverlay.setVisibility(View.VISIBLE);
+                screenOffOverlay.requestFocus();
+                return;
+            } else if (item.payload instanceof Integer) {
+                MediaItem selected = mixQueueManager.jumpTo((Integer) item.payload);
+                if (selected != null) {
+                    playMediaItemInternal(selected, false, 0L, isMusicSongMode);
+                }
+            }
+        } else if (activeDrawerMode == DrawerMode.SLEEP_TIMER && item.payload instanceof Integer) {
+            int mins = (Integer) item.payload;
+            mainHandler.removeCallbacks(sleepTimerRunnable);
+            sleepTimerMinutes = mins;
+            if (mins <= 0) {
+                Toast.makeText(this, R.string.sleep_cancelled_toast, Toast.LENGTH_SHORT).show();
+            } else {
+                mainHandler.postDelayed(sleepTimerRunnable, mins * 60_000L);
+                Toast.makeText(this, getString(R.string.sleep_set_toast, mins), Toast.LENGTH_SHORT).show();
+            }
         }
         closeRightDrawer();
+    }
+
+    private int findQueueIndex(MediaItem target) {
+        if (target == null || target.getVideoId() == null) {
+            return -1;
+        }
+        List<MediaItem> list = mixQueueManager.getQueueSnapshot();
+        for (int i = 0; i < list.size(); i++) {
+            if (target.getVideoId().equals(list.get(i).getVideoId())) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private void maybePrefetchMixContinuation() {
+        if (!mixQueueManager.shouldPrefetchMore()) {
+            return;
+        }
+        String cont = mixQueueManager.getContinuationToken();
+        String plId = mixQueueManager.getActivePlaylistId();
+        mixQueueManager.setFetchingContinuation(true);
+        Locale locale = Locale.getDefault();
+        executor.execute(() -> {
+            try {
+                MixQueueResult more = musicClient.fetchMixQueue(
+                        null, plId, cont, locale.getLanguage(), locale.getCountry());
+                mainHandler.post(() -> {
+                    mixQueueManager.appendContinuationTracks(more.getTracks(), more.getContinuationToken());
+                    upNextAdapter.submitList(filterItems(mixQueueManager.getQueueSnapshot()));
+                });
+            } catch (Exception e) {
+                mixQueueManager.setFetchingContinuation(false);
+            }
+        });
+    }
+
+    private void updateMusicStageVisuals(MediaItem item) {
+        boolean showStage = isMusicSongMode || isLyricsVisible;
+        musicStageOverlay.setVisibility(showStage ? View.VISIBLE : View.GONE);
+        musicLyricsPanel.setVisibility(isLyricsVisible ? View.VISIBLE : View.GONE);
+        pillSongVideo.setImageResource(isMusicSongMode ? R.drawable.ic_music : R.drawable.ic_song_video);
+
+        String modeLabel = isMusicSongMode ? getString(R.string.player_mode_song) : getString(R.string.player_mode_video);
+        String plId = mixQueueManager.getActivePlaylistId();
+        if (plId != null && !plId.isEmpty()) {
+            musicStageModeBadge.setText(getString(R.string.music_mix_badge) + " · " + modeLabel);
+        } else {
+            musicStageModeBadge.setText(modeLabel);
+        }
+
+        if (showStage && item != null && item.getThumbnailUrl() != null && !item.getThumbnailUrl().isEmpty()) {
+            Glide.with(this).load(item.getThumbnailUrl()).centerCrop().into(musicBackdropArt);
+            Glide.with(this).load(item.getThumbnailUrl()).centerCrop().into(musicStageCover);
+        }
+    }
+
+    private void toggleSongVideoMode() {
+        if (currentPlayingMedia == null) {
+            return;
+        }
+        final boolean targetSongMode = !isMusicSongMode;
+        final long resumePos = Math.max(0L, playerController.getExoPlayer().getCurrentPosition());
+        String label = getString(targetSongMode ? R.string.player_mode_song : R.string.player_mode_video);
+        Toast.makeText(this, getString(R.string.music_switching_mode, label), Toast.LENGTH_SHORT).show();
+
+        final MediaItem snapshot = currentPlayingMedia;
+        Locale locale = Locale.getDefault();
+        executor.execute(() -> {
+            SongVideoPair pair = musicClient.resolveSongVideoPair(
+                    snapshot, locale.getLanguage(), locale.getCountry());
+            String counterpartId = targetSongMode ? pair.getSongVideoId() : pair.getMusicVideoId();
+            mainHandler.post(() -> {
+                if (counterpartId != null && !counterpartId.isEmpty()
+                        && !counterpartId.equals(snapshot.getVideoId())) {
+                    MediaItem switched = new MediaItem(
+                            counterpartId,
+                            targetSongMode && pair.getSongTitle() != null && !pair.getSongTitle().isEmpty()
+                                    ? pair.getSongTitle()
+                                    : (!targetSongMode && pair.getMusicVideoTitle() != null
+                                            && !pair.getMusicVideoTitle().isEmpty()
+                                            ? pair.getMusicVideoTitle() : snapshot.getTitle()),
+                            snapshot.getChannelName(),
+                            snapshot.getThumbnailUrl());
+                    switched.setPlaylistId(snapshot.getPlaylistId());
+                    switched.setMusicItem(true);
+                    switched.setPairedVideoId(snapshot.getVideoId());
+                    switched.setMusicVideoType(targetSongMode
+                            ? MediaItem.MusicVideoType.ATV : MediaItem.MusicVideoType.OMV);
+                    mixQueueManager.replaceCurrentTrackId(switched);
+                    playMediaItemInternal(switched, false, resumePos, targetSongMode);
+                } else {
+                    isMusicSongMode = targetSongMode;
+                    updateMusicStageVisuals(snapshot);
+                    PlaybackInfo info = playerController.getCurrentPlaybackInfo();
+                    if (info != null) {
+                        playerController.play(info, settings, null,
+                                playerController.getCurrentSubtitle(), resumePos, isMusicSongMode);
+                    }
+                }
+            });
+        });
+        resetOsdAutoHide();
+    }
+
+    private void toggleLyricsPanel() {
+        isLyricsVisible = !isLyricsVisible;
+        if (currentPlayingMedia != null) {
+            updateMusicStageVisuals(currentPlayingMedia);
+            if (isLyricsVisible) {
+                loadLyricsForCurrentTrack(currentPlayingMedia.getVideoId());
+            }
+        }
+        resetOsdAutoHide();
+    }
+
+    private void loadLyricsForCurrentTrack(String videoId) {
+        if (videoId == null || videoId.isEmpty()) {
+            return;
+        }
+        musicLyricsEmpty.setVisibility(View.VISIBLE);
+        musicLyricsEmpty.setText(R.string.loading_feed);
+        musicLyricsRecycler.setVisibility(View.GONE);
+        Locale locale = Locale.getDefault();
+        executor.execute(() -> {
+            List<LyricLine> lines = musicClient.fetchLyrics(videoId, locale.getLanguage(), locale.getCountry());
+            mainHandler.post(() -> {
+                if (currentPlayingMedia == null || !videoId.equals(currentPlayingMedia.getVideoId())) {
+                    return;
+                }
+                if (lines.isEmpty()) {
+                    musicLyricsEmpty.setVisibility(View.VISIBLE);
+                    musicLyricsEmpty.setText(R.string.music_lyrics_empty);
+                    musicLyricsRecycler.setVisibility(View.GONE);
+                } else {
+                    musicLyricsEmpty.setVisibility(View.GONE);
+                    musicLyricsRecycler.setVisibility(View.VISIBLE);
+                    lyricsAdapter.submitList(lines);
+                }
+            });
+        });
+    }
+
+    private void openQueueDrawer() {
+        activeDrawerMode = DrawerMode.QUEUE;
+        drawerTitle.setText(R.string.drawer_queue_title);
+        drawerStatsBody.setVisibility(View.GONE);
+        drawerOptionsRecycler.setVisibility(View.VISIBLE);
+
+        List<DrawerOptionAdapter.OptionItem> rows = new ArrayList<>();
+        rows.add(new DrawerOptionAdapter.OptionItem(
+                getString(R.string.queue_shuffle_row,
+                        mixQueueManager.isShuffleEnabled() ? getString(R.string.state_on) : getString(R.string.state_off)),
+                mixQueueManager.isShuffleEnabled(),
+                "shuffle"));
+
+        String repLabel;
+        switch (mixQueueManager.getRepeatMode()) {
+            case ALL:
+                repLabel = getString(R.string.queue_repeat_all);
+                break;
+            case ONE:
+                repLabel = getString(R.string.queue_repeat_one);
+                break;
+            case OFF:
+            default:
+                repLabel = getString(R.string.queue_repeat_off);
+                break;
+        }
+        rows.add(new DrawerOptionAdapter.OptionItem(
+                getString(R.string.queue_repeat_row, repLabel),
+                mixQueueManager.getRepeatMode() != MixQueueManager.RepeatMode.OFF,
+                "repeat"));
+        rows.add(new DrawerOptionAdapter.OptionItem(
+                getString(R.string.queue_screen_off_row),
+                false,
+                "screen_off"));
+
+        List<MediaItem> snapshot = mixQueueManager.getQueueSnapshot();
+        int activeIdx = mixQueueManager.getCurrentIndex();
+        for (int i = 0; i < snapshot.size(); i++) {
+            MediaItem track = snapshot.get(i);
+            String label = (track.getTitle() != null ? track.getTitle() : track.getVideoId());
+            if (track.getChannelName() != null && !track.getChannelName().isEmpty()) {
+                label += " · " + track.getChannelName();
+            }
+            rows.add(new DrawerOptionAdapter.OptionItem(label, i == activeIdx, i));
+        }
+        drawerOptionAdapter.submitList(rows);
+        openRightDrawer();
+    }
+
+    private void openSleepTimerDrawer() {
+        activeDrawerMode = DrawerMode.SLEEP_TIMER;
+        drawerTitle.setText(R.string.drawer_sleep_title);
+        drawerStatsBody.setVisibility(View.GONE);
+        drawerOptionsRecycler.setVisibility(View.VISIBLE);
+
+        int[] choices = {0, 15, 30, 45, 60, 90};
+        List<DrawerOptionAdapter.OptionItem> rows = new ArrayList<>();
+        for (int mins : choices) {
+            String label = mins == 0 ? getString(R.string.sleep_off) : getString(R.string.sleep_minutes, mins);
+            rows.add(new DrawerOptionAdapter.OptionItem(label, sleepTimerMinutes == mins, mins));
+        }
+        drawerOptionAdapter.submitList(rows);
+        openRightDrawer();
     }
 
     private void toggleLikeCurrentVideo() {
@@ -1653,6 +2094,7 @@ public class MainActivity extends AppCompatActivity {
     private void closeAccountOverlay() {
         activeDeviceAuthToken++;
         accountOverlay.setVisibility(View.GONE);
+        syncOverlayFocusContainment();
         railAccount.requestFocus();
     }
 
@@ -1660,14 +2102,60 @@ public class MainActivity extends AppCompatActivity {
         accountPickerPanel.setVisibility(View.VISIBLE);
         accountDeviceFlowPanel.setVisibility(View.GONE);
         accountOAuthConfigPanel.setVisibility(View.GONE);
+        syncOverlayFocusContainment();
+        btnWatchAsGuest.requestFocus();
         accountAvatarAdapter.submitList(accountRepository.getAccounts());
-        accountsRecyclerView.requestFocus();
+        accountsRecyclerView.post(() -> {
+            if (accountOverlay.getVisibility() != View.VISIBLE
+                    || accountPickerPanel.getVisibility() != View.VISIBLE) {
+                return;
+            }
+            RecyclerView.ViewHolder vh = accountsRecyclerView.findViewHolderForAdapterPosition(0);
+            if (vh != null) {
+                vh.itemView.requestFocus();
+            } else {
+                btnWatchAsGuest.requestFocus();
+            }
+        });
+    }
+
+    private void restoreActiveAccountPanelFocus() {
+        if (accountOAuthConfigPanel.getVisibility() == View.VISIBLE) {
+            inputOAuthClientId.requestFocus();
+        } else if (accountDeviceFlowPanel.getVisibility() == View.VISIBLE) {
+            btnCancelDeviceAuth.requestFocus();
+        } else {
+            RecyclerView.ViewHolder vh = accountsRecyclerView.findViewHolderForAdapterPosition(0);
+            if (vh != null) {
+                vh.itemView.requestFocus();
+            } else {
+                btnWatchAsGuest.requestFocus();
+            }
+        }
+    }
+
+    private boolean isDescendantOf(View child, View parent) {
+        if (child == null || parent == null) {
+            return false;
+        }
+        View cur = child;
+        while (cur != null) {
+            if (cur == parent) {
+                return true;
+            }
+            if (!(cur.getParent() instanceof View)) {
+                break;
+            }
+            cur = (View) cur.getParent();
+        }
+        return false;
     }
 
     private void openOAuthConfigPanel() {
         accountPickerPanel.setVisibility(View.GONE);
         accountDeviceFlowPanel.setVisibility(View.GONE);
         accountOAuthConfigPanel.setVisibility(View.VISIBLE);
+        syncOverlayFocusContainment();
         OAuthClientConfig cfg = accountRepository.getOAuthClientConfig();
         inputOAuthClientId.setText(cfg.getClientId());
         inputOAuthClientSecret.setText(cfg.getClientSecret());
@@ -1679,6 +2167,7 @@ public class MainActivity extends AppCompatActivity {
         accountPickerPanel.setVisibility(View.GONE);
         accountOAuthConfigPanel.setVisibility(View.GONE);
         accountDeviceFlowPanel.setVisibility(View.VISIBLE);
+        syncOverlayFocusContainment();
         oauthUserCodeText.setText("…");
         oauthStepsText.setText(R.string.account_waiting);
         oauthStatusText.setText(R.string.account_waiting);
@@ -1883,6 +2372,13 @@ public class MainActivity extends AppCompatActivity {
                         "",
                         getPipCornerLabel(settings.getPipCorner())
                 ));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "music_default",
+                        getString(R.string.setting_music_default_title),
+                        getString(R.string.setting_music_default_desc),
+                        getString(settings.isPreferMusicSongMode()
+                                ? R.string.player_mode_song : R.string.player_mode_video)
+                ));
                 break;
             case "interface":
                 rows.add(new SettingsAdapter.SettingRow(
@@ -1961,6 +2457,9 @@ public class MainActivity extends AppCompatActivity {
                 settings.setPipCorner(settings.getPipCorner() + 1);
                 applyPipCorner(settings.getPipCorner());
                 break;
+            case "music_default":
+                settings.setPreferMusicSongMode(!settings.isPreferMusicSongMode());
+                break;
         }
         settingsRepository.save(settings);
         refreshSettingsRows();
@@ -2026,12 +2525,44 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void syncOverlayFocusContainment() {
+        boolean acctOpen = accountOverlay.getVisibility() == View.VISIBLE;
+        boolean playerOpen = playerOverlay.getVisibility() == View.VISIBLE;
+        boolean drawerOpen = playerRightDrawer.getVisibility() == View.VISIBLE;
+        boolean osdOpen = osdContainer.getVisibility() == View.VISIBLE;
+
+        mainShell.setDescendantFocusability(
+                (acctOpen || playerOpen) ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        miniPlayerContainer.setDescendantFocusability(
+                (acctOpen || playerOpen) ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS);
+
+        if (acctOpen) {
+            accountPickerPanel.setDescendantFocusability(
+                    accountPickerPanel.getVisibility() == View.VISIBLE
+                            ? ViewGroup.FOCUS_AFTER_DESCENDANTS : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            accountDeviceFlowPanel.setDescendantFocusability(
+                    accountDeviceFlowPanel.getVisibility() == View.VISIBLE
+                            ? ViewGroup.FOCUS_AFTER_DESCENDANTS : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            accountOAuthConfigPanel.setDescendantFocusability(
+                    accountOAuthConfigPanel.getVisibility() == View.VISIBLE
+                            ? ViewGroup.FOCUS_AFTER_DESCENDANTS : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        }
+
+        playerRightDrawer.setDescendantFocusability(
+                drawerOpen ? ViewGroup.FOCUS_AFTER_DESCENDANTS : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        osdContainer.setDescendantFocusability(
+                (!acctOpen && playerOpen && osdOpen && !drawerOpen)
+                        ? ViewGroup.FOCUS_AFTER_DESCENDANTS : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+    }
+
     private void showBrowseLoading() {
         shelvesRecyclerView.setVisibility(View.GONE);
         shelfAdapter.submitList(new ArrayList<>());
         browseStatusContainer.setVisibility(View.GONE);
         browseSkeletonView.setVisibility(View.VISIBLE);
         btnRetryBrowse.setVisibility(View.GONE);
+        chipsRecyclerView.setNextFocusDownId(R.id.chipsRecyclerView);
+        chipAdapter.setNavigationTargets(chipsRecyclerView, R.id.chipsRecyclerView, R.id.chipsRecyclerView);
     }
 
     private void showBrowseMessage(String message, boolean showRetry) {
@@ -2044,6 +2575,7 @@ public class MainActivity extends AppCompatActivity {
         btnRetryBrowse.setVisibility(showRetry ? View.VISIBLE : View.GONE);
         if (showRetry) {
             chipsRecyclerView.setNextFocusDownId(R.id.btnRetryBrowse);
+            chipAdapter.setNavigationTargets(chipsRecyclerView, R.id.chipsRecyclerView, R.id.btnRetryBrowse);
             btnRetryBrowse.setNextFocusUpId(R.id.chipsRecyclerView);
         }
     }
@@ -2053,6 +2585,7 @@ public class MainActivity extends AppCompatActivity {
         browseStatusContainer.setVisibility(View.GONE);
         shelvesRecyclerView.setVisibility(View.VISIBLE);
         chipsRecyclerView.setNextFocusDownId(R.id.shelvesRecyclerView);
+        chipAdapter.setNavigationTargets(chipsRecyclerView, R.id.chipsRecyclerView, R.id.shelvesRecyclerView);
     }
 
     private void attachPillFocusTextContrast(Button... buttons) {
@@ -2098,10 +2631,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean isOsdActionButton(View v) {
-        return v == pillPip || v == pillChapters || v == pillSave
+        return v == pillSongVideo || v == pillQueue || v == pillLyrics
+                || v == pillPip || v == pillChapters || v == pillSave
                 || v == pillPrev || v == pillPlayPause || v == pillNext
                 || v == pillLike || v == pillDislike || v == pillComments
-                || v == pillQuality || v == pillSpeed || v == pillCaptions || v == pillStats;
+                || v == pillQuality || v == pillSpeed || v == pillCaptions
+                || v == pillSleepTimer || v == pillStats;
     }
 
     private int dpToPx(int dp) {
@@ -2111,7 +2646,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onStop() {
         super.onStop();
-        if (playerController != null) {
+        if (playerController != null && !playerController.isAudioOnlyMode()) {
             playerController.pause();
         }
     }

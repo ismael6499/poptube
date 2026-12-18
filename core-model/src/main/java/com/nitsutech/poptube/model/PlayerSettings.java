@@ -27,6 +27,7 @@ public class PlayerSettings implements Serializable {
     private boolean autoPlayNext = true;
     private boolean backEntersPip = false;
     private int pipCorner = PIP_BOTTOM_RIGHT;
+    private boolean preferMusicSongMode = true;
 
     public boolean isSilentOkPause() {
         return silentOkPause;
@@ -106,5 +107,13 @@ public class PlayerSettings implements Serializable {
 
     public void setPipCorner(int pipCorner) {
         this.pipCorner = ((pipCorner % 4) + 4) % 4;
+    }
+
+    public boolean isPreferMusicSongMode() {
+        return preferMusicSongMode;
+    }
+
+    public void setPreferMusicSongMode(boolean preferMusicSongMode) {
+        this.preferMusicSongMode = preferMusicSongMode;
     }
 }

@@ -360,6 +360,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
                     android:clipToPadding="false"
+                    android:nextFocusUp="@+id/chipsRecyclerView"
                     android:paddingStart="28dp"
                     android:paddingEnd="28dp" />
 
@@ -638,13 +639,19 @@
                         android:id="@+id/settingsCategoriesRecycler"
                         android:layout_width="264dp"
                         android:layout_height="match_parent"
-                        android:layout_marginEnd="20dp" />
+                        android:layout_marginEnd="20dp"
+                        android:nextFocusLeft="@+id/railSettings"
+                        android:nextFocusRight="@+id/settingsRecyclerView"
+                        android:nextFocusUp="@+id/settingsCategoriesRecycler" />
 
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/settingsRecyclerView"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_weight="1" />
+                        android:layout_weight="1"
+                        android:nextFocusLeft="@+id/settingsCategoriesRecycler"
+                        android:nextFocusRight="@+id/settingsRecyclerView"
+                        android:nextFocusUp="@+id/settingsRecyclerView" />
                 </LinearLayout>
             </LinearLayout>
         </FrameLayout>
@@ -737,6 +744,102 @@
             android:layout_height="match_parent"
             app:resize_mode="fit"
             app:use_controller="false" />
+
+        <!-- YouTube Music TV Song-Mode Stage (Dynamic Backdrop + Square Cover + Synced Lyrics) -->
+        <FrameLayout
+            android:id="@+id/musicStageOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#0F0F0F"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/musicBackdropArt"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:alpha="0.34"
+                android:contentDescription="@null"
+                android:scaleType="centerCrop" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#B0080808" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingStart="64dp"
+                android:paddingTop="104dp"
+                android:paddingEnd="64dp"
+                android:paddingBottom="96dp">
+
+                <LinearLayout
+                    android:layout_width="300dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/musicStageCover"
+                        android:layout_width="248dp"
+                        android:layout_height="248dp"
+                        android:background="@color/yt_surface_elevated"
+                        android:contentDescription="@null"
+                        android:scaleType="centerCrop" />
+
+                    <TextView
+                        android:id="@+id/musicStageModeBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/bg_badge_duration"
+                        android:paddingStart="12dp"
+                        android:paddingTop="4dp"
+                        android:paddingEnd="12dp"
+                        android:paddingBottom="4dp"
+                        android:text="@string/music_mix_badge"
+                        android:textColor="@color/yt_text_primary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/musicLyricsPanel"
+                    android:layout_width="440dp"
+                    android:layout_height="360dp"
+                    android:layout_marginStart="48dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:text="@string/music_lyrics_header"
+                        android:textColor="@color/yt_text_secondary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/musicLyricsEmpty"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/music_lyrics_empty"
+                        android:textColor="@color/yt_text_muted"
+                        android:textSize="16sp"
+                        android:visibility="gone" />
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/musicLyricsRecycler"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
 
         <ProgressBar
             android:id="@+id/playerLoadingSpinner"
@@ -894,10 +997,40 @@
                             android:paddingEnd="4dp">
 
                             <ImageButton
+                                android:id="@+id/pillSongVideo"
+                                android:layout_width="34dp"
+                                android:layout_height="34dp"
+                                android:layout_marginEnd="3dp"
+                                android:background="@drawable/bg_circle_button"
+                                android:contentDescription="@string/player_pill_song_video"
+                                android:focusable="true"
+                                android:src="@drawable/ic_song_video" />
+
+                            <ImageButton
+                                android:id="@+id/pillQueue"
+                                android:layout_width="34dp"
+                                android:layout_height="34dp"
+                                android:layout_marginEnd="3dp"
+                                android:background="@drawable/bg_circle_button"
+                                android:contentDescription="@string/player_pill_queue"
+                                android:focusable="true"
+                                android:src="@drawable/ic_queue_music" />
+
+                            <ImageButton
+                                android:id="@+id/pillLyrics"
+                                android:layout_width="34dp"
+                                android:layout_height="34dp"
+                                android:layout_marginEnd="3dp"
+                                android:background="@drawable/bg_circle_button"
+                                android:contentDescription="@string/player_pill_lyrics"
+                                android:focusable="true"
+                                android:src="@drawable/ic_lyrics" />
+
+                            <ImageButton
                                 android:id="@+id/pillPip"
-                                android:layout_width="38dp"
-                                android:layout_height="38dp"
-                                android:layout_marginEnd="4dp"
+                                android:layout_width="34dp"
+                                android:layout_height="34dp"
+                                android:layout_marginEnd="3dp"
                                 android:background="@drawable/bg_circle_button"
                                 android:contentDescription="@string/player_pill_pip"
                                 android:focusable="true"
@@ -905,9 +1038,9 @@
 
                             <ImageButton
                                 android:id="@+id/pillChapters"
-                                android:layout_width="36dp"
-                                android:layout_height="36dp"
-                                android:layout_marginEnd="4dp"
+                                android:layout_width="34dp"
+                                android:layout_height="34dp"
+                                android:layout_marginEnd="3dp"
                                 android:background="@drawable/bg_circle_button"
                                 android:contentDescription="@string/player_pill_chapters"
                                 android:focusable="true"
@@ -915,8 +1048,8 @@
 
                             <ImageButton
                                 android:id="@+id/pillSave"
-                                android:layout_width="36dp"
-                                android:layout_height="36dp"
+                                android:layout_width="34dp"
+                                android:layout_height="34dp"
                                 android:background="@drawable/bg_circle_button"
                                 android:contentDescription="@string/player_pill_save"
                                 android:focusable="true"
@@ -1039,6 +1172,16 @@
                                 android:src="@drawable/ic_captions" />
 
                             <ImageButton
+                                android:id="@+id/pillSleepTimer"
+                                android:layout_width="36dp"
+                                android:layout_height="36dp"
+                                android:layout_marginEnd="3dp"
+                                android:background="@drawable/bg_circle_button"
+                                android:contentDescription="@string/player_pill_sleep_timer"
+                                android:focusable="true"
+                                android:src="@drawable/ic_sleep_timer" />
+
+                            <ImageButton
                                 android:id="@+id/pillStats"
                                 android:layout_width="36dp"
                                 android:layout_height="36dp"
@@ -1091,6 +1234,10 @@
                     android:layout_height="34dp"
                     android:background="@drawable/bg_pill_focus"
                     android:focusable="true"
+                    android:nextFocusDown="@+id/drawerOptionsRecycler"
+                    android:nextFocusLeft="@+id/btnCloseDrawer"
+                    android:nextFocusRight="@+id/btnCloseDrawer"
+                    android:nextFocusUp="@+id/btnCloseDrawer"
                     android:paddingStart="14dp"
                     android:paddingEnd="14dp"
                     android:text="@string/drawer_close"
@@ -1112,8 +1259,32 @@
                 android:id="@+id/drawerOptionsRecycler"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1" />
+                android:layout_weight="1"
+                android:nextFocusLeft="@+id/drawerOptionsRecycler"
+                android:nextFocusRight="@+id/drawerOptionsRecycler"
+                android:nextFocusUp="@+id/btnCloseDrawer" />
         </LinearLayout>
+
+        <!-- OLED Screen-Off Overlay (keeps audio + Mix queue playing) -->
+        <FrameLayout
+            android:id="@+id/screenOffOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#000000"
+            android:clickable="true"
+            android:focusable="true"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="40dp"
+                android:alpha="0.45"
+                android:text="@string/screen_off_hint"
+                android:textColor="@color/yt_text_secondary"
+                android:textSize="13sp" />
+        </FrameLayout>
     </FrameLayout>
 
     <!-- Account Picker & Google TV OAuth Device Flow Overlay -->
@@ -1123,7 +1294,8 @@
         android:layout_height="match_parent"
         android:background="#F20F0F0F"
         android:clickable="true"
-        android:focusable="true"
+        android:descendantFocusability="afterDescendants"
+        android:focusable="false"
         android:visibility="gone">
 
         <!-- Subview 1: Profile Picker ("Who's watching?") -->
@@ -1148,7 +1320,9 @@
                 android:id="@+id/accountsRecyclerView"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="28dp" />
+                android:layout_marginBottom="28dp"
+                android:nextFocusDown="@+id/btnWatchAsGuest"
+                android:nextFocusUp="@+id/accountsRecyclerView" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -1162,6 +1336,10 @@
                     android:layout_marginEnd="14dp"
                     android:background="@drawable/bg_pill_focus"
                     android:focusable="true"
+                    android:nextFocusDown="@+id/btnWatchAsGuest"
+                    android:nextFocusLeft="@+id/btnWatchAsGuest"
+                    android:nextFocusRight="@+id/btnConfigOAuth"
+                    android:nextFocusUp="@+id/accountsRecyclerView"
                     android:paddingStart="24dp"
                     android:paddingEnd="24dp"
                     android:text="@string/account_guest"
@@ -1175,6 +1353,10 @@
                     android:layout_height="42dp"
                     android:background="@drawable/bg_pill_focus"
                     android:focusable="true"
+                    android:nextFocusDown="@+id/btnConfigOAuth"
+                    android:nextFocusLeft="@+id/btnWatchAsGuest"
+                    android:nextFocusRight="@+id/btnConfigOAuth"
+                    android:nextFocusUp="@+id/accountsRecyclerView"
                     android:paddingStart="24dp"
                     android:paddingEnd="24dp"
                     android:text="@string/account_config_oauth"
@@ -1257,6 +1439,10 @@
                     android:layout_marginTop="20dp"
                     android:background="@drawable/bg_pill_focus"
                     android:focusable="true"
+                    android:nextFocusDown="@+id/btnCancelDeviceAuth"
+                    android:nextFocusLeft="@+id/btnCancelDeviceAuth"
+                    android:nextFocusRight="@+id/btnCancelDeviceAuth"
+                    android:nextFocusUp="@+id/btnCancelDeviceAuth"
                     android:paddingStart="24dp"
                     android:paddingEnd="24dp"
                     android:text="@string/account_cancel"
@@ -1302,6 +1488,10 @@
                 android:background="@color/yt_surface_elevated"
                 android:hint="@string/account_oauth_client_id_hint"
                 android:inputType="text"
+                android:nextFocusDown="@+id/inputOAuthClientSecret"
+                android:nextFocusLeft="@+id/inputOAuthClientId"
+                android:nextFocusRight="@+id/inputOAuthClientId"
+                android:nextFocusUp="@+id/inputOAuthClientId"
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
                 android:singleLine="true"
@@ -1317,6 +1507,10 @@
                 android:background="@color/yt_surface_elevated"
                 android:hint="@string/account_oauth_client_secret_hint"
                 android:inputType="text"
+                android:nextFocusDown="@+id/btnSaveOAuthAndStart"
+                android:nextFocusLeft="@+id/inputOAuthClientSecret"
+                android:nextFocusRight="@+id/inputOAuthClientSecret"
+                android:nextFocusUp="@+id/inputOAuthClientId"
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
                 android:singleLine="true"
@@ -1336,6 +1530,10 @@
                     android:layout_marginEnd="12dp"
                     android:background="@drawable/bg_pill_focus"
                     android:focusable="true"
+                    android:nextFocusDown="@+id/btnSaveOAuthAndStart"
+                    android:nextFocusLeft="@+id/btnSaveOAuthAndStart"
+                    android:nextFocusRight="@+id/btnCancelOAuthConfig"
+                    android:nextFocusUp="@+id/inputOAuthClientSecret"
                     android:paddingStart="22dp"
                     android:paddingEnd="22dp"
                     android:text="@string/account_oauth_save_start"
@@ -1349,6 +1547,10 @@
                     android:layout_height="42dp"
                     android:background="@drawable/bg_pill_focus"
                     android:focusable="true"
+                    android:nextFocusDown="@+id/btnCancelOAuthConfig"
+                    android:nextFocusLeft="@+id/btnSaveOAuthAndStart"
+                    android:nextFocusRight="@+id/btnCancelOAuthConfig"
+                    android:nextFocusUp="@+id/inputOAuthClientSecret"
                     android:paddingStart="22dp"
                     android:paddingEnd="22dp"
                     android:text="@string/account_cancel"

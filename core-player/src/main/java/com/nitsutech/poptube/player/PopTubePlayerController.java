@@ -41,6 +41,7 @@ public class PopTubePlayerController {
     private StreamSelector.SelectedStreams currentSelection;
     private SubtitleTrack currentSubtitle;
     private float currentSpeed = 1.0f;
+    private boolean audioOnlyMode = false;
 
     public PopTubePlayerController(@NonNull Context context) {
         this.context = context.getApplicationContext();
@@ -52,6 +53,7 @@ public class PopTubePlayerController {
         this.exoPlayer = new ExoPlayer.Builder(this.context)
                 .setAudioAttributes(audioAttributes, true)
                 .setHandleAudioBecomingNoisy(true)
+                .setWakeMode(C.WAKE_MODE_NETWORK)
                 .build();
 
         this.exoPlayer.addListener(new Player.Listener() {
@@ -104,10 +106,24 @@ public class PopTubePlayerController {
             @Nullable SubtitleTrack subtitle,
             long startPositionMs
     ) {
+        return play(info, settings, explicitQuality, subtitle, startPositionMs, false);
+    }
+
+    public boolean play(
+            @NonNull PlaybackInfo info,
+            @NonNull PlayerSettings settings,
+            @Nullable StreamVariant explicitQuality,
+            @Nullable SubtitleTrack subtitle,
+            long startPositionMs,
+            boolean audioOnly
+    ) {
         this.currentPlaybackInfo = info;
         this.currentSubtitle = subtitle;
         this.currentSpeed = settings.getDefaultSpeed();
-        this.currentSelection = StreamSelector.selectBest(info, settings, explicitQuality);
+        this.audioOnlyMode = audioOnly;
+        this.currentSelection = audioOnly
+                ? StreamSelector.selectAudioOnly(info)
+                : StreamSelector.selectBest(info, settings, explicitQuality);
 
         MediaSource source = MediaSourceFactoryHelper.buildMediaSource(context, info, currentSelection, subtitle);
         if (source == null) {
@@ -121,6 +137,10 @@ public class PopTubePlayerController {
         exoPlayer.prepare();
         exoPlayer.setPlayWhenReady(true);
         return true;
+    }
+
+    public boolean isAudioOnlyMode() {
+        return audioOnlyMode;
     }
 
     public boolean switchQuality(@NonNull StreamVariant variant, @NonNull PlayerSettings settings) {

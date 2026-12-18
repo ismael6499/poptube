@@ -29,6 +29,18 @@ public final class StreamSelector {
     private StreamSelector() {
     }
 
+    public static SelectedStreams selectAudioOnly(PlaybackInfo info) {
+        if (info == null) {
+            return new SelectedStreams(null, null, false);
+        }
+        StreamVariant bestAudio = selectBestAudio(info.getAudioStreams());
+        if (bestAudio != null) {
+            return new SelectedStreams(null, bestAudio, false);
+        }
+        StreamVariant fallback = selectHighestMuxed(info.getMuxedStreams());
+        return new SelectedStreams(fallback, null, false);
+    }
+
     public static SelectedStreams selectBest(PlaybackInfo info, PlayerSettings settings, StreamVariant explicitVideo) {
         if (info == null) {
             return new SelectedStreams(null, null, false);
