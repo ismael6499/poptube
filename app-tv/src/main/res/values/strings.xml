@@ -287,7 +287,7 @@
     <string name="buffer_medium">Medium (Recommended)</string>
     <string name="buffer_high">High</string>
     <string name="buffer_very_high">Very High</string>
-    <string name="top_search_hint">Search YouTube</string>
+    <string name="top_search_hint">Search</string>
     <string name="nav_shorts">Shorts</string>
     <string name="nav_playlists">Playlists</string>
     <string name="account_sign_in">Sign in</string>

@@ -409,8 +409,9 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="10dp"
+                        android:duplicateParentState="true"
                         android:text="@string/top_search_hint"
-                        android:textColor="@color/yt_text_secondary"
+                        android:textColor="@color/text_search_bar"
                         android:textSize="14sp" />
                 </LinearLayout>
 
