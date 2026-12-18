@@ -4,6 +4,7 @@
     <string name="brand_tv_badge">TV</string>
 
     <!-- Barra de navegación -->
+    <string name="nav_account">Cuenta</string>
     <string name="nav_search">Buscar</string>
     <string name="nav_home">Inicio</string>
     <string name="nav_music">Música</string>
@@ -19,9 +20,31 @@
     <string name="badge_live">EN VIVO</string>
     <string name="section_music_preview_note">Vista previa de Música · Mixes infinitos y selector Canción/Video en el Hito 3</string>
     <string name="section_subscriptions_title">Suscripciones</string>
-    <string name="section_subscriptions_empty">Iniciá sesión con tu cuenta de Google TV (Hito 2) para ver tus suscripciones.</string>
+    <string name="section_subscriptions_empty">Iniciá sesión con tu cuenta de Google TV para ver tus suscripciones.</string>
+    <string name="section_subscriptions_empty_signed_in">No se encontraron videos recientes en tus suscripciones.</string>
     <string name="section_library_title">Historial</string>
-    <string name="section_library_empty">Los videos que mires en PopTube van a aparecer acá.</string>
+    <string name="section_library_liked">Videos que me gustan</string>
+    <string name="section_library_watch_later">Ver más tarde</string>
+    <string name="section_library_playlists">Listas de reproducción</string>
+    <string name="section_library_empty">Los videos que mires, te gusten o guardes van a aparecer acá.</string>
+
+    <!-- Cuenta y OAuth en TV -->
+    <string name="account_whos_watching">¿Quién está mirando?</string>
+    <string name="account_add">Agregar cuenta</string>
+    <string name="account_guest">Mirar como invitado</string>
+    <string name="account_remove">Quitar</string>
+    <string name="account_link_title">Iniciar sesión con Google TV</string>
+    <string name="account_link_steps">1. Entrá a %1$s o escaneá el QR\n2. Ingresá este código en tu celular o PC:</string>
+    <string name="account_waiting">Esperando autorización…</string>
+    <string name="account_config_oauth">Configurar Client ID de OAuth</string>
+    <string name="account_oauth_missing">Ingresá un Client ID (y Secret) de OAuth para TV de Google Cloud para activar el login por código.</string>
+    <string name="account_oauth_client_id_hint">OAuth Client ID (…apps.googleusercontent.com)</string>
+    <string name="account_oauth_client_secret_hint">OAuth Client Secret (opcional)</string>
+    <string name="account_oauth_save_start">Guardar y pedir código</string>
+    <string name="account_cancel">Cancelar</string>
+    <string name="account_signed_in_toast">Sesión iniciada como %1$s</string>
+    <string name="account_auth_failed">Falló la autorización: %1$s</string>
+    <string name="account_guest_active">Invitado</string>
 
     <!-- Búsqueda -->
     <string name="search_hint">Buscar videos, canales o música…</string>
@@ -54,6 +77,19 @@
     <string name="player_pill_chapters">Capítulos</string>
     <string name="player_pill_pip">Mini reproductor</string>
     <string name="player_pill_stats">Estadísticas</string>
+    <string name="player_pill_like">Me gusta</string>
+    <string name="player_pill_dislike">No me gusta</string>
+    <string name="player_pill_save">Guardar</string>
+    <string name="player_pill_comments">Comentarios</string>
+    <string name="player_liked_toast">Agregado a Me gusta</string>
+    <string name="player_unliked_toast">Quitado de Me gusta</string>
+    <string name="player_disliked_toast">Marcado como No me gusta</string>
+    <string name="player_saved_watch_later">Guardado en Ver más tarde</string>
+    <string name="player_removed_watch_later">Quitado de Ver más tarde</string>
+    <string name="player_saved_playlist">Guardado en %1$s</string>
+    <string name="drawer_save_title">Guardar en lista</string>
+    <string name="drawer_comments_title">Comentarios</string>
+    <string name="drawer_comments_empty">Este video no tiene comentarios.</string>
     <string name="player_pip_expand">Agrandar</string>
     <string name="player_pip_move">Mover</string>
     <string name="player_pip_close">Cerrar</string>

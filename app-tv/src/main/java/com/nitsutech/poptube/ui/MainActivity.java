@@ -2,6 +2,7 @@ package com.nitsutech.poptube.ui;
 
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,6 +19,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.SeekBar;
@@ -38,22 +40,31 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.recyclerview.widget.SimpleItemAnimator;
 
+import com.bumptech.glide.Glide;
 import com.nitsutech.poptube.R;
 import com.nitsutech.poptube.extractor.StreamSelector;
 import com.nitsutech.poptube.extractor.YouTubeExtractorService;
+import com.nitsutech.poptube.innertube.GoogleDeviceAuthClient;
 import com.nitsutech.poptube.innertube.InnerTubeClient;
+import com.nitsutech.poptube.model.AccountProfile;
 import com.nitsutech.poptube.model.CategoryChip;
+import com.nitsutech.poptube.model.DeviceCodeResponse;
 import com.nitsutech.poptube.model.HomeFeedResult;
 import com.nitsutech.poptube.model.MediaItem;
+import com.nitsutech.poptube.model.OAuthClientConfig;
 import com.nitsutech.poptube.model.PlaybackInfo;
 import com.nitsutech.poptube.model.PlayerSettings;
+import com.nitsutech.poptube.model.PlaylistSummary;
 import com.nitsutech.poptube.model.ShelfSection;
 import com.nitsutech.poptube.model.StreamVariant;
 import com.nitsutech.poptube.model.SubtitleTrack;
 import com.nitsutech.poptube.model.VideoChapter;
+import com.nitsutech.poptube.model.VideoComment;
 import com.nitsutech.poptube.player.PopTubePlayerController;
+import com.nitsutech.poptube.storage.AccountRepository;
 import com.nitsutech.poptube.storage.HistoryRepository;
 import com.nitsutech.poptube.storage.SettingsRepository;
+import com.nitsutech.poptube.ui.adapter.AccountAvatarAdapter;
 import com.nitsutech.poptube.ui.adapter.ChipAdapter;
 import com.nitsutech.poptube.ui.adapter.DrawerOptionAdapter;
 import com.nitsutech.poptube.ui.adapter.KeyboardAdapter;
@@ -80,9 +91,11 @@ public class MainActivity extends AppCompatActivity {
     private final NavigationStack navigationStack = new NavigationStack();
 
     private InnerTubeClient innerTubeClient;
+    private GoogleDeviceAuthClient deviceAuthClient;
     private YouTubeExtractorService extractorService;
     private SettingsRepository settingsRepository;
     private HistoryRepository historyRepository;
+    private AccountRepository accountRepository;
     private PopTubePlayerController playerController;
     private PlayerSettings settings;
 
@@ -90,6 +103,9 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout navRail;
     private TextView railBrandTitle;
     private TextView railBrandBadge;
+    private LinearLayout railAccount;
+    private ImageView railAccountAvatar;
+    private TextView labelAccount;
     private LinearLayout railSearch;
     private LinearLayout railHome;
     private LinearLayout railMusic;
@@ -149,9 +165,13 @@ public class MainActivity extends AppCompatActivity {
     private TextView osdTimeTotal;
     private SeekBar osdSeekBar;
     private TextView osdActionHint;
+    private ImageButton pillSave;
     private ImageButton pillPrev;
     private ImageButton pillPlayPause;
     private ImageButton pillNext;
+    private ImageButton pillLike;
+    private ImageButton pillDislike;
+    private ImageButton pillComments;
     private ImageButton pillQuality;
     private ImageButton pillSpeed;
     private ImageButton pillCaptions;
@@ -159,6 +179,27 @@ public class MainActivity extends AppCompatActivity {
     private ImageButton pillPip;
     private ImageButton pillStats;
     private RecyclerView osdUpNextRecycler;
+
+    // Account Overlay
+    private FrameLayout accountOverlay;
+    private LinearLayout accountPickerPanel;
+    private RecyclerView accountsRecyclerView;
+    private Button btnWatchAsGuest;
+    private Button btnConfigOAuth;
+    private LinearLayout accountDeviceFlowPanel;
+    private ImageView oauthQrImage;
+    private TextView oauthStepsText;
+    private TextView oauthUserCodeText;
+    private TextView oauthStatusText;
+    private Button btnCancelDeviceAuth;
+    private LinearLayout accountOAuthConfigPanel;
+    private EditText inputOAuthClientId;
+    private EditText inputOAuthClientSecret;
+    private Button btnSaveOAuthAndStart;
+    private Button btnCancelOAuthConfig;
+    private AccountAvatarAdapter accountAvatarAdapter;
+    private long activeDeviceAuthToken = 0L;
+    private MediaItem currentPlayingMedia;
 
     private LinearLayout playerRightDrawer;
     private TextView drawerTitle;
@@ -201,9 +242,11 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
 
         innerTubeClient = new InnerTubeClient();
+        deviceAuthClient = new GoogleDeviceAuthClient();
         extractorService = new YouTubeExtractorService();
         settingsRepository = new SettingsRepository(this);
         historyRepository = new HistoryRepository(this);
+        accountRepository = new AccountRepository(this);
         settings = settingsRepository.load();
 
         playerController = new PopTubePlayerController(this);
@@ -213,8 +256,10 @@ public class MainActivity extends AppCompatActivity {
         setupRail();
         setupSearch();
         setupPlayer();
+        setupAccountOverlay();
         setupBackNavigation();
 
+        updateAccountRailUi();
         selectSection(NavigationStack.Section.HOME, false);
         mainHandler.post(progressTickRunnable);
     }
@@ -241,6 +286,9 @@ public class MainActivity extends AppCompatActivity {
         navRail = findViewById(R.id.navRail);
         railBrandTitle = findViewById(R.id.railBrandTitle);
         railBrandBadge = findViewById(R.id.railBrandBadge);
+        railAccount = findViewById(R.id.railAccount);
+        railAccountAvatar = findViewById(R.id.railAccountAvatar);
+        labelAccount = findViewById(R.id.labelAccount);
         railSearch = findViewById(R.id.railSearch);
         railHome = findViewById(R.id.railHome);
         railMusic = findViewById(R.id.railMusic);
@@ -250,8 +298,9 @@ public class MainActivity extends AppCompatActivity {
         railSettings = findViewById(R.id.railSettings);
 
         railButtons = Arrays.asList(
-                railSearch, railHome, railMusic, railSubscriptions, railLibrary, railNowPlaying, railSettings);
+                railAccount, railSearch, railHome, railMusic, railSubscriptions, railLibrary, railNowPlaying, railSettings);
         railLabels = Arrays.asList(
+                labelAccount,
                 findViewById(R.id.labelSearch),
                 findViewById(R.id.labelHome),
                 findViewById(R.id.labelMusic),
@@ -296,9 +345,13 @@ public class MainActivity extends AppCompatActivity {
         osdTimeTotal = findViewById(R.id.osdTimeTotal);
         osdSeekBar = findViewById(R.id.osdSeekBar);
         osdActionHint = findViewById(R.id.osdActionHint);
+        pillSave = findViewById(R.id.pillSave);
         pillPrev = findViewById(R.id.pillPrev);
         pillPlayPause = findViewById(R.id.pillPlayPause);
         pillNext = findViewById(R.id.pillNext);
+        pillLike = findViewById(R.id.pillLike);
+        pillDislike = findViewById(R.id.pillDislike);
+        pillComments = findViewById(R.id.pillComments);
         pillQuality = findViewById(R.id.pillQuality);
         pillSpeed = findViewById(R.id.pillSpeed);
         pillCaptions = findViewById(R.id.pillCaptions);
@@ -306,6 +359,23 @@ public class MainActivity extends AppCompatActivity {
         pillPip = findViewById(R.id.pillPip);
         pillStats = findViewById(R.id.pillStats);
         osdUpNextRecycler = findViewById(R.id.osdUpNextRecycler);
+
+        accountOverlay = findViewById(R.id.accountOverlay);
+        accountPickerPanel = findViewById(R.id.accountPickerPanel);
+        accountsRecyclerView = findViewById(R.id.accountsRecyclerView);
+        btnWatchAsGuest = findViewById(R.id.btnWatchAsGuest);
+        btnConfigOAuth = findViewById(R.id.btnConfigOAuth);
+        accountDeviceFlowPanel = findViewById(R.id.accountDeviceFlowPanel);
+        oauthQrImage = findViewById(R.id.oauthQrImage);
+        oauthStepsText = findViewById(R.id.oauthStepsText);
+        oauthUserCodeText = findViewById(R.id.oauthUserCodeText);
+        oauthStatusText = findViewById(R.id.oauthStatusText);
+        btnCancelDeviceAuth = findViewById(R.id.btnCancelDeviceAuth);
+        accountOAuthConfigPanel = findViewById(R.id.accountOAuthConfigPanel);
+        inputOAuthClientId = findViewById(R.id.inputOAuthClientId);
+        inputOAuthClientSecret = findViewById(R.id.inputOAuthClientSecret);
+        btnSaveOAuthAndStart = findViewById(R.id.btnSaveOAuthAndStart);
+        btnCancelOAuthConfig = findViewById(R.id.btnCancelOAuthConfig);
 
         playerRightDrawer = findViewById(R.id.playerRightDrawer);
         drawerTitle = findViewById(R.id.drawerTitle);
@@ -344,7 +414,7 @@ public class MainActivity extends AppCompatActivity {
         disableChangeAnimations(searchSuggestionsRecycler);
 
         searchResultAdapter = new VideoCardAdapter(false, this::playMediaItem);
-        searchResultsRecycler.setLayoutManager(new GridLayoutManager(this, 3));
+        searchResultsRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
         searchResultsRecycler.setAdapter(searchResultAdapter);
 
         upNextAdapter = new VideoCardAdapter(false, this::playMediaItem);
@@ -372,13 +442,19 @@ public class MainActivity extends AppCompatActivity {
 
         btnRetryBrowse.setOnClickListener(v -> reloadCurrentSection());
         btnCloseDrawer.setOnClickListener(v -> closeRightDrawer());
-        attachPillFocusTextContrast(btnRetryBrowse, btnCloseDrawer, btnPipExpand, btnPipMove, btnPipClose);
+        attachPillFocusTextContrast(
+                btnRetryBrowse, btnCloseDrawer, btnPipExpand, btnPipMove, btnPipClose,
+                btnWatchAsGuest, btnConfigOAuth, btnCancelDeviceAuth, btnSaveOAuthAndStart, btnCancelOAuthConfig);
         attachCircleIconFocusContrast(btnVoiceSearch);
         attachOsdButtonHintAndContrast(pillPip, getString(R.string.player_pill_pip));
         attachOsdButtonHintAndContrast(pillChapters, getString(R.string.player_pill_chapters));
+        attachOsdButtonHintAndContrast(pillSave, getString(R.string.player_pill_save));
         attachOsdButtonHintAndContrast(pillPrev, getString(R.string.player_up_next));
         attachOsdButtonHintAndContrast(pillPlayPause, getString(R.string.player_pill_play_pause));
         attachOsdButtonHintAndContrast(pillNext, getString(R.string.player_up_next));
+        attachOsdButtonHintAndContrast(pillLike, getString(R.string.player_pill_like));
+        attachOsdButtonHintAndContrast(pillDislike, getString(R.string.player_pill_dislike));
+        attachOsdButtonHintAndContrast(pillComments, getString(R.string.player_pill_comments));
         attachOsdButtonHintAndContrast(pillQuality, getString(R.string.player_pill_quality));
         attachOsdButtonHintAndContrast(pillSpeed, getString(R.string.player_pill_speed));
         attachOsdButtonHintAndContrast(pillCaptions, getString(R.string.player_pill_captions));
@@ -403,6 +479,7 @@ public class MainActivity extends AppCompatActivity {
             btn.setOnFocusChangeListener(railFocusListener);
         }
 
+        railAccount.setOnClickListener(v -> openAccountOverlay());
         railSearch.setOnClickListener(v -> selectSection(NavigationStack.Section.SEARCH, true));
         railHome.setOnClickListener(v -> selectSection(NavigationStack.Section.HOME, true));
         railMusic.setOnClickListener(v -> selectSection(NavigationStack.Section.MUSIC, true));
@@ -627,6 +704,10 @@ public class MainActivity extends AppCompatActivity {
         pillSpeed.setOnClickListener(v -> openSpeedDrawer());
         pillCaptions.setOnClickListener(v -> openCaptionsDrawer());
         pillChapters.setOnClickListener(v -> openChaptersDrawer());
+        pillSave.setOnClickListener(v -> openSavePlaylistDrawer());
+        pillLike.setOnClickListener(v -> toggleLikeCurrentVideo());
+        pillDislike.setOnClickListener(v -> dislikeCurrentVideo());
+        pillComments.setOnClickListener(v -> openCommentsDrawer());
         pillPip.setOnClickListener(v -> enterMiniPlayerMode());
         pillStats.setOnClickListener(v -> openStatsDrawer());
 
@@ -640,6 +721,10 @@ public class MainActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (accountOverlay.getVisibility() == View.VISIBLE) {
+                    closeAccountOverlay();
+                    return;
+                }
                 if (playerRightDrawer.getVisibility() == View.VISIBLE) {
                     closeRightDrawer();
                     return;
@@ -718,12 +803,13 @@ public class MainActivity extends AppCompatActivity {
                 break;
             case SUBSCRIPTIONS:
                 browseContainer.setVisibility(View.VISIBLE);
-                shelfAdapter.submitList(new ArrayList<>());
-                showBrowseMessage(getString(R.string.section_subscriptions_empty), false);
+                railSubscriptions.setNextFocusRightId(R.id.shelvesRecyclerView);
+                loadSubscriptionsFeed();
                 break;
             case LIBRARY:
                 browseContainer.setVisibility(View.VISIBLE);
-                loadLocalLibrary();
+                railLibrary.setNextFocusRightId(R.id.shelvesRecyclerView);
+                loadLibrary();
                 break;
             case SETTINGS:
                 settingsContainer.setVisibility(View.VISIBLE);
@@ -746,8 +832,9 @@ public class MainActivity extends AppCompatActivity {
         Locale locale = Locale.getDefault();
         executor.execute(() -> {
             try {
+                String accessToken = getValidAccessToken();
                 HomeFeedResult result = innerTubeClient.fetchHomeFeed(
-                        chipParams, locale.getLanguage(), locale.getCountry());
+                        accessToken, chipParams, locale.getLanguage(), locale.getCountry());
                 List<ShelfSection> filtered = filterShelves(result.getShelves());
                 mainHandler.post(() -> {
                     if (token != activeLoadToken || navigationStack.getCurrent() != NavigationStack.Section.HOME) {
@@ -803,17 +890,115 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    private void loadSubscriptionsFeed() {
+        final long token = ++activeLoadToken;
+        AccountProfile active = accountRepository.getActiveSignedInAccount();
+        if (active == null) {
+            shelfAdapter.submitList(new ArrayList<>());
+            showBrowseMessage(getString(R.string.section_subscriptions_empty), false);
+            return;
+        }
+        showBrowseLoading();
+        Locale locale = Locale.getDefault();
+        executor.execute(() -> {
+            try {
+                String accessToken = getValidAccessToken();
+                HomeFeedResult result = innerTubeClient.fetchSubscriptionsFeed(
+                        accessToken, locale.getLanguage(), locale.getCountry());
+                List<ShelfSection> filtered = filterShelves(result.getShelves());
+                mainHandler.post(() -> {
+                    if (token != activeLoadToken || navigationStack.getCurrent() != NavigationStack.Section.SUBSCRIPTIONS) {
+                        return;
+                    }
+                    if (filtered.isEmpty()) {
+                        shelfAdapter.submitList(new ArrayList<>());
+                        showBrowseMessage(getString(R.string.section_subscriptions_empty_signed_in), true);
+                    } else {
+                        hideBrowseStatus();
+                        shelfAdapter.submitList(filtered);
+                    }
+                });
+            } catch (Exception e) {
+                Log.e("PopTube", "loadSubscriptionsFeed failed", e);
+                mainHandler.post(() -> {
+                    if (token == activeLoadToken
+                            && navigationStack.getCurrent() == NavigationStack.Section.SUBSCRIPTIONS) {
+                        showBrowseMessage(getString(R.string.error_loading_feed), true);
+                    }
+                });
+            }
+        });
+    }
+
+    private void loadLibrary() {
+        final long token = ++activeLoadToken;
+        AccountProfile active = accountRepository.getActiveSignedInAccount();
+        if (active == null) {
+            loadLocalLibrary();
+            return;
+        }
+        showBrowseLoading();
+        Locale locale = Locale.getDefault();
+        executor.execute(() -> {
+            List<ShelfSection> combined = new ArrayList<>();
+            try {
+                String accessToken = getValidAccessToken();
+                HomeFeedResult remote = innerTubeClient.fetchAccountLibrary(
+                        accessToken, locale.getLanguage(), locale.getCountry());
+                combined.addAll(filterShelves(remote.getShelves()));
+            } catch (Exception e) {
+                Log.w("PopTube", "loadAccountLibrary remote failed", e);
+            }
+            appendLocalLibraryShelves(combined);
+            mainHandler.post(() -> {
+                if (token != activeLoadToken || navigationStack.getCurrent() != NavigationStack.Section.LIBRARY) {
+                    return;
+                }
+                if (combined.isEmpty()) {
+                    shelfAdapter.submitList(new ArrayList<>());
+                    showBrowseMessage(getString(R.string.section_library_empty), false);
+                } else {
+                    hideBrowseStatus();
+                    shelfAdapter.submitList(combined);
+                }
+            });
+        });
+    }
+
     private void loadLocalLibrary() {
-        List<MediaItem> history = historyRepository.getWatchHistory();
-        if (history.isEmpty()) {
+        List<ShelfSection> sections = new ArrayList<>();
+        appendLocalLibraryShelves(sections);
+        if (sections.isEmpty()) {
             shelfAdapter.submitList(new ArrayList<>());
             showBrowseMessage(getString(R.string.section_library_empty), false);
         } else {
             hideBrowseStatus();
-            List<ShelfSection> sections = new ArrayList<>();
-            sections.add(new ShelfSection(getString(R.string.section_library_title), history));
             shelfAdapter.submitList(sections);
         }
+    }
+
+    private void appendLocalLibraryShelves(List<ShelfSection> sections) {
+        List<MediaItem> history = historyRepository.getWatchHistory();
+        if (!history.isEmpty() && !hasShelfWithTitle(sections, getString(R.string.section_library_title))) {
+            sections.add(new ShelfSection(getString(R.string.section_library_title), history));
+        }
+        List<MediaItem> liked = accountRepository.getLocalLikedVideos();
+        if (!liked.isEmpty() && !hasShelfWithTitle(sections, getString(R.string.section_library_liked))) {
+            sections.add(new ShelfSection(getString(R.string.section_library_liked), liked));
+        }
+        List<MediaItem> watchLater = accountRepository.getLocalWatchLater();
+        if (!watchLater.isEmpty() && !hasShelfWithTitle(sections, getString(R.string.section_library_watch_later))) {
+            sections.add(new ShelfSection(getString(R.string.section_library_watch_later), watchLater));
+        }
+    }
+
+    private boolean hasShelfWithTitle(List<ShelfSection> sections, String title) {
+        for (ShelfSection s : sections) {
+            if (title.equalsIgnoreCase(s.getTitle())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void refreshRecentSearches() {
@@ -886,6 +1071,7 @@ public class MainActivity extends AppCompatActivity {
         if (item == null || item.getVideoId() == null || item.getVideoId().isEmpty()) {
             return;
         }
+        currentPlayingMedia = item;
         historyRepository.recordWatch(item);
 
         isMiniPlayerActive = false;
@@ -1106,7 +1292,9 @@ public class MainActivity extends AppCompatActivity {
         SPEED,
         CAPTIONS,
         CHAPTERS,
-        STATS
+        STATS,
+        SAVE_PLAYLIST,
+        COMMENTS
     }
 
     private DrawerMode activeDrawerMode = DrawerMode.QUALITY;
@@ -1254,8 +1442,372 @@ public class MainActivity extends AppCompatActivity {
             playerController.switchSubtitle(track, settings);
         } else if (activeDrawerMode == DrawerMode.CHAPTERS && item.payload instanceof VideoChapter) {
             playerController.seekToMs(((VideoChapter) item.payload).getStartMs());
+        } else if (activeDrawerMode == DrawerMode.SAVE_PLAYLIST) {
+            if (item.payload instanceof String && "local_watch_later".equals(item.payload)
+                    && currentPlayingMedia != null) {
+                boolean added = accountRepository.toggleLocalWatchLater(currentPlayingMedia);
+                Toast.makeText(this,
+                        added ? R.string.player_saved_watch_later : R.string.player_removed_watch_later,
+                        Toast.LENGTH_SHORT).show();
+            } else if (item.payload instanceof PlaylistSummary && currentPlayingMedia != null) {
+                PlaylistSummary pl = (PlaylistSummary) item.payload;
+                String videoId = currentPlayingMedia.getVideoId();
+                executor.execute(() -> {
+                    String token = getValidAccessToken();
+                    boolean ok = token != null && innerTubeClient.addVideoToPlaylist(token, pl.getPlaylistId(), videoId);
+                    mainHandler.post(() -> {
+                        if (ok) {
+                            Toast.makeText(this, getString(R.string.player_saved_playlist, pl.getTitle()),
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                });
+            }
+        } else if (activeDrawerMode == DrawerMode.COMMENTS) {
+            return;
         }
         closeRightDrawer();
+    }
+
+    private void toggleLikeCurrentVideo() {
+        PlaybackInfo info = playerController.getCurrentPlaybackInfo();
+        MediaItem target = currentPlayingMedia != null ? currentPlayingMedia
+                : (info != null ? new MediaItem(info.getVideoId(), info.getTitle(), info.getChannelName(), "") : null);
+        if (target == null) {
+            return;
+        }
+        boolean likedNow = accountRepository.toggleLocalLike(target);
+        Toast.makeText(this, likedNow ? R.string.player_liked_toast : R.string.player_unliked_toast,
+                Toast.LENGTH_SHORT).show();
+        executor.execute(() -> {
+            String token = getValidAccessToken();
+            if (token != null) {
+                innerTubeClient.rateVideo(token, target.getVideoId(), likedNow ? "LIKE" : "INDIFFERENT");
+            }
+        });
+        resetOsdAutoHide();
+    }
+
+    private void dislikeCurrentVideo() {
+        PlaybackInfo info = playerController.getCurrentPlaybackInfo();
+        String videoId = currentPlayingMedia != null ? currentPlayingMedia.getVideoId()
+                : (info != null ? info.getVideoId() : null);
+        if (videoId == null) {
+            return;
+        }
+        Toast.makeText(this, R.string.player_disliked_toast, Toast.LENGTH_SHORT).show();
+        executor.execute(() -> {
+            String token = getValidAccessToken();
+            if (token != null) {
+                innerTubeClient.rateVideo(token, videoId, "DISLIKE");
+            }
+        });
+        resetOsdAutoHide();
+    }
+
+    private void openSavePlaylistDrawer() {
+        if (currentPlayingMedia == null && playerController.getCurrentPlaybackInfo() == null) {
+            return;
+        }
+        activeDrawerMode = DrawerMode.SAVE_PLAYLIST;
+        drawerTitle.setText(R.string.drawer_save_title);
+        drawerStatsBody.setVisibility(View.GONE);
+        drawerOptionsRecycler.setVisibility(View.VISIBLE);
+
+        List<DrawerOptionAdapter.OptionItem> base = new ArrayList<>();
+        base.add(new DrawerOptionAdapter.OptionItem(
+                getString(R.string.section_library_watch_later), false, "local_watch_later"));
+        drawerOptionAdapter.submitList(base);
+        openRightDrawer();
+
+        executor.execute(() -> {
+            String token = getValidAccessToken();
+            if (token == null) {
+                return;
+            }
+            List<PlaylistSummary> playlists = innerTubeClient.fetchUserPlaylists(token);
+            if (playlists.isEmpty()) {
+                return;
+            }
+            mainHandler.post(() -> {
+                if (activeDrawerMode != DrawerMode.SAVE_PLAYLIST
+                        || playerRightDrawer.getVisibility() != View.VISIBLE) {
+                    return;
+                }
+                List<DrawerOptionAdapter.OptionItem> merged = new ArrayList<>(base);
+                for (PlaylistSummary pl : playlists) {
+                    String label = pl.getItemCountText() != null && !pl.getItemCountText().isEmpty()
+                            ? pl.getTitle() + " (" + pl.getItemCountText() + ")"
+                            : pl.getTitle();
+                    merged.add(new DrawerOptionAdapter.OptionItem(label, false, pl));
+                }
+                drawerOptionAdapter.submitList(merged);
+            });
+        });
+    }
+
+    private void openCommentsDrawer() {
+        PlaybackInfo info = playerController.getCurrentPlaybackInfo();
+        String videoId = info != null ? info.getVideoId()
+                : (currentPlayingMedia != null ? currentPlayingMedia.getVideoId() : null);
+        if (videoId == null) {
+            return;
+        }
+        activeDrawerMode = DrawerMode.COMMENTS;
+        drawerTitle.setText(R.string.drawer_comments_title);
+        drawerOptionsRecycler.setVisibility(View.GONE);
+        drawerStatsBody.setVisibility(View.VISIBLE);
+        drawerStatsBody.setText(R.string.loading_feed);
+        openRightDrawer();
+
+        Locale locale = Locale.getDefault();
+        executor.execute(() -> {
+            List<VideoComment> comments = innerTubeClient.fetchVideoComments(
+                    videoId, locale.getLanguage(), locale.getCountry());
+            mainHandler.post(() -> {
+                if (activeDrawerMode != DrawerMode.COMMENTS
+                        || playerRightDrawer.getVisibility() != View.VISIBLE) {
+                    return;
+                }
+                if (comments.isEmpty()) {
+                    drawerOptionsRecycler.setVisibility(View.GONE);
+                    drawerStatsBody.setVisibility(View.VISIBLE);
+                    drawerStatsBody.setText(R.string.drawer_comments_empty);
+                } else {
+                    drawerStatsBody.setVisibility(View.GONE);
+                    drawerOptionsRecycler.setVisibility(View.VISIBLE);
+                    List<DrawerOptionAdapter.OptionItem> rows = new ArrayList<>();
+                    for (VideoComment c : comments) {
+                        String header = c.getAuthorName() != null ? c.getAuthorName() : "";
+                        if (c.getPublishedText() != null && !c.getPublishedText().isEmpty()) {
+                            header += " · " + c.getPublishedText();
+                        }
+                        if (c.getLikeCountText() != null && !c.getLikeCountText().isEmpty()) {
+                            header += " · " + c.getLikeCountText();
+                        }
+                        rows.add(new DrawerOptionAdapter.OptionItem(header + "\n" + c.getText(), false, c));
+                    }
+                    drawerOptionAdapter.submitList(rows);
+                }
+            });
+        });
+    }
+
+    private void setupAccountOverlay() {
+        accountAvatarAdapter = new AccountAvatarAdapter(new AccountAvatarAdapter.OnAccountActionListener() {
+            @Override
+            public void onAccountSelected(AccountProfile profile) {
+                accountRepository.setActiveAccountId(profile.getId());
+                updateAccountRailUi();
+                closeAccountOverlay();
+                reloadCurrentSection();
+                Toast.makeText(MainActivity.this,
+                        getString(R.string.account_signed_in_toast, profile.getDisplayName()),
+                        Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onAddAccountClicked() {
+                OAuthClientConfig cfg = accountRepository.getOAuthClientConfig();
+                if (cfg.isConfigured()) {
+                    startDeviceFlowSignIn(cfg);
+                } else {
+                    openOAuthConfigPanel();
+                }
+            }
+        });
+        accountsRecyclerView.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
+        accountsRecyclerView.setAdapter(accountAvatarAdapter);
+
+        btnWatchAsGuest.setOnClickListener(v -> {
+            accountRepository.setActiveAccountId("guest");
+            updateAccountRailUi();
+            closeAccountOverlay();
+            reloadCurrentSection();
+        });
+        btnConfigOAuth.setOnClickListener(v -> openOAuthConfigPanel());
+        btnCancelDeviceAuth.setOnClickListener(v -> {
+            activeDeviceAuthToken++;
+            openAccountPickerPanel();
+        });
+        btnCancelOAuthConfig.setOnClickListener(v -> openAccountPickerPanel());
+        btnSaveOAuthAndStart.setOnClickListener(v -> {
+            String cid = inputOAuthClientId.getText() != null ? inputOAuthClientId.getText().toString().trim() : "";
+            String csec = inputOAuthClientSecret.getText() != null
+                    ? inputOAuthClientSecret.getText().toString().trim() : "";
+            if (cid.isEmpty()) {
+                Toast.makeText(this, R.string.account_oauth_missing, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            OAuthClientConfig cfg = new OAuthClientConfig(cid, csec);
+            accountRepository.saveOAuthClientConfig(cfg);
+            startDeviceFlowSignIn(cfg);
+        });
+    }
+
+    private void openAccountOverlay() {
+        accountOverlay.setVisibility(View.VISIBLE);
+        openAccountPickerPanel();
+    }
+
+    private void closeAccountOverlay() {
+        activeDeviceAuthToken++;
+        accountOverlay.setVisibility(View.GONE);
+        railAccount.requestFocus();
+    }
+
+    private void openAccountPickerPanel() {
+        accountPickerPanel.setVisibility(View.VISIBLE);
+        accountDeviceFlowPanel.setVisibility(View.GONE);
+        accountOAuthConfigPanel.setVisibility(View.GONE);
+        accountAvatarAdapter.submitList(accountRepository.getAccounts());
+        accountsRecyclerView.requestFocus();
+    }
+
+    private void openOAuthConfigPanel() {
+        accountPickerPanel.setVisibility(View.GONE);
+        accountDeviceFlowPanel.setVisibility(View.GONE);
+        accountOAuthConfigPanel.setVisibility(View.VISIBLE);
+        OAuthClientConfig cfg = accountRepository.getOAuthClientConfig();
+        inputOAuthClientId.setText(cfg.getClientId());
+        inputOAuthClientSecret.setText(cfg.getClientSecret());
+        inputOAuthClientId.requestFocus();
+    }
+
+    private void startDeviceFlowSignIn(OAuthClientConfig cfg) {
+        final long flowToken = ++activeDeviceAuthToken;
+        accountPickerPanel.setVisibility(View.GONE);
+        accountOAuthConfigPanel.setVisibility(View.GONE);
+        accountDeviceFlowPanel.setVisibility(View.VISIBLE);
+        oauthUserCodeText.setText("…");
+        oauthStepsText.setText(R.string.account_waiting);
+        oauthStatusText.setText(R.string.account_waiting);
+        btnCancelDeviceAuth.requestFocus();
+
+        executor.execute(() -> {
+            try {
+                DeviceCodeResponse res = deviceAuthClient.requestDeviceCode(cfg.getClientId());
+                Bitmap qr = QrCodeGenerator.generate(res.getVerificationUrl(), 440);
+                mainHandler.post(() -> {
+                    if (flowToken != activeDeviceAuthToken || accountOverlay.getVisibility() != View.VISIBLE) {
+                        return;
+                    }
+                    oauthUserCodeText.setText(res.getUserCode());
+                    oauthStepsText.setText(getString(R.string.account_link_steps, res.getVerificationUrl()));
+                    if (qr != null) {
+                        oauthQrImage.setImageBitmap(qr);
+                    }
+                });
+                pollDeviceCodeLoop(flowToken, cfg, res);
+            } catch (Exception e) {
+                mainHandler.post(() -> {
+                    if (flowToken == activeDeviceAuthToken) {
+                        oauthStatusText.setText(getString(R.string.account_auth_failed,
+                                e.getMessage() != null ? e.getMessage() : "Error"));
+                    }
+                });
+            }
+        });
+    }
+
+    private void pollDeviceCodeLoop(long flowToken, OAuthClientConfig cfg, DeviceCodeResponse res) {
+        int intervalMs = Math.max(5000, res.getIntervalSeconds() * 1000);
+        long deadlineMs = System.currentTimeMillis() + Math.max(120, res.getExpiresInSeconds()) * 1000L;
+        while (flowToken == activeDeviceAuthToken && System.currentTimeMillis() < deadlineMs) {
+            try {
+                Thread.sleep(intervalMs);
+            } catch (InterruptedException ignored) {
+                return;
+            }
+            if (flowToken != activeDeviceAuthToken) {
+                return;
+            }
+            try {
+                GoogleDeviceAuthClient.TokenPollResult poll = deviceAuthClient.pollTokenOnce(
+                        cfg.getClientId(), cfg.getClientSecret(), res.getDeviceCode());
+                if (poll.status == GoogleDeviceAuthClient.TokenPollResult.Status.SLOW_DOWN) {
+                    intervalMs += 3000;
+                } else if (poll.status == GoogleDeviceAuthClient.TokenPollResult.Status.EXPIRED_OR_DENIED) {
+                    mainHandler.post(() -> {
+                        if (flowToken == activeDeviceAuthToken) {
+                            oauthStatusText.setText(getString(R.string.account_auth_failed, poll.errorMessage));
+                        }
+                    });
+                    return;
+                } else if (poll.status == GoogleDeviceAuthClient.TokenPollResult.Status.SUCCESS) {
+                    AccountProfile profile = deviceAuthClient.fetchAccountProfile(
+                            poll.accessToken, poll.refreshToken, poll.expiresAtMs);
+                    accountRepository.saveOrUpdateAccount(profile);
+                    mainHandler.post(() -> {
+                        if (flowToken == activeDeviceAuthToken) {
+                            updateAccountRailUi();
+                            closeAccountOverlay();
+                            reloadCurrentSection();
+                            Toast.makeText(MainActivity.this,
+                                    getString(R.string.account_signed_in_toast, profile.getDisplayName()),
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    });
+                    return;
+                }
+            } catch (Exception e) {
+                mainHandler.post(() -> {
+                    if (flowToken == activeDeviceAuthToken) {
+                        oauthStatusText.setText(getString(R.string.account_auth_failed,
+                                e.getMessage() != null ? e.getMessage() : "Network error"));
+                    }
+                });
+            }
+        }
+    }
+
+    @Nullable
+    private String getValidAccessToken() {
+        AccountProfile active = accountRepository.getActiveSignedInAccount();
+        if (active == null) {
+            return null;
+        }
+        if (!active.isTokenExpired()) {
+            return active.getAccessToken();
+        }
+        if (active.getRefreshToken() == null || active.getRefreshToken().isEmpty()) {
+            return active.getAccessToken();
+        }
+        OAuthClientConfig cfg = accountRepository.getOAuthClientConfig();
+        if (!cfg.isConfigured()) {
+            return active.getAccessToken();
+        }
+        try {
+            GoogleDeviceAuthClient.TokenPollResult refreshed = deviceAuthClient.refreshAccessToken(
+                    cfg.getClientId(), cfg.getClientSecret(), active.getRefreshToken());
+            if (refreshed.status == GoogleDeviceAuthClient.TokenPollResult.Status.SUCCESS
+                    && refreshed.accessToken != null) {
+                active.setAccessToken(refreshed.accessToken);
+                active.setExpiresAtMs(refreshed.expiresAtMs);
+                accountRepository.saveOrUpdateAccount(active);
+                return refreshed.accessToken;
+            }
+        } catch (Exception e) {
+            Log.w("PopTube", "Token refresh failed", e);
+        }
+        return active.getAccessToken();
+    }
+
+    private void updateAccountRailUi() {
+        AccountProfile active = accountRepository.getActiveSignedInAccount();
+        if (active == null) {
+            labelAccount.setText(R.string.account_guest_active);
+            railAccountAvatar.setImageResource(R.drawable.ic_account);
+        } else {
+            String name = active.getDisplayName() != null && !active.getDisplayName().isEmpty()
+                    ? active.getDisplayName() : active.getEmail();
+            labelAccount.setText(name != null ? name : getString(R.string.nav_account));
+            if (active.getAvatarUrl() != null && !active.getAvatarUrl().isEmpty()) {
+                Glide.with(this).load(active.getAvatarUrl()).circleCrop().into(railAccountAvatar);
+            } else {
+                railAccountAvatar.setImageResource(R.drawable.ic_account);
+            }
+        }
     }
 
     private List<SettingCategoryAdapter.CategoryItem> buildSettingCategories() {
@@ -1546,8 +2098,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean isOsdActionButton(View v) {
-        return v == pillPip || v == pillChapters || v == pillPrev || v == pillPlayPause
-                || v == pillNext || v == pillQuality || v == pillSpeed || v == pillCaptions || v == pillStats;
+        return v == pillPip || v == pillChapters || v == pillSave
+                || v == pillPrev || v == pillPlayPause || v == pillNext
+                || v == pillLike || v == pillDislike || v == pillComments
+                || v == pillQuality || v == pillSpeed || v == pillCaptions || v == pillStats;
     }
 
     private int dpToPx(int dp) {

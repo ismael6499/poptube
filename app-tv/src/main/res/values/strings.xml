@@ -4,6 +4,7 @@
     <string name="brand_tv_badge">TV</string>
 
     <!-- Navigation Rail -->
+    <string name="nav_account">Account</string>
     <string name="nav_search">Search</string>
     <string name="nav_home">Home</string>
     <string name="nav_music">Music</string>
@@ -19,9 +20,31 @@
     <string name="badge_live">LIVE</string>
     <string name="section_music_preview_note">Music preview · Full infinite Mixes &amp; Song/Video switch arriving in Milestone 3</string>
     <string name="section_subscriptions_title">Subscriptions</string>
-    <string name="section_subscriptions_empty">Sign in with your Google TV account (Milestone 2) to load your subscriptions feed.</string>
+    <string name="section_subscriptions_empty">Sign in with your Google TV account to load your subscriptions feed.</string>
+    <string name="section_subscriptions_empty_signed_in">No recent subscription videos found.</string>
     <string name="section_library_title">Watch History</string>
-    <string name="section_library_empty">Videos you watch on PopTube will appear here.</string>
+    <string name="section_library_liked">Liked Videos</string>
+    <string name="section_library_watch_later">Watch Later</string>
+    <string name="section_library_playlists">Playlists</string>
+    <string name="section_library_empty">Videos you watch, like, or save will appear here.</string>
+
+    <!-- Account & Device OAuth -->
+    <string name="account_whos_watching">Who\'s watching?</string>
+    <string name="account_add">Add account</string>
+    <string name="account_guest">Watch as guest</string>
+    <string name="account_remove">Remove</string>
+    <string name="account_link_title">Sign in with Google TV</string>
+    <string name="account_link_steps">1. Go to %1$s or scan the QR code\n2. Enter this code on your phone or PC:</string>
+    <string name="account_waiting">Waiting for authorization…</string>
+    <string name="account_config_oauth">Configure OAuth Client ID</string>
+    <string name="account_oauth_missing">Enter a Google Cloud TV OAuth Client ID (and Secret) below to enable Device Flow sign-in.</string>
+    <string name="account_oauth_client_id_hint">OAuth Client ID (…apps.googleusercontent.com)</string>
+    <string name="account_oauth_client_secret_hint">OAuth Client Secret (optional for some clients)</string>
+    <string name="account_oauth_save_start">Save &amp; Get Code</string>
+    <string name="account_cancel">Cancel</string>
+    <string name="account_signed_in_toast">Signed in as %1$s</string>
+    <string name="account_auth_failed">Authorization failed: %1$s</string>
+    <string name="account_guest_active">Guest</string>
 
     <!-- Search -->
     <string name="search_hint">Search videos, channels, or music…</string>
@@ -54,6 +77,19 @@
     <string name="player_pill_chapters">Chapters</string>
     <string name="player_pill_pip">Mini Player</string>
     <string name="player_pill_stats">Stats</string>
+    <string name="player_pill_like">Like</string>
+    <string name="player_pill_dislike">Dislike</string>
+    <string name="player_pill_save">Save</string>
+    <string name="player_pill_comments">Comments</string>
+    <string name="player_liked_toast">Added to Liked Videos</string>
+    <string name="player_unliked_toast">Removed from Liked Videos</string>
+    <string name="player_disliked_toast">Disliked video</string>
+    <string name="player_saved_watch_later">Saved to Watch Later</string>
+    <string name="player_removed_watch_later">Removed from Watch Later</string>
+    <string name="player_saved_playlist">Saved to %1$s</string>
+    <string name="drawer_save_title">Save to Playlist</string>
+    <string name="drawer_comments_title">Comments</string>
+    <string name="drawer_comments_empty">No comments available for this video.</string>
     <string name="player_pip_expand">Expand</string>
     <string name="player_pip_move">Move</string>
     <string name="player_pip_close">Close</string>
