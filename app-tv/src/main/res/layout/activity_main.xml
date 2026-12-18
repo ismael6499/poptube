@@ -487,75 +487,75 @@
                 </FrameLayout>
             </LinearLayout>
 
-            <!-- 2. Search Screen (YouTube TV Top Pill + Centered Keyboard + Bottom Results) -->
+            <!-- 2. Search Screen (YouTube TV Two-Column Layout: Left Search + Keyboard, Right Suggestions + Grid Results) -->
             <LinearLayout
                 android:id="@+id/searchContainer"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:orientation="vertical"
+                android:orientation="horizontal"
                 android:paddingStart="28dp"
-                android:paddingTop="12dp"
+                android:paddingTop="24dp"
                 android:paddingEnd="28dp"
-                android:paddingBottom="8dp"
+                android:paddingBottom="16dp"
                 android:visibility="gone">
 
-                <!-- Top Centered Mic + Pill Search Box (YouTube TV Style) -->
+                <!-- Left Column: Voice + Search Pill + Compact YouTube TV Keyboard Grid -->
                 <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="46dp"
-                    android:gravity="center"
-                    android:orientation="horizontal">
+                    android:layout_width="310dp"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"
+                    android:paddingTop="6dp">
 
-                    <ImageButton
-                        android:id="@+id/btnVoiceSearch"
-                        android:layout_width="46dp"
-                        android:layout_height="46dp"
-                        android:layout_marginEnd="12dp"
-                        android:background="@drawable/bg_circle_button"
-                        android:contentDescription="@string/search_voice"
-                        android:focusable="true"
-                        android:src="@drawable/ic_mic" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-                    <EditText
-                        android:id="@+id/searchInput"
-                        android:layout_width="430dp"
-                        android:layout_height="46dp"
-                        android:background="@drawable/bg_search_pill"
-                        android:hint="@string/search_hint"
-                        android:imeOptions="actionSearch"
-                        android:inputType="text"
-                        android:paddingStart="20dp"
-                        android:paddingEnd="20dp"
-                        android:singleLine="true"
-                        android:textColor="@color/yt_text_primary"
-                        android:textColorHint="@color/yt_text_muted"
-                        android:textSize="15sp" />
-                </LinearLayout>
+                        <ImageButton
+                            android:id="@+id/btnVoiceSearch"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:layout_marginEnd="8dp"
+                            android:background="@drawable/bg_circle_button"
+                            android:contentDescription="@string/search_voice"
+                            android:focusable="true"
+                            android:src="@drawable/ic_mic" />
 
-                <!-- Centered YouTube TV Proportional Keyboard Block -->
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal"
-                    android:layout_marginTop="10dp"
-                    android:orientation="vertical">
+                        <EditText
+                            android:id="@+id/searchInput"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_search_pill"
+                            android:hint="@string/search_hint"
+                            android:imeOptions="actionSearch"
+                            android:inputType="text"
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp"
+                            android:singleLine="true"
+                            android:textColor="@color/yt_text_primary"
+                            android:textColorHint="@color/yt_text_muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
 
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/keyboardGrid"
-                        android:layout_width="430dp"
-                        android:layout_height="176dp" />
+                        android:layout_width="match_parent"
+                        android:layout_height="156dp"
+                        android:layout_marginTop="12dp" />
 
                     <LinearLayout
-                        android:layout_width="430dp"
-                        android:layout_height="38dp"
-                        android:layout_marginTop="6dp"
+                        android:layout_width="match_parent"
+                        android:layout_height="34dp"
+                        android:layout_marginTop="4dp"
                         android:orientation="horizontal">
 
                         <Button
                             android:id="@+id/btnKeySymbols"
                             android:layout_width="0dp"
                             android:layout_height="match_parent"
-                            android:layout_marginEnd="6dp"
+                            android:layout_marginEnd="5dp"
                             android:layout_weight="0.8"
                             android:background="@drawable/bg_key_button"
                             android:focusable="true"
@@ -568,7 +568,7 @@
                             android:id="@+id/btnKeySpace"
                             android:layout_width="0dp"
                             android:layout_height="match_parent"
-                            android:layout_marginEnd="6dp"
+                            android:layout_marginEnd="5dp"
                             android:layout_weight="1.2"
                             android:background="@drawable/bg_key_button"
                             android:focusable="true"
@@ -581,7 +581,7 @@
                             android:id="@+id/btnKeyClear"
                             android:layout_width="0dp"
                             android:layout_height="match_parent"
-                            android:layout_marginEnd="6dp"
+                            android:layout_marginEnd="5dp"
                             android:layout_weight="0.95"
                             android:background="@drawable/bg_key_button"
                             android:focusable="true"
@@ -604,60 +604,59 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Suggestions & Recent Searches Chips -->
+                <!-- Right Column: Suggestions Chips + 2-Col Results Grid -->
                 <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="28dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:paddingTop="34dp">
 
                     <TextView
                         android:id="@+id/searchSuggestionsLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="12dp"
                         android:text="@string/search_recent_title"
                         android:textColor="@color/yt_text_secondary"
                         android:textSize="13sp" />
 
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/searchSuggestionsRecycler"
-                        android:layout_width="0dp"
-                        android:layout_height="36dp"
-                        android:layout_weight="1" />
-                </LinearLayout>
-
-                <!-- Search Results Horizontal Strip -->
-                <TextView
-                    android:id="@+id/searchResultsLabel"
-                    android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:layout_marginBottom="6dp"
-                    android:text="@string/search_results_title"
-                    android:textColor="@color/yt_text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <FrameLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1">
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/searchResultsRecycler"
                         android:layout_width="match_parent"
-                        android:layout_height="match_parent" />
-
-                    <ProgressBar
-                        android:id="@+id/searchProgress"
-                        android:layout_width="40dp"
                         android:layout_height="40dp"
-                        android:layout_gravity="center"
-                        android:indeterminateTint="@color/yt_red"
-                        android:visibility="gone" />
-                </FrameLayout>
+                        android:layout_marginTop="6dp" />
+
+                    <TextView
+                        android:id="@+id/searchResultsLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:layout_marginBottom="8dp"
+                        android:text="@string/search_results_title"
+                        android:textColor="@color/yt_text_primary"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1">
+
+                        <androidx.recyclerview.widget.RecyclerView
+                            android:id="@+id/searchResultsRecycler"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent" />
+
+                        <ProgressBar
+                            android:id="@+id/searchProgress"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:layout_gravity="center"
+                            android:indeterminateTint="@color/yt_red"
+                            android:visibility="gone" />
+                    </FrameLayout>
+                </LinearLayout>
             </LinearLayout>
 
             <!-- 3. Settings Screen -->

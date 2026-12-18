@@ -114,6 +114,17 @@ public class AccountRepository {
         prefs.edit().putString(KEY_OAUTH_CLIENT, gson.toJson(config)).apply();
     }
 
+    public void applyBuildDefaultsIfUnset(@Nullable String defaultClientId, @Nullable String defaultClientSecret) {
+        if (defaultClientId == null || defaultClientId.trim().isEmpty()
+                || defaultClientSecret == null || defaultClientSecret.trim().isEmpty()) {
+            return;
+        }
+        OAuthClientConfig current = getOAuthClientConfig();
+        if (!current.isConfigured()) {
+            saveOAuthClientConfig(new OAuthClientConfig(defaultClientId.trim(), defaultClientSecret.trim()));
+        }
+    }
+
     @NonNull
     public List<MediaItem> getLocalLikedVideos() {
         return loadMediaList(KEY_LOCAL_LIKED);

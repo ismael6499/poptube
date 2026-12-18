@@ -46,6 +46,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.recyclerview.widget.SimpleItemAnimator;
 
 import com.bumptech.glide.Glide;
+import com.nitsutech.poptube.BuildConfig;
 import com.nitsutech.poptube.R;
 import com.nitsutech.poptube.extractor.StreamSelector;
 import com.nitsutech.poptube.extractor.YouTubeExtractorService;
@@ -339,6 +340,8 @@ public class MainActivity extends AppCompatActivity {
         settingsRepository = new SettingsRepository(this);
         historyRepository = new HistoryRepository(this);
         accountRepository = new AccountRepository(this);
+        accountRepository.applyBuildDefaultsIfUnset(
+                BuildConfig.OAUTH_CLIENT_ID, BuildConfig.OAUTH_CLIENT_SECRET);
         settings = settingsRepository.load();
         StreamSelector.setHardwareAv1Supported(detectHardwareAv1Support());
         settingsCoordinator = new SettingsCoordinator(this);
@@ -593,7 +596,7 @@ public class MainActivity extends AppCompatActivity {
         disableChangeAnimations(searchSuggestionsRecycler);
 
         searchResultAdapter = new VideoCardAdapter(false, this::playMediaItem);
-        searchResultsRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
+        searchResultsRecycler.setLayoutManager(new GridLayoutManager(this, 2));
         searchResultsRecycler.setAdapter(searchResultAdapter);
 
         osdShelfAdapter = new ShelfAdapter(item -> {
@@ -3003,6 +3006,9 @@ public class MainActivity extends AppCompatActivity {
         accountPickerPanel.setVisibility(View.VISIBLE);
         accountDeviceFlowPanel.setVisibility(View.GONE);
         accountOAuthConfigPanel.setVisibility(View.GONE);
+        boolean oauthConfigured = accountRepository.getOAuthClientConfig().isConfigured();
+        btnConfigOAuth.setVisibility(oauthConfigured ? View.GONE : View.VISIBLE);
+        btnWatchAsGuest.setNextFocusRightId(oauthConfigured ? R.id.btnWatchAsGuest : R.id.btnConfigOAuth);
         syncOverlayFocusContainment();
         btnWatchAsGuest.requestFocus();
         accountAvatarAdapter.submitList(accountRepository.getAccounts());
