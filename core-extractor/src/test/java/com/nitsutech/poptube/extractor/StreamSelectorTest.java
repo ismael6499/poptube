@@ -100,6 +100,31 @@ public class StreamSelectorTest {
         assertEquals("1080p60 \u00B7 AV1", vNoFpsSuffix.getDisplayLabel());
     }
 
+    @Test
+    public void prefersVp9OverAv1InAutoWhenHardwareAv1IsAbsent() {
+        PlaybackInfo info = new PlaybackInfo();
+        StreamVariant v1080Av1 = video(1080, 60, "av1", 4_500_000, true, 399);
+        StreamVariant v1080Vp9 = video(1080, 60, "vp9", 4_000_000, true, 303);
+        info.setVideoOnlyStreams(Arrays.asList(v1080Av1, v1080Vp9));
+        info.setAudioStreams(List.of(audio("opus", 160_000, 251)));
+
+        PlayerSettings settings = new PlayerSettings();
+        settings.setPreferredCodec(PlayerSettings.CODEC_AUTO);
+
+        boolean prev = StreamSelector.isHardwareAv1Supported();
+        try {
+            StreamSelector.setHardwareAv1Supported(false);
+            StreamSelector.SelectedStreams chromecastSel = StreamSelector.selectBest(info, settings, null);
+            assertEquals("vp9", chromecastSel.video.getCodec());
+
+            StreamSelector.setHardwareAv1Supported(true);
+            StreamSelector.SelectedStreams hwAv1Sel = StreamSelector.selectBest(info, settings, null);
+            assertEquals("av1", hwAv1Sel.video.getCodec());
+        } finally {
+            StreamSelector.setHardwareAv1Supported(prev);
+        }
+    }
+
     private static StreamVariant video(int height, int fps, String codec, int bitrate, boolean videoOnly, int itag) {
         StreamVariant v = new StreamVariant();
         v.setUrl("https://example.com/v/" + itag);

@@ -3,6 +3,9 @@ package com.nitsutech.poptube.ui;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -146,6 +149,7 @@ public class MainActivity extends AppCompatActivity {
 
     // Content Hosts
     private LinearLayout browseContainer;
+    private LinearLayout btnTopBrowseSearch;
     private TextView browseBannerNote;
     private RecyclerView chipsRecyclerView;
     private RecyclerView shelvesRecyclerView;
@@ -323,6 +327,7 @@ public class MainActivity extends AppCompatActivity {
         historyRepository = new HistoryRepository(this);
         accountRepository = new AccountRepository(this);
         settings = settingsRepository.load();
+        StreamSelector.setHardwareAv1Supported(detectHardwareAv1Support());
         settingsCoordinator = new SettingsCoordinator(this);
         afrCoordinator = new AutoFrameRateCoordinator(this);
 
@@ -429,6 +434,7 @@ public class MainActivity extends AppCompatActivity {
         );
 
         browseContainer = findViewById(R.id.browseContainer);
+        btnTopBrowseSearch = findViewById(R.id.btnTopBrowseSearch);
         browseBannerNote = findViewById(R.id.browseBannerNote);
         chipsRecyclerView = findViewById(R.id.chipsRecyclerView);
         shelvesRecyclerView = findViewById(R.id.shelvesRecyclerView);
@@ -610,6 +616,9 @@ public class MainActivity extends AppCompatActivity {
                 btnSkipSegment, btnMediaModePrompt,
                 btnWatchAsGuest, btnConfigOAuth, btnCancelDeviceAuth, btnSaveOAuthAndStart, btnCancelOAuthConfig);
         attachCircleIconFocusContrast(btnVoiceSearch);
+        if (btnTopBrowseSearch != null) {
+            btnTopBrowseSearch.setOnClickListener(v -> selectSection(NavigationStack.Section.SEARCH, true));
+        }
         attachOsdButtonHintAndContrast(pillMediaMode, getString(R.string.player_pill_media_mode));
         attachOsdButtonHintAndContrast(pillQueue, getString(R.string.player_pill_queue));
         attachOsdButtonHintAndContrast(pillDescription, getString(R.string.player_pill_description));
@@ -1006,6 +1015,9 @@ public class MainActivity extends AppCompatActivity {
                     chipAdapter.submitList(InnerTubeClient.defaultHomeChips(currentChipParams));
                 }
                 railHome.setNextFocusRightId(R.id.chipsRecyclerView);
+                if (btnTopBrowseSearch != null) {
+                    btnTopBrowseSearch.setNextFocusDownId(R.id.chipsRecyclerView);
+                }
                 loadHomeFeed(currentChipParams);
                 if (focusContent && chipsRecyclerView.getChildCount() > 0) {
                     chipsRecyclerView.requestFocus();
@@ -1016,6 +1028,9 @@ public class MainActivity extends AppCompatActivity {
                 chipsRecyclerView.setVisibility(View.VISIBLE);
                 chipAdapter.submitList(YouTubeMusicClient.defaultMoodChips(currentMusicMoodParams));
                 railMusic.setNextFocusRightId(R.id.chipsRecyclerView);
+                if (btnTopBrowseSearch != null) {
+                    btnTopBrowseSearch.setNextFocusDownId(R.id.chipsRecyclerView);
+                }
                 loadMusicHome(currentMusicMoodParams);
                 if (focusContent && chipsRecyclerView.getChildCount() > 0) {
                     chipsRecyclerView.requestFocus();
@@ -1024,10 +1039,16 @@ public class MainActivity extends AppCompatActivity {
             case SUBSCRIPTIONS:
                 browseContainer.setVisibility(View.VISIBLE);
                 railSubscriptions.setNextFocusRightId(R.id.shelvesRecyclerView);
+                if (btnTopBrowseSearch != null) {
+                    btnTopBrowseSearch.setNextFocusDownId(R.id.shelvesRecyclerView);
+                }
                 loadSubscriptionsFeed();
                 break;
             case LIBRARY:
                 browseContainer.setVisibility(View.VISIBLE);
+                if (btnTopBrowseSearch != null) {
+                    btnTopBrowseSearch.setNextFocusDownId(R.id.shelvesRecyclerView);
+                }
                 railLibrary.setNextFocusRightId(R.id.shelvesRecyclerView);
                 loadLibrary();
                 break;
@@ -1551,14 +1572,12 @@ public class MainActivity extends AppCompatActivity {
                     } else {
                         int step = settings.getSeekStepSeconds();
                         playerController.seekBySeconds(-step);
-                        showSilentStatusPill(getString(R.string.player_seek_backward, step));
                     }
                     return true;
                 }
                 if (code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
                     int step = settings.getSeekStepSeconds();
                     playerController.seekBySeconds(step);
-                    showSilentStatusPill(getString(R.string.player_seek_forward, step));
                     return true;
                 }
                 if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN
@@ -1634,12 +1653,19 @@ public class MainActivity extends AppCompatActivity {
         int direction = keyCode == KeyEvent.KEYCODE_DPAD_DOWN ? View.FOCUS_DOWN : View.FOCUS_UP;
         View next = FocusFinder.getInstance().findNextFocus((ViewGroup) getWindow().getDecorView(), focused, direction);
         if (enclosing == chipsRecyclerView) {
+            if (keyCode == KeyEvent.KEYCODE_DPAD_UP && next != null && isDescendantOf(next, btnTopBrowseSearch)) {
+                return false;
+            }
             return keyCode == KeyEvent.KEYCODE_DPAD_DOWN && isDescendantOf(next, navRail);
         }
-        if (enclosing == shelvesRecyclerView && keyCode == KeyEvent.KEYCODE_DPAD_UP
-                && chipsRecyclerView.getVisibility() == View.VISIBLE
-                && isDescendantOf(next, chipsRecyclerView)) {
-            return false;
+        if (enclosing == shelvesRecyclerView && keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+            if (chipsRecyclerView.getVisibility() == View.VISIBLE && isDescendantOf(next, chipsRecyclerView)) {
+                return false;
+            }
+            if (chipsRecyclerView.getVisibility() != View.VISIBLE && next != null
+                    && isDescendantOf(next, btnTopBrowseSearch)) {
+                return false;
+            }
         }
         if (next == null || !isDescendantOf(next, enclosing)) {
             if (isDescendantOf(next, navRail) || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
@@ -2919,6 +2945,17 @@ public class MainActivity extends AppCompatActivity {
             public void onUiScaleChanged() {
                 applyUiScaleToAdapters();
             }
+
+            @Override
+            public void onBufferPresetChanged() {
+                if (playerController.ensureBufferPreset(settings.getVideoBufferPreset())) {
+                    if (isMiniPlayerActive) {
+                        miniPlayerView.setPlayer(playerController.getExoPlayer());
+                    } else {
+                        fullPlayerView.setPlayer(playerController.getExoPlayer());
+                    }
+                }
+            }
         });
         settingsRepository.save(settings);
         refreshSettingsRows();
@@ -3152,6 +3189,33 @@ public class MainActivity extends AppCompatActivity {
 
     private boolean isOsdActionButton(View v) {
         return osdLayoutCoordinator != null && osdLayoutCoordinator.isManagedButton(v);
+    }
+
+    private boolean detectHardwareAv1Support() {
+        try {
+            MediaCodecList list = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
+            for (MediaCodecInfo info : list.getCodecInfos()) {
+                if (info.isEncoder()) {
+                    continue;
+                }
+                for (String type : info.getSupportedTypes()) {
+                    if ("video/av01".equalsIgnoreCase(type)) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            if (info.isHardwareAccelerated() && !info.isSoftwareOnly()) {
+                                return true;
+                            }
+                        } else {
+                            String name = info.getName().toLowerCase(Locale.ROOT);
+                            if (!name.startsWith("omx.google.") && !name.startsWith("c2.android.")) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
     }
 
     private int dpToPx(int dp) {

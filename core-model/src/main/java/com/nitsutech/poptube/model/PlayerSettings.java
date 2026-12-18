@@ -43,6 +43,11 @@ public class PlayerSettings implements Serializable {
 
     public static final String AUDIO_LANG_ORIGINAL = "original";
 
+    public static final String BUFFER_LOW = "low";
+    public static final String BUFFER_MEDIUM = "medium";
+    public static final String BUFFER_HIGH = "high";
+    public static final String BUFFER_VERY_HIGH = "very_high";
+
     public static final String SCALE_COMPACT = "compact";
     public static final String SCALE_NORMAL = "normal";
     public static final String SCALE_LARGE = "large";
@@ -101,6 +106,7 @@ public class PlayerSettings implements Serializable {
     private int seekBackKeyAction = 0; // 0 = seek step, 1 = prev/restart
     private boolean loungeCastEnabled = false;
     private String preferredAudioLanguage = AUDIO_LANG_ORIGINAL;
+    private String videoBufferPreset = BUFFER_MEDIUM;
 
     // Configurable OSD buttons & global UI scale preferences
     private List<String> osdLeftButtons = new ArrayList<>(DEFAULT_LEFT_BUTTONS);
@@ -302,6 +308,14 @@ public class PlayerSettings implements Serializable {
     public void setPreferredAudioLanguage(String preferredAudioLanguage) {
         this.preferredAudioLanguage = preferredAudioLanguage == null || preferredAudioLanguage.isEmpty()
                 ? AUDIO_LANG_ORIGINAL : preferredAudioLanguage;
+    }
+
+    public String getVideoBufferPreset() {
+        return videoBufferPreset == null || videoBufferPreset.isEmpty() ? BUFFER_MEDIUM : videoBufferPreset;
+    }
+
+    public void setVideoBufferPreset(String videoBufferPreset) {
+        this.videoBufferPreset = videoBufferPreset == null ? BUFFER_MEDIUM : videoBufferPreset;
     }
 
     public List<String> getOsdLeftButtons() {

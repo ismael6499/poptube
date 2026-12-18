@@ -26,6 +26,7 @@ public class SettingsCoordinator {
         void onHomeCleanupToggled();
         void onPlayerButtonsChanged();
         void onUiScaleChanged();
+        void onBufferPresetChanged();
     }
 
     private static final int MODE_CHANGE_ZONE = 0;
@@ -115,6 +116,11 @@ public class SettingsCoordinator {
                         PlayerSettings.CODEC_AUTO.equals(settings.getPreferredCodec())
                                 ? context.getString(R.string.setting_codec_auto)
                                 : settings.getPreferredCodec().toUpperCase(Locale.ROOT)));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "buffer_size",
+                        context.getString(R.string.setting_buffer_title),
+                        context.getString(R.string.setting_buffer_desc),
+                        getBufferLabel(settings.getVideoBufferPreset())));
                 rows.add(new SettingsAdapter.SettingRow(
                         "speed",
                         context.getString(R.string.setting_speed_title),
@@ -308,6 +314,18 @@ public class SettingsCoordinator {
                 };
                 int idx = Arrays.asList(codecs).indexOf(settings.getPreferredCodec());
                 settings.setPreferredCodec(codecs[(idx + 1) % codecs.length]);
+                break;
+            }
+            case "buffer_size": {
+                String[] presets = {
+                        PlayerSettings.BUFFER_LOW,
+                        PlayerSettings.BUFFER_MEDIUM,
+                        PlayerSettings.BUFFER_HIGH,
+                        PlayerSettings.BUFFER_VERY_HIGH
+                };
+                int idx = Arrays.asList(presets).indexOf(settings.getVideoBufferPreset());
+                settings.setVideoBufferPreset(presets[(idx + 1) % presets.length]);
+                host.onBufferPresetChanged();
                 break;
             }
             case "speed": {
@@ -545,5 +563,19 @@ public class SettingsCoordinator {
             return PlayerSettings.SCALE_LARGE;
         }
         return PlayerSettings.SCALE_COMPACT;
+    }
+
+    private String getBufferLabel(String preset) {
+        switch (preset) {
+            case PlayerSettings.BUFFER_LOW:
+                return context.getString(R.string.buffer_low);
+            case PlayerSettings.BUFFER_HIGH:
+                return context.getString(R.string.buffer_high);
+            case PlayerSettings.BUFFER_VERY_HIGH:
+                return context.getString(R.string.buffer_very_high);
+            case PlayerSettings.BUFFER_MEDIUM:
+            default:
+                return context.getString(R.string.buffer_medium);
+        }
     }
 }

@@ -566,8 +566,36 @@ public class InnerTubeClient {
             }
         }, PARALLEL_POOL);
 
+        CompletableFuture<ShelfSection> fTech = CompletableFuture.supplyAsync(() -> {
+            try {
+                List<MediaItem> items = search("technology hardware review", languageCode, countryCode);
+                return items.isEmpty() ? null : new ShelfSection("Technology & Reviews", items);
+            } catch (Exception e) {
+                return null;
+            }
+        }, PARALLEL_POOL);
+
+        CompletableFuture<ShelfSection> fEntertainment = CompletableFuture.supplyAsync(() -> {
+            try {
+                List<MediaItem> items = search("viral documentary podcast", languageCode, countryCode);
+                return items.isEmpty() ? null : new ShelfSection("Entertainment & Podcasts", items);
+            } catch (Exception e) {
+                return null;
+            }
+        }, PARALLEL_POOL);
+
+        CompletableFuture<ShelfSection> fSports = CompletableFuture.supplyAsync(() -> {
+            try {
+                List<MediaItem> items = search("sports highlights goals", languageCode, countryCode);
+                return items.isEmpty() ? null : new ShelfSection("Sports", items);
+            } catch (Exception e) {
+                return null;
+            }
+        }, PARALLEL_POOL);
+
         List<ShelfSection> shelves = new ArrayList<>();
-        for (CompletableFuture<ShelfSection> f : Arrays.asList(fPopular, fLive, fMusic, fGaming)) {
+        for (CompletableFuture<ShelfSection> f : Arrays.asList(
+                fPopular, fLive, fMusic, fGaming, fTech, fEntertainment, fSports)) {
             ShelfSection s = f.join();
             if (s != null) {
                 shelves.add(s);
@@ -648,14 +676,27 @@ public class InnerTubeClient {
             }
         }, PARALLEL_POOL);
 
+        CompletableFuture<ShelfSection> fTertiary = CompletableFuture.supplyAsync(() -> {
+            try {
+                List<MediaItem> items = search(primaryQuery + " 4k", languageCode, countryCode);
+                return items.isEmpty() ? null : new ShelfSection(primaryTitle + " \u00B7 More", items);
+            } catch (Exception e) {
+                return null;
+            }
+        }, PARALLEL_POOL);
+
         List<ShelfSection> shelves = new ArrayList<>();
         ShelfSection s1 = fPrimary.join();
         ShelfSection s2 = fSecondary.join();
+        ShelfSection s3 = fTertiary.join();
         if (s1 != null) {
             shelves.add(s1);
         }
         if (s2 != null) {
             shelves.add(s2);
+        }
+        if (s3 != null) {
+            shelves.add(s3);
         }
         result.setShelves(shelves);
         return result;

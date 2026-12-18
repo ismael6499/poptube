@@ -14,6 +14,16 @@ import java.util.List;
  */
 public final class StreamSelector {
 
+    private static volatile boolean hardwareAv1Supported = false;
+
+    public static void setHardwareAv1Supported(boolean supported) {
+        hardwareAv1Supported = supported;
+    }
+
+    public static boolean isHardwareAv1Supported() {
+        return hardwareAv1Supported;
+    }
+
     public static final class SelectedStreams {
         public final StreamVariant video;
         public final StreamVariant audio;
@@ -242,13 +252,13 @@ public final class StreamSelector {
             return 100;
         }
         if (c.contains("av01") || c.contains("av1")) {
-            return 30;
+            return hardwareAv1Supported ? 30 : 12;
         }
         if (c.contains("vp9") || c.contains("vp09")) {
-            return 25;
+            return hardwareAv1Supported ? 25 : 30;
         }
         if (c.contains("avc") || c.contains("h264")) {
-            return 20;
+            return 22;
         }
         return 10;
     }

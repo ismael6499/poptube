@@ -235,6 +235,13 @@
     <string name="pbtn_zone_left">Izquierda · #%1$d</string>
     <string name="pbtn_zone_right">Derecha · #%1$d</string>
     <string name="pbtn_zone_hidden">Oculto</string>
+    <string name="setting_buffer_title">Tamaño de caché de video (Buffer)</string>
+    <string name="setting_buffer_desc">Medio es el recomendado para Chromecast. Niveles mayores usan más RAM.</string>
+    <string name="buffer_low">Bajo (Poca RAM)</string>
+    <string name="buffer_medium">Medio (Recomendado)</string>
+    <string name="buffer_high">Alto</string>
+    <string name="buffer_very_high">Muy alto</string>
+    <string name="top_search_hint">Buscar en YouTube</string>
     <string name="state_on">ACTIVADO</string>
     <string name="state_off">DESACTIVADO</string>
 </resources>

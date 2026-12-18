@@ -15,6 +15,7 @@ import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
 import androidx.media3.common.VideoSize;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.ui.CaptionStyleCompat;
@@ -41,7 +42,9 @@ public class PopTubePlayerController {
     }
 
     private final Context context;
-    private final ExoPlayer exoPlayer;
+    private ExoPlayer exoPlayer;
+    private final Player.Listener playerListener;
+    private String activeBufferPreset = PlayerSettings.BUFFER_MEDIUM;
     private Callback callback;
     private PlaybackInfo currentPlaybackInfo;
     private StreamSelector.SelectedStreams currentSelection;
@@ -51,18 +54,7 @@ public class PopTubePlayerController {
 
     public PopTubePlayerController(@NonNull Context context) {
         this.context = context.getApplicationContext();
-        AudioAttributes audioAttributes = new AudioAttributes.Builder()
-                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                .setUsage(C.USAGE_MEDIA)
-                .build();
-
-        this.exoPlayer = new ExoPlayer.Builder(this.context)
-                .setAudioAttributes(audioAttributes, true)
-                .setHandleAudioBecomingNoisy(true)
-                .setWakeMode(C.WAKE_MODE_NETWORK)
-                .build();
-
-        this.exoPlayer.addListener(new Player.Listener() {
+        this.playerListener = new Player.Listener() {
             @Override
             public void onPlaybackStateChanged(int playbackState) {
                 if (callback != null) {
@@ -100,7 +92,74 @@ public class PopTubePlayerController {
                     callback.onPlayerError(error.getMessage() != null ? error.getMessage() : "Playback error");
                 }
             }
-        });
+        };
+        this.exoPlayer = buildExoPlayer(activeBufferPreset);
+    }
+
+    private ExoPlayer buildExoPlayer(@NonNull String bufferPreset) {
+        AudioAttributes audioAttributes = new AudioAttributes.Builder()
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .setUsage(C.USAGE_MEDIA)
+                .build();
+        DefaultLoadControl loadControl = buildLoadControl(bufferPreset);
+        ExoPlayer player = new ExoPlayer.Builder(this.context)
+                .setLoadControl(loadControl)
+                .setAudioAttributes(audioAttributes, true)
+                .setHandleAudioBecomingNoisy(true)
+                .setWakeMode(C.WAKE_MODE_NETWORK)
+                .build();
+        player.addListener(playerListener);
+        return player;
+    }
+
+    private static DefaultLoadControl buildLoadControl(@NonNull String preset) {
+        int minMs;
+        int maxMs;
+        int startMs;
+        int rebufferMs;
+        switch (preset) {
+            case PlayerSettings.BUFFER_LOW:
+                minMs = 6_000;
+                maxMs = 15_000;
+                startMs = 1_500;
+                rebufferMs = 3_000;
+                break;
+            case PlayerSettings.BUFFER_HIGH:
+                minMs = 25_000;
+                maxMs = 60_000;
+                startMs = 3_000;
+                rebufferMs = 6_000;
+                break;
+            case PlayerSettings.BUFFER_VERY_HIGH:
+                minMs = 45_000;
+                maxMs = 120_000;
+                startMs = 4_000;
+                rebufferMs = 8_000;
+                break;
+            case PlayerSettings.BUFFER_MEDIUM:
+            default:
+                minMs = 15_000;
+                maxMs = 32_000;
+                startMs = 2_500;
+                rebufferMs = 5_000;
+                break;
+        }
+        return new DefaultLoadControl.Builder()
+                .setBufferDurationsMs(minMs, maxMs, startMs, rebufferMs)
+                .build();
+    }
+
+    public boolean ensureBufferPreset(@NonNull String preset) {
+        if (activeBufferPreset.equals(preset)) {
+            return false;
+        }
+        activeBufferPreset = preset;
+        if (exoPlayer != null) {
+            exoPlayer.removeListener(playerListener);
+            exoPlayer.release();
+        }
+        exoPlayer = buildExoPlayer(preset);
+        return true;
     }
 
     public void setCallback(@Nullable Callback callback) {
@@ -142,6 +201,7 @@ public class PopTubePlayerController {
             long startPositionMs,
             boolean audioOnly
     ) {
+        ensureBufferPreset(settings.getVideoBufferPreset());
         this.currentPlaybackInfo = info;
         this.currentSubtitle = subtitle;
         this.currentSpeed = settings.getDefaultSpeed();
