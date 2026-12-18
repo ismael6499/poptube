@@ -233,6 +233,8 @@ public class MainActivity extends AppCompatActivity {
     private TextView osdChannelMeta;
     private TextView osdTimeCurrent;
     private TextView osdTimeTotal;
+    private TextView osdTimeRemaining;
+    private TextView osdQualityBitrate;
     private SeekBar osdSeekBar;
     private TextView osdActionHint;
     private ImageButton pillMediaMode;
@@ -295,14 +297,33 @@ public class MainActivity extends AppCompatActivity {
     private FrameLayout screenOffOverlay;
     private LyricsAdapter lyricsAdapter;
     private String currentMusicMoodParams = YouTubeMusicClient.MOOD_ALL;
+    private final Runnable shortsBufferDowngradeRunnable = () -> {
+        if (isShortsPlayerActive && playerController != null && playerController.getCurrentPlaybackInfo() != null) {
+            long pos = Math.max(0L, playerController.getExoPlayer().getCurrentPosition());
+            boolean wasPlaying = playerController.getExoPlayer().getPlayWhenReady() || playerController.getExoPlayer().isPlaying();
+            playerController.play(
+                playerController.getCurrentPlaybackInfo(), 
+                settings, 
+                null, 
+                playerController.getCurrentSubtitle(), 
+                pos
+            );
+            playerController.getExoPlayer().setPlayWhenReady(wasPlaying);
+            Toast.makeText(MainActivity.this, "Auto-Quality (Buffering)", Toast.LENGTH_SHORT).show();
+        }
+    };
+
     private boolean isMusicSongMode = false;
     private boolean isMusicContext = false;
     private boolean hasLyricsAvailable = false;
     private boolean isLyricsVisible = false;
     private List<MediaItem> currentChannelExtraShelves = new ArrayList<>();
     private final Runnable hideMediaModePromptRunnable = () -> {
-        if (mediaModePromptGroup != null) {
+        if (mediaModePromptGroup != null && mediaModePromptGroup.getVisibility() == View.VISIBLE) {
             mediaModePromptGroup.setVisibility(View.GONE);
+            if (fullPlayerView != null) {
+                fullPlayerView.requestFocus();
+            }
         }
     };
     private int sleepTimerMinutes = 0;
@@ -648,6 +669,8 @@ public class MainActivity extends AppCompatActivity {
         osdChannelMeta = findViewById(R.id.osdChannelMeta);
         osdTimeCurrent = findViewById(R.id.osdTimeCurrent);
         osdTimeTotal = findViewById(R.id.osdTimeTotal);
+        osdTimeRemaining = findViewById(R.id.osdTimeRemaining);
+        osdQualityBitrate = findViewById(R.id.osdQualityBitrate);
         sponsorBarOverlay = findViewById(R.id.sponsorBarOverlay);
         osdSeekBar = findViewById(R.id.osdSeekBar);
         osdActionHint = findViewById(R.id.osdActionHint);
@@ -1215,6 +1238,14 @@ public class MainActivity extends AppCompatActivity {
                     playerLoadingSpinner.setVisibility(
                             playbackState == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
                     pillPlayPause.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
+                    
+                    if (playbackState == Player.STATE_BUFFERING && isShortsPlayerActive) {
+                        mainHandler.removeCallbacks(shortsBufferDowngradeRunnable);
+                        mainHandler.postDelayed(shortsBufferDowngradeRunnable, 2500L);
+                    } else if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) {
+                        mainHandler.removeCallbacks(shortsBufferDowngradeRunnable);
+                    }
+
                     if (playbackState == Player.STATE_READY && isMusicSongMode && !isAsmrBlackMode) {
                         playerBlackCurtain.setVisibility(View.GONE);
                     }
@@ -3163,6 +3194,8 @@ public class MainActivity extends AppCompatActivity {
             osdTimeCurrent.setText("\u25CF " + getString(R.string.badge_live));
             osdTimeCurrent.setTextColor(ContextCompat.getColor(this, R.color.yt_red));
             osdTimeTotal.setText("");
+            osdTimeRemaining.setVisibility(View.GONE);
+            osdQualityBitrate.setVisibility(View.GONE);
             osdSeekBar.setProgress(1000);
         } else {
             osdTimeCurrent.setTextColor(ContextCompat.getColor(this, R.color.yt_text_primary));
@@ -3171,10 +3204,35 @@ public class MainActivity extends AppCompatActivity {
             if (dur > 0) {
                 String totalText = YouTubeExtractorService.formatDuration(dur / 1000L);
                 osdTimeTotal.setText(totalText.isEmpty() ? "0:00" : totalText);
+                long remain = dur - pos;
+                if (remain > 0) {
+                    osdTimeRemaining.setVisibility(View.VISIBLE);
+                    osdTimeRemaining.setText("-" + YouTubeExtractorService.formatDuration(remain / 1000L));
+                } else {
+                    osdTimeRemaining.setVisibility(View.GONE);
+                }
                 int progress = (int) ((pos * 1000L) / dur);
                 osdSeekBar.setProgress(Math.max(0, Math.min(1000, progress)));
             } else {
                 osdSeekBar.setProgress(0);
+                osdTimeRemaining.setVisibility(View.GONE);
+            }
+            
+            // Update quality and bitrate
+            androidx.media3.common.Format videoFormat = playerController.getExoPlayer().getVideoFormat();
+            if (videoFormat != null && playerOverlay.getVisibility() == View.VISIBLE) {
+                osdQualityBitrate.setVisibility(View.VISIBLE);
+                String resolution = videoFormat.height > 0 ? videoFormat.height + "p" : "Auto";
+                String bitrateStr = "";
+                if (videoFormat.bitrate > 0) {
+                    float mbps = videoFormat.bitrate / 1000000f;
+                    bitrateStr = String.format(java.util.Locale.US, " \u00B7 %.1f Mbps", mbps);
+                } else {
+                    // Try to get bitrate from current track selection
+                }
+                osdQualityBitrate.setText(resolution + bitrateStr);
+            } else {
+                osdQualityBitrate.setVisibility(View.GONE);
             }
         }
         sponsorBlockCoordinator.onPlaybackTick(pos, dur, settings);
@@ -3423,8 +3481,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void openRightDrawer() {
         mainHandler.removeCallbacks(hideOsdRunnable);
-        boolean splitLeft = activeDrawerMode == DrawerMode.COMMENTS
-                || activeDrawerMode == DrawerMode.DESCRIPTION;
+        boolean splitLeft = true; // Always shrink and shift left for any drawer to match YouTube TV
         updatePlayerSplitLayout(splitLeft);
         playerRightDrawer.setVisibility(View.VISIBLE);
         syncOverlayFocusContainment();
@@ -3755,6 +3812,9 @@ public class MainActivity extends AppCompatActivity {
             btnPromptLyrics.setVisibility(View.VISIBLE);
         }
         mediaModePromptGroup.setVisibility(View.VISIBLE);
+        if (btnPromptVideo != null) {
+            btnPromptVideo.requestFocus();
+        }
         mainHandler.removeCallbacks(hideMediaModePromptRunnable);
         mainHandler.postDelayed(hideMediaModePromptRunnable, 5000L);
     }

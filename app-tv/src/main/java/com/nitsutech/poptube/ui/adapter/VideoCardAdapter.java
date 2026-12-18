@@ -125,6 +125,10 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
                 holder.durationBadge.setVisibility(View.GONE);
             }
         }
+        
+        if (holder.shortsBadge != null) {
+            holder.shortsBadge.setVisibility(item.isShortForm() ? View.VISIBLE : View.GONE);
+        }
 
         Glide.with(holder.thumbnail)
                 .load(item.getThumbnailUrl())
@@ -132,8 +136,16 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
                 .into(holder.thumbnail);
 
         holder.itemView.setOnFocusChangeListener((v, hasFocus) -> {
-            float scale = hasFocus ? 1.05f : 1.0f;
-            v.animate().scaleX(scale).scaleY(scale).setDuration(120).start();
+            float scale = hasFocus ? 1.12f : 1.0f;
+            float z = hasFocus ? 10f : 0f;
+            v.animate().scaleX(scale).scaleY(scale).translationZ(z).setDuration(120).start();
+            
+            // Highlight text slightly more if needed
+            if (hasFocus) {
+                holder.title.setTextColor(v.getContext().getResources().getColor(R.color.yt_focus_border));
+            } else {
+                holder.title.setTextColor(v.getContext().getResources().getColor(R.color.yt_text_primary));
+            }
         });
 
         holder.itemView.setOnClickListener(v -> {
@@ -167,6 +179,7 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
         final TextView durationBadge;
         final TextView title;
         final TextView subtitle;
+        final ImageView shortsBadge;
 
         CardViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -174,6 +187,7 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
             this.durationBadge = itemView.findViewById(R.id.cardDurationBadge);
             this.title = itemView.findViewById(R.id.cardTitle);
             this.subtitle = itemView.findViewById(R.id.cardSubtitle);
+            this.shortsBadge = itemView.findViewById(R.id.cardShortsBadge);
         }
     }
 }

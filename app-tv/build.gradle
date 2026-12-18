@@ -32,8 +32,8 @@ android {
         applicationId "com.nitsutech.poptube"
         minSdk 28
         targetSdk 34
-        versionCode 19
-        versionName "1.0.9"
+        versionCode 20
+        versionName "1.1.0"
         buildConfigField "String", "OAUTH_CLIENT_ID", "\"${loadEnvOAuth('POPTUBE_OAUTH_CLIENT_ID')}\""
         buildConfigField "String", "OAUTH_CLIENT_SECRET", "\"${loadEnvOAuth('POPTUBE_OAUTH_CLIENT_SECRET')}\""
     }

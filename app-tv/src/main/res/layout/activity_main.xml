@@ -1043,7 +1043,7 @@
             <FrameLayout
                 android:id="@+id/shortsVideoFrame"
                 android:layout_width="306dp"
-                android:layout_height="496dp"
+                android:layout_height="544dp"
                 android:layout_gravity="center"
                 android:focusable="true">
 
@@ -1243,9 +1243,8 @@
             android:id="@+id/mediaModePromptGroup"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="bottom|end"
-            android:layout_marginEnd="44dp"
-            android:layout_marginBottom="38dp"
+            android:layout_gravity="center"
+            android:layout_marginBottom="60dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:visibility="gone">
@@ -1404,14 +1403,41 @@
                         android:textStyle="bold"
                         tools:text="0:00" />
 
-                    <TextView
-                        android:id="@+id/osdTimeTotal"
+                    <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_alignParentEnd="true"
-                        android:textColor="@color/yt_text_secondary"
-                        android:textSize="13sp"
-                        tools:text="0:00" />
+                        android:orientation="vertical"
+                        android:gravity="end"
+                        android:layout_alignParentEnd="true">
+
+                        <TextView
+                            android:id="@+id/osdTimeTotal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/yt_text_secondary"
+                            android:textSize="13sp"
+                            tools:text="0:00" />
+
+                        <TextView
+                            android:id="@+id/osdTimeRemaining"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/yt_text_secondary"
+                            android:textSize="11sp"
+                            android:visibility="gone"
+                            tools:visibility="visible"
+                            tools:text="-3:45" />
+
+                        <TextView
+                            android:id="@+id/osdQualityBitrate"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="#999999"
+                            android:textSize="10sp"
+                            android:visibility="gone"
+                            tools:visibility="visible"
+                            tools:text="1080p · 2.5 Mbps" />
+                    </LinearLayout>
                 </RelativeLayout>
 
                 <FrameLayout

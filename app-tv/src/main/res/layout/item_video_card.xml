@@ -32,6 +32,18 @@
                     android:contentDescription="@null"
                     android:scaleType="centerCrop" />
 
+                <ImageView
+                    android:id="@+id/cardShortsBadge"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_gravity="top|end"
+                    android:layout_margin="8dp"
+                    android:src="@drawable/ic_shorts"
+                    android:background="@drawable/bg_badge_duration"
+                    android:padding="2dp"
+                    android:visibility="gone"
+                    android:contentDescription="Shorts" />
+
                 <TextView
                     android:id="@+id/cardDurationBadge"
                     android:layout_width="wrap_content"
