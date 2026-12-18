@@ -179,6 +179,16 @@ public class MixQueueManager {
         }
     }
 
+    public void clear() {
+        originalOrder.clear();
+        playOrder.clear();
+        currentIndex = -1;
+        activePlaylistId = "";
+        activeMixTitle = "";
+        continuationToken = "";
+        fetchingContinuation = false;
+    }
+
     public void removeAt(int index) {
         if (index < 0 || index >= playOrder.size()) {
             return;

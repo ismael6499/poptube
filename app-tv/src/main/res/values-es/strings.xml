@@ -10,6 +10,7 @@
     <string name="nav_music">Música</string>
     <string name="nav_subscriptions">Suscripciones</string>
     <string name="nav_library">Biblioteca</string>
+    <string name="nav_queue">Cola</string>
     <string name="nav_now_playing">Reproduciendo</string>
     <string name="nav_settings">Configuración</string>
 
@@ -28,6 +29,12 @@
     <string name="section_library_watch_later">Ver más tarde</string>
     <string name="section_library_playlists">Listas de reproducción</string>
     <string name="section_library_empty">Los videos que mires, te gusten o guardes van a aparecer acá.</string>
+    <string name="queue_section_title">Cola actual (%1$d)</string>
+    <string name="queue_empty_msg">Tu cola está vacía. Mantené presionado OK en un video y elegí Agregar a la cola.</string>
+    <string name="queue_play_all">Reproducir cola</string>
+    <string name="queue_shuffle_chip">Mezclar</string>
+    <string name="queue_clear_chip">Vaciar cola</string>
+    <string name="queue_toast_cleared">Cola vaciada</string>
 
     <!-- Cuenta y OAuth en TV -->
     <string name="account_whos_watching">¿Quién está mirando?</string>
@@ -370,6 +377,7 @@
     <string name="ctx_action_open_channel_item">Abrir canal</string>
     <string name="ctx_action_play_next">Reproducir a continuación</string>
     <string name="ctx_action_add_queue">Agregar a la cola</string>
+    <string name="ctx_action_remove_queue">Quitar de la cola</string>
     <string name="ctx_action_save_watch_later">Guardar en Ver más tarde</string>
     <string name="ctx_action_remove_watch_later">Quitar de Ver más tarde</string>
     <string name="ctx_action_open_channel">Ir al canal</string>
@@ -388,6 +396,7 @@
     <string name="ctx_action_hidden">Oculto</string>
     <string name="ctx_toast_added_next">Siguiente en cola: %1$s</string>
     <string name="ctx_toast_added_queue">Agregado a la cola: %1$s</string>
+    <string name="ctx_toast_removed_queue">Quitado de la cola</string>
     <string name="ctx_toast_marked_watched">Marcado como visto</string>
     <string name="ctx_toast_marked_unwatched">Marcado como no visto</string>
     <string name="ctx_toast_removed_history">Quitado del historial</string>

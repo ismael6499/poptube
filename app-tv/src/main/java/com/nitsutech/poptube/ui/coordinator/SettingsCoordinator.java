@@ -742,6 +742,8 @@ public class SettingsCoordinator {
                 return context.getString(R.string.ctx_action_play_next);
             case PlayerSettings.CTX_ADD_QUEUE:
                 return context.getString(R.string.ctx_action_add_queue);
+            case PlayerSettings.CTX_REMOVE_FROM_QUEUE:
+                return context.getString(R.string.ctx_action_remove_queue);
             case PlayerSettings.CTX_WATCH_LATER:
                 return context.getString(R.string.ctx_action_save_watch_later);
             case PlayerSettings.CTX_OPEN_CHANNEL:

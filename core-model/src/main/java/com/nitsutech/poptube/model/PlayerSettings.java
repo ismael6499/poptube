@@ -54,6 +54,7 @@ public class PlayerSettings implements Serializable {
     public static final String CTX_PLAY = "play";
     public static final String CTX_PLAY_NEXT = "play_next";
     public static final String CTX_ADD_QUEUE = "add_to_queue";
+    public static final String CTX_REMOVE_FROM_QUEUE = "remove_from_queue";
     public static final String CTX_WATCH_LATER = "save_watch_later";
     public static final String CTX_OPEN_CHANNEL = "open_channel";
     public static final String CTX_NOT_INTERESTED = "not_interested";
@@ -67,6 +68,7 @@ public class PlayerSettings implements Serializable {
             CTX_PLAY,
             CTX_PLAY_NEXT,
             CTX_ADD_QUEUE,
+            CTX_REMOVE_FROM_QUEUE,
             CTX_WATCH_LATER,
             CTX_OPEN_CHANNEL,
             CTX_NOT_INTERESTED,
@@ -101,7 +103,7 @@ public class PlayerSettings implements Serializable {
     }
 
     private static final List<String> DEFAULT_RAIL_ORDER = Arrays.asList(
-            "search", "home", "shorts", "music", "subscriptions", "playlists", "library"
+            "search", "home", "shorts", "music", "subscriptions", "playlists", "library", "queue"
     );
 
     public static final String SCALE_COMPACT = "compact";

@@ -17,6 +17,7 @@ public class NavigationStack {
         SUBSCRIPTIONS,
         PLAYLISTS,
         LIBRARY,
+        QUEUE,
         SETTINGS
     }
 

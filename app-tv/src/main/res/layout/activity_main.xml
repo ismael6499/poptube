@@ -284,6 +284,37 @@
                         android:textSize="13sp"
                         android:visibility="gone" />
                 </LinearLayout>
+
+                <!-- Rail Item: Queue -->
+                <LinearLayout
+                    android:id="@+id/railQueue"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:layout_marginBottom="2dp"
+                    android:background="@drawable/bg_rail_item"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="@string/nav_queue"
+                        android:src="@drawable/ic_queue_music" />
+
+                    <TextView
+                        android:id="@+id/labelQueue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:text="@string/nav_queue"
+                        android:textColor="@color/yt_text_primary"
+                        android:textSize="13sp"
+                        android:visibility="gone" />
+                </LinearLayout>
             </LinearLayout>
 
             <View

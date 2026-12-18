@@ -159,6 +159,7 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout railSubscriptions;
     private LinearLayout railPlaylists;
     private LinearLayout railLibrary;
+    private LinearLayout railQueue;
     private LinearLayout railNowPlaying;
     private LinearLayout railSettings;
     private FrameLayout railActionDialogOverlay;
@@ -612,6 +613,7 @@ public class MainActivity extends AppCompatActivity {
         railSubscriptions = findViewById(R.id.railSubscriptions);
         railPlaylists = findViewById(R.id.railPlaylists);
         railLibrary = findViewById(R.id.railLibrary);
+        railQueue = findViewById(R.id.railQueue);
         railNowPlaying = findViewById(R.id.railNowPlaying);
         railSettings = findViewById(R.id.railSettings);
 
@@ -644,7 +646,7 @@ public class MainActivity extends AppCompatActivity {
 
         railButtons = Arrays.asList(
                 railAccount, railSearch, railHome, railShorts, railMusic,
-                railSubscriptions, railPlaylists, railLibrary, railNowPlaying, railSettings);
+                railSubscriptions, railPlaylists, railLibrary, railQueue, railNowPlaying, railSettings);
         railLabels = Arrays.asList(
                 labelAccount,
                 findViewById(R.id.labelSearch),
@@ -654,6 +656,7 @@ public class MainActivity extends AppCompatActivity {
                 findViewById(R.id.labelSubscriptions),
                 findViewById(R.id.labelPlaylists),
                 findViewById(R.id.labelLibrary),
+                findViewById(R.id.labelQueue),
                 findViewById(R.id.labelNowPlaying),
                 findViewById(R.id.labelSettings)
         );
@@ -798,6 +801,10 @@ public class MainActivity extends AppCompatActivity {
 
     private void setupAdapters() {
         chipAdapter = new ChipAdapter((chip, position) -> {
+            if (navigationStack.getCurrent() == NavigationStack.Section.QUEUE) {
+                handleQueueActionChip(chip.getParams());
+                return;
+            }
             chipAdapter.selectIndex(position);
             if (navigationStack.getCurrent() == NavigationStack.Section.MUSIC) {
                 currentMusicMoodParams = chip.getParams();
@@ -974,6 +981,7 @@ public class MainActivity extends AppCompatActivity {
         bindRailSectionButton(railSubscriptions, "subscriptions", NavigationStack.Section.SUBSCRIPTIONS);
         bindRailSectionButton(railPlaylists, "playlists", NavigationStack.Section.PLAYLISTS);
         bindRailSectionButton(railLibrary, "library", NavigationStack.Section.LIBRARY);
+        bindRailSectionButton(railQueue, "queue", NavigationStack.Section.QUEUE);
         railNowPlaying.setOnClickListener(v -> expandMiniPlayerToFullscreen());
         railSettings.setOnClickListener(v -> selectSection(NavigationStack.Section.SETTINGS, true));
 
@@ -1039,6 +1047,8 @@ public class MainActivity extends AppCompatActivity {
                 return railPlaylists;
             case "library":
                 return railLibrary;
+            case "queue":
+                return railQueue;
             default:
                 return null;
         }
@@ -1088,6 +1098,9 @@ public class MainActivity extends AppCompatActivity {
             case "library":
                 selectSection(NavigationStack.Section.LIBRARY, false);
                 break;
+            case "queue":
+                selectSection(NavigationStack.Section.QUEUE, false);
+                break;
             default:
                 reloadCurrentSection();
                 break;
@@ -1108,6 +1121,8 @@ public class MainActivity extends AppCompatActivity {
                 return getString(R.string.nav_playlists);
             case "library":
                 return getString(R.string.nav_library);
+            case "queue":
+                return getString(R.string.nav_queue);
             case "home":
             default:
                 return getString(R.string.nav_home);
@@ -1631,6 +1646,7 @@ public class MainActivity extends AppCompatActivity {
         railSubscriptions.setSelected(section == NavigationStack.Section.SUBSCRIPTIONS);
         railPlaylists.setSelected(section == NavigationStack.Section.PLAYLISTS);
         railLibrary.setSelected(section == NavigationStack.Section.LIBRARY);
+        railQueue.setSelected(section == NavigationStack.Section.QUEUE);
         railSettings.setSelected(section == NavigationStack.Section.SETTINGS);
 
         browseContainer.setVisibility(View.GONE);
@@ -1735,6 +1751,13 @@ public class MainActivity extends AppCompatActivity {
                 }
                 railLibrary.setNextFocusRightId(R.id.shelvesRecyclerView);
                 loadLibrary();
+                break;
+            case QUEUE:
+                browseContainer.setVisibility(View.VISIBLE);
+                loadQueueSection();
+                if (focusContent && !mixQueueManager.getQueueSnapshot().isEmpty()) {
+                    chipsRecyclerView.requestFocus();
+                }
                 break;
             case SETTINGS:
                 settingsContainer.setVisibility(View.VISIBLE);
@@ -2055,6 +2078,82 @@ public class MainActivity extends AppCompatActivity {
             hideBrowseStatus();
             shelfAdapter.submitList(sections);
         }
+    }
+
+    private void loadQueueSection() {
+        ++activeLoadToken;
+        List<MediaItem> queue = mixQueueManager.getQueueSnapshot();
+        if (queue.isEmpty()) {
+            chipsRecyclerView.setVisibility(View.GONE);
+            railQueue.setNextFocusRightId(R.id.shelvesRecyclerView);
+            if (btnTopBrowseSearch != null) {
+                btnTopBrowseSearch.setNextFocusDownId(R.id.shelvesRecyclerView);
+            }
+            shelfAdapter.submitList(new ArrayList<>());
+            showBrowseMessage(getString(R.string.queue_empty_msg), false);
+            return;
+        }
+        List<CategoryChip> queueChips = new ArrayList<>();
+        queueChips.add(new CategoryChip(getString(R.string.queue_play_all), "queue_play", true));
+        queueChips.add(new CategoryChip(getString(R.string.queue_shuffle_chip), "queue_shuffle",
+                mixQueueManager.isShuffleEnabled()));
+        queueChips.add(new CategoryChip(getString(R.string.queue_clear_chip), "queue_clear", false));
+        chipAdapter.submitList(queueChips);
+        chipsRecyclerView.setVisibility(View.VISIBLE);
+        railQueue.setNextFocusRightId(R.id.chipsRecyclerView);
+        if (btnTopBrowseSearch != null) {
+            btnTopBrowseSearch.setNextFocusDownId(R.id.chipsRecyclerView);
+        }
+        hideBrowseStatus();
+        shelfAdapter.submitList(java.util.Collections.singletonList(
+                new ShelfSection(getString(R.string.queue_section_title, queue.size()), queue)));
+    }
+
+    private void handleQueueActionChip(String params) {
+        if ("queue_play".equals(params)) {
+            playFromQueueIndex(0);
+        } else if ("queue_shuffle".equals(params)) {
+            mixQueueManager.toggleShuffle();
+            loadQueueSection();
+        } else if ("queue_clear".equals(params)) {
+            mixQueueManager.clear();
+            loadQueueSection();
+            Toast.makeText(this, R.string.queue_toast_cleared, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void playFromQueueIndex(int index) {
+        MediaItem target = mixQueueManager.jumpTo(index);
+        if (target == null || target.getVideoId() == null || target.getVideoId().isEmpty()) {
+            return;
+        }
+        exitShortsPlayerState();
+        isMusicContext = target.isMusicItem()
+                || target.getMusicVideoType() == MediaItem.MusicVideoType.ATV
+                || (target.getPlaylistId() != null && target.getPlaylistId().startsWith("RD"));
+        boolean startSongMode = isMusicContext && settings.isPreferMusicSongMode();
+        playMediaItemInternal(target, false, 0L, startSongMode);
+    }
+
+    private int findQueueIndexForItem(MediaItem item) {
+        if (item == null) {
+            return -1;
+        }
+        List<MediaItem> queue = mixQueueManager.getQueueSnapshot();
+        for (int i = 0; i < queue.size(); i++) {
+            if (queue.get(i) == item) {
+                return i;
+            }
+        }
+        String targetId = item.getVideoId();
+        if (targetId != null && !targetId.isEmpty()) {
+            for (int i = 0; i < queue.size(); i++) {
+                if (targetId.equals(queue.get(i).getVideoId())) {
+                    return i;
+                }
+            }
+        }
+        return -1;
     }
 
     private List<MediaItem> getRecentHistoryItems(int limit) {
@@ -2417,6 +2516,11 @@ public class MainActivity extends AppCompatActivity {
         }
         if (kind == MediaItem.CardKind.PLAYLIST) {
             openPlaylistBrowseView(item);
+            return;
+        }
+        if (navigationStack.getCurrent() == NavigationStack.Section.QUEUE) {
+            int queueIdx = findQueueIndexForItem(item);
+            playFromQueueIndex(queueIdx >= 0 ? queueIdx : 0);
             return;
         }
         boolean isShort = item.isShortForm()
@@ -4405,6 +4509,17 @@ public class MainActivity extends AppCompatActivity {
         if (actionIds.isEmpty()) {
             return;
         }
+        if (navigationStack.getCurrent() == NavigationStack.Section.QUEUE
+                || (osdShelvesContainer != null && osdShelvesContainer.getVisibility() == View.VISIBLE)) {
+            int remIdx = actionIds.indexOf(PlayerSettings.CTX_REMOVE_FROM_QUEUE);
+            if (remIdx > 1) {
+                String remId = actionIds.remove(remIdx);
+                String remLabel = actionLabels.remove(remIdx);
+                int targetIdx = actionIds.contains(PlayerSettings.CTX_PLAY) ? 1 : 0;
+                actionIds.add(targetIdx, remId);
+                actionLabels.add(targetIdx, remLabel);
+            }
+        }
         System.out.println("[PopTube/ContextMenu] Open for videoId=" + item.getVideoId()
                 + ", kind=" + kind + ", actions=" + actionIds);
         String title = item.getTitle() != null && !item.getTitle().trim().isEmpty()
@@ -4471,6 +4586,11 @@ public class MainActivity extends AppCompatActivity {
             case PlayerSettings.CTX_MARK_WATCHED:
             case PlayerSettings.CTX_SHARE_LINK:
                 return isPlayableVideo;
+            case PlayerSettings.CTX_REMOVE_FROM_QUEUE:
+                return isPlayableVideo
+                        && (navigationStack.getCurrent() == NavigationStack.Section.QUEUE
+                        || (osdShelvesContainer != null && osdShelvesContainer.getVisibility() == View.VISIBLE))
+                        && findQueueIndexForItem(item) >= 0;
             case PlayerSettings.CTX_OPEN_CHANNEL:
                 return !isChannel && ((item.getChannelId() != null && !item.getChannelId().trim().isEmpty())
                         || (item.getChannelName() != null && !item.getChannelName().trim().isEmpty()));
@@ -4498,6 +4618,8 @@ public class MainActivity extends AppCompatActivity {
                 return getString(R.string.ctx_action_play_next);
             case PlayerSettings.CTX_ADD_QUEUE:
                 return getString(R.string.ctx_action_add_queue);
+            case PlayerSettings.CTX_REMOVE_FROM_QUEUE:
+                return getString(R.string.ctx_action_remove_queue);
             case PlayerSettings.CTX_WATCH_LATER:
                 return isInLocalWatchLater(item.getVideoId())
                         ? getString(R.string.ctx_action_remove_watch_later)
@@ -4530,23 +4652,35 @@ public class MainActivity extends AppCompatActivity {
                 playMediaItem(item);
                 break;
             case PlayerSettings.CTX_PLAY_NEXT:
-                if (mixQueueManager.getQueueSnapshot().isEmpty() && currentPlayingMedia == null) {
-                    playMediaItem(item);
-                } else {
-                    mixQueueManager.playNext(item);
-                    String titleNext = item.getTitle() != null ? item.getTitle() : "";
-                    Toast.makeText(this, getString(R.string.ctx_toast_added_next, titleNext), Toast.LENGTH_SHORT).show();
+                mixQueueManager.playNext(item);
+                if (fullPlayerView != null && fullPlayerView.getVisibility() == View.VISIBLE) {
+                    rebuildOsdShelves(playerController != null ? playerController.getCurrentPlaybackInfo() : null);
                 }
+                String titleNext = item.getTitle() != null ? item.getTitle() : "";
+                Toast.makeText(this, getString(R.string.ctx_toast_added_next, titleNext), Toast.LENGTH_SHORT).show();
                 break;
             case PlayerSettings.CTX_ADD_QUEUE:
-                if (mixQueueManager.getQueueSnapshot().isEmpty() && currentPlayingMedia == null) {
-                    playMediaItem(item);
-                } else {
-                    mixQueueManager.addToQueue(item);
-                    String titleQueue = item.getTitle() != null ? item.getTitle() : "";
-                    Toast.makeText(this, getString(R.string.ctx_toast_added_queue, titleQueue), Toast.LENGTH_SHORT).show();
+                mixQueueManager.addToQueue(item);
+                if (fullPlayerView != null && fullPlayerView.getVisibility() == View.VISIBLE) {
+                    rebuildOsdShelves(playerController != null ? playerController.getCurrentPlaybackInfo() : null);
+                }
+                String titleQueue = item.getTitle() != null ? item.getTitle() : "";
+                Toast.makeText(this, getString(R.string.ctx_toast_added_queue, titleQueue), Toast.LENGTH_SHORT).show();
+                break;
+            case PlayerSettings.CTX_REMOVE_FROM_QUEUE: {
+                int idx = findQueueIndexForItem(item);
+                if (idx >= 0) {
+                    mixQueueManager.removeAt(idx);
+                    if (navigationStack.getCurrent() == NavigationStack.Section.QUEUE) {
+                        loadQueueSection();
+                    }
+                    if (fullPlayerView != null && fullPlayerView.getVisibility() == View.VISIBLE) {
+                        rebuildOsdShelves(playerController != null ? playerController.getCurrentPlaybackInfo() : null);
+                    }
+                    Toast.makeText(this, R.string.ctx_toast_removed_queue, Toast.LENGTH_SHORT).show();
                 }
                 break;
+            }
             case PlayerSettings.CTX_WATCH_LATER:
                 if (accountRepository != null) {
                     boolean added = accountRepository.toggleLocalWatchLater(item);
@@ -5369,7 +5503,7 @@ public class MainActivity extends AppCompatActivity {
         List<ShelfSection> shelves = new ArrayList<>();
         List<MediaItem> flatGridItems = new ArrayList<>();
         List<MediaItem> queue = filterItems(mixQueueManager.getQueueSnapshot());
-        if (queue.size() > 1) {
+        if (!queue.isEmpty()) {
             shelves.add(new ShelfSection(getString(R.string.osd_shelf_queue), queue));
             for (MediaItem m : queue) {
                 if (!containsVideoId(flatGridItems, m.getVideoId())) {
