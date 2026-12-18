@@ -64,8 +64,11 @@ import com.nitsutech.poptube.model.StreamVariant;
 import com.nitsutech.poptube.model.SubtitleTrack;
 import com.nitsutech.poptube.model.VideoChapter;
 import com.nitsutech.poptube.model.VideoComment;
+import com.nitsutech.poptube.model.VoteStats;
 import com.nitsutech.poptube.player.MixQueueManager;
 import com.nitsutech.poptube.player.PopTubePlayerController;
+import com.nitsutech.poptube.player.ReturnYouTubeDislikeClient;
+import com.nitsutech.poptube.player.SponsorBarOverlayView;
 import com.nitsutech.poptube.storage.AccountRepository;
 import com.nitsutech.poptube.storage.HistoryRepository;
 import com.nitsutech.poptube.storage.SettingsRepository;
@@ -78,6 +81,10 @@ import com.nitsutech.poptube.ui.adapter.SettingCategoryAdapter;
 import com.nitsutech.poptube.ui.adapter.SettingsAdapter;
 import com.nitsutech.poptube.ui.adapter.ShelfAdapter;
 import com.nitsutech.poptube.ui.adapter.VideoCardAdapter;
+import com.nitsutech.poptube.ui.coordinator.AutoFrameRateCoordinator;
+import com.nitsutech.poptube.ui.coordinator.LoungeCastCoordinator;
+import com.nitsutech.poptube.ui.coordinator.SettingsCoordinator;
+import com.nitsutech.poptube.ui.coordinator.SponsorBlockCoordinator;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -105,6 +112,11 @@ public class MainActivity extends AppCompatActivity {
     private AccountRepository accountRepository;
     private PopTubePlayerController playerController;
     private final MixQueueManager mixQueueManager = new MixQueueManager();
+    private final ReturnYouTubeDislikeClient rydClient = new ReturnYouTubeDislikeClient();
+    private SettingsCoordinator settingsCoordinator;
+    private SponsorBlockCoordinator sponsorBlockCoordinator;
+    private AutoFrameRateCoordinator afrCoordinator;
+    private LoungeCastCoordinator loungeCastCoordinator;
     private PlayerSettings settings;
 
     // Navigation Rail
@@ -160,7 +172,8 @@ public class MainActivity extends AppCompatActivity {
     private DrawerOptionAdapter drawerOptionAdapter;
     private SettingCategoryAdapter settingCategoryAdapter;
     private SettingsAdapter settingsAdapter;
-    private String activeSettingsCategory = "controls";
+    private Button btnSkipSegment;
+    private SponsorBarOverlayView sponsorBarOverlay;
 
     // Player & Corner Mini-Player
     private FrameLayout playerOverlay;
@@ -284,16 +297,55 @@ public class MainActivity extends AppCompatActivity {
         historyRepository = new HistoryRepository(this);
         accountRepository = new AccountRepository(this);
         settings = settingsRepository.load();
+        settingsCoordinator = new SettingsCoordinator(this);
+        afrCoordinator = new AutoFrameRateCoordinator(this);
 
         playerController = new PopTubePlayerController(this);
         initVoiceLauncher();
         bindViews();
+        sponsorBlockCoordinator = new SponsorBlockCoordinator(
+                this, executor, mainHandler, sponsorBarOverlay, btnSkipSegment, playerController);
+        loungeCastCoordinator = new LoungeCastCoordinator(executor, mainHandler, new LoungeCastCoordinator.CastListener() {
+            @Override
+            public void onPairingCodeReady(String formattedCode) {
+                if (settingsContainer.getVisibility() == View.VISIBLE) {
+                    refreshSettingsRows();
+                }
+                Toast.makeText(MainActivity.this,
+                        getString(R.string.setting_lounge_code_toast, formattedCode),
+                        Toast.LENGTH_LONG).show();
+            }
+
+            @Override
+            public void onCastPlayVideo(String videoId) {
+                MediaItem castItem = new MediaItem(videoId, "", "", "");
+                playMediaItem(castItem);
+            }
+
+            @Override
+            public void onCastPlayPause(boolean play) {
+                if (play) {
+                    playerController.resume();
+                } else {
+                    playerController.pause();
+                }
+            }
+
+            @Override
+            public void onCastSeekSeconds(long seconds) {
+                playerController.seekToMs(seconds * 1000L);
+            }
+        });
+        if (settings.isLoungeCastEnabled()) {
+            loungeCastCoordinator.startPairingAndListen();
+        }
         setupAdapters();
         setupRail();
         setupSearch();
         setupPlayer();
         setupAccountOverlay();
         setupBackNavigation();
+        playerController.applySubtitleStyle(fullPlayerView, settings);
 
         updateAccountRailUi();
         selectSection(NavigationStack.Section.HOME, false);
@@ -374,12 +426,14 @@ public class MainActivity extends AppCompatActivity {
         playerOverlay = findViewById(R.id.playerOverlay);
         fullPlayerView = findViewById(R.id.playerView);
         playerLoadingSpinner = findViewById(R.id.playerLoadingSpinner);
+        btnSkipSegment = findViewById(R.id.btnSkipSegment);
         silentStatusPill = findViewById(R.id.silentStatusPill);
         osdContainer = findViewById(R.id.osdContainer);
         osdVideoTitle = findViewById(R.id.osdVideoTitle);
         osdChannelMeta = findViewById(R.id.osdChannelMeta);
         osdTimeCurrent = findViewById(R.id.osdTimeCurrent);
         osdTimeTotal = findViewById(R.id.osdTimeTotal);
+        sponsorBarOverlay = findViewById(R.id.sponsorBarOverlay);
         osdSeekBar = findViewById(R.id.osdSeekBar);
         osdActionHint = findViewById(R.id.osdActionHint);
         pillSongVideo = findViewById(R.id.pillSongVideo);
@@ -495,7 +549,7 @@ public class MainActivity extends AppCompatActivity {
         drawerOptionsRecycler.setAdapter(drawerOptionAdapter);
 
         settingCategoryAdapter = new SettingCategoryAdapter((item, position) -> {
-            activeSettingsCategory = item.id;
+            settingsCoordinator.setActiveCategory(item.id);
             settingCategoryAdapter.selectIndex(position);
             refreshSettingsRows();
         });
@@ -512,7 +566,7 @@ public class MainActivity extends AppCompatActivity {
         btnRetryBrowse.setOnClickListener(v -> reloadCurrentSection());
         btnCloseDrawer.setOnClickListener(v -> closeRightDrawer());
         attachPillFocusTextContrast(
-                btnRetryBrowse, btnCloseDrawer, btnPipExpand, btnPipMove, btnPipClose,
+                btnRetryBrowse, btnCloseDrawer, btnPipExpand, btnPipMove, btnPipClose, btnSkipSegment,
                 btnWatchAsGuest, btnConfigOAuth, btnCancelDeviceAuth, btnSaveOAuthAndStart, btnCancelOAuthConfig);
         attachCircleIconFocusContrast(btnVoiceSearch);
         attachOsdButtonHintAndContrast(pillSongVideo, getString(R.string.player_pill_song_video));
@@ -1246,6 +1300,7 @@ public class MainActivity extends AppCompatActivity {
                         return;
                     }
                     playerLoadingSpinner.setVisibility(View.GONE);
+                    playerController.applySubtitleStyle(fullPlayerView, settings);
                     boolean started = playerController.play(
                             info, settings, null, null, startPosMs, isMusicSongMode);
                     if (!started) {
@@ -1253,8 +1308,14 @@ public class MainActivity extends AppCompatActivity {
                                 getString(R.string.player_error, "No compatible stream"), Toast.LENGTH_LONG).show();
                         return;
                     }
+                    StreamSelector.SelectedStreams sel = playerController.getCurrentSelection();
+                    if (sel != null && sel.video != null && sel.video.getFps() > 0) {
+                        afrCoordinator.applyBestRefreshRate(sel.video.getFps(), settings);
+                    }
                     osdVideoTitle.setText(info.getTitle());
                     osdChannelMeta.setText(buildPlayerMeta(info));
+                    sponsorBlockCoordinator.loadForVideo(targetVideoId, settings);
+                    loadRydVotesAsync(targetVideoId, info);
                     if (mixQueueManager.getQueueSnapshot().isEmpty()) {
                         mixQueueManager.setSingleFallbackQueue(item, info.getRelatedItems());
                     }
@@ -1343,6 +1404,8 @@ public class MainActivity extends AppCompatActivity {
         miniPlayerView.setPlayer(null);
         playerOverlay.setVisibility(View.GONE);
         playerController.pause();
+        sponsorBlockCoordinator.clear();
+        afrCoordinator.restoreOriginalMode();
         syncOverlayFocusContainment();
         railHome.requestFocus();
     }
@@ -1387,9 +1450,13 @@ public class MainActivity extends AppCompatActivity {
                     return true;
                 }
                 if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_MEDIA_REWIND) {
-                    int step = settings.getSeekStepSeconds();
-                    playerController.seekBySeconds(-step);
-                    showSilentStatusPill(getString(R.string.player_seek_backward, step));
+                    if (settings.getSeekBackKeyAction() == 1) {
+                        playerController.seekToMs(0L);
+                    } else {
+                        int step = settings.getSeekStepSeconds();
+                        playerController.seekBySeconds(-step);
+                        showSilentStatusPill(getString(R.string.player_seek_backward, step));
+                    }
                     return true;
                 }
                 if (code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
@@ -1464,6 +1531,7 @@ public class MainActivity extends AppCompatActivity {
         } else {
             osdSeekBar.setProgress(0);
         }
+        sponsorBlockCoordinator.onPlaybackTick(pos, dur, settings);
         if (isLyricsVisible && musicLyricsPanel.getVisibility() == View.VISIBLE && lyricsAdapter.getItemCount() > 0) {
             int lineIdx = lyricsAdapter.updateActivePosition(pos);
             if (lineIdx >= 0) {
@@ -2299,187 +2367,80 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void loadRydVotesAsync(String videoId, PlaybackInfo info) {
+        if (!settings.isReturnDislikeEnabled()) {
+            return;
+        }
+        executor.execute(() -> {
+            VoteStats stats = rydClient.fetchVoteStats(videoId);
+            if (stats == null) {
+                return;
+            }
+            mainHandler.post(() -> {
+                if (currentPlayingMedia == null || !videoId.equals(currentPlayingMedia.getVideoId())) {
+                    return;
+                }
+                String base = buildPlayerMeta(info);
+                String votes = getString(R.string.player_votes_format,
+                        ReturnYouTubeDislikeClient.formatCompactCount(stats.getLikes()),
+                        ReturnYouTubeDislikeClient.formatCompactCount(stats.getDislikes()));
+                osdChannelMeta.setText(base.isEmpty() ? votes : (base + " · " + votes));
+            });
+        });
+    }
+
     private List<SettingCategoryAdapter.CategoryItem> buildSettingCategories() {
-        return Arrays.asList(
-                new SettingCategoryAdapter.CategoryItem(
-                        "controls", getString(R.string.settings_cat_controls), "controls".equals(activeSettingsCategory)),
-                new SettingCategoryAdapter.CategoryItem(
-                        "video", getString(R.string.settings_cat_video), "video".equals(activeSettingsCategory)),
-                new SettingCategoryAdapter.CategoryItem(
-                        "player", getString(R.string.settings_cat_player), "player".equals(activeSettingsCategory)),
-                new SettingCategoryAdapter.CategoryItem(
-                        "interface", getString(R.string.settings_cat_interface), "interface".equals(activeSettingsCategory))
-        );
+        return settingsCoordinator.buildCategories();
     }
 
     private void refreshSettingsRows() {
-        String on = getString(R.string.state_on);
-        String off = getString(R.string.state_off);
-        List<SettingsAdapter.SettingRow> rows = new ArrayList<>();
-        switch (activeSettingsCategory) {
-            case "controls":
-                rows.add(new SettingsAdapter.SettingRow(
-                        "silent_ok",
-                        getString(R.string.setting_silent_ok_title),
-                        getString(R.string.setting_silent_ok_desc),
-                        settings.isSilentOkPause() ? on : off
-                ));
-                rows.add(new SettingsAdapter.SettingRow(
-                        "seek_step",
-                        getString(R.string.setting_seek_step_title),
-                        "",
-                        getString(R.string.setting_seek_step_value, settings.getSeekStepSeconds())
-                ));
-                break;
-            case "video":
-                rows.add(new SettingsAdapter.SettingRow(
-                        "max_quality",
-                        getString(R.string.setting_max_quality_title),
-                        "",
-                        settings.getPreferredMaxHeight() + "p"
-                ));
-                rows.add(new SettingsAdapter.SettingRow(
-                        "codec",
-                        getString(R.string.setting_codec_title),
-                        "",
-                        PlayerSettings.CODEC_AUTO.equals(settings.getPreferredCodec())
-                                ? getString(R.string.setting_codec_auto)
-                                : settings.getPreferredCodec().toUpperCase(Locale.ROOT)
-                ));
-                rows.add(new SettingsAdapter.SettingRow(
-                        "speed",
-                        getString(R.string.setting_speed_title),
-                        "",
-                        settings.getDefaultSpeed() + "x"
-                ));
-                break;
-            case "player":
-                rows.add(new SettingsAdapter.SettingRow(
-                        "autoplay",
-                        getString(R.string.setting_autoplay_title),
-                        getString(R.string.setting_autoplay_desc),
-                        settings.isAutoPlayNext() ? on : off
-                ));
-                rows.add(new SettingsAdapter.SettingRow(
-                        "back_pip",
-                        getString(R.string.setting_back_pip_title),
-                        getString(R.string.setting_back_pip_desc),
-                        settings.isBackEntersPip() ? on : off
-                ));
-                rows.add(new SettingsAdapter.SettingRow(
-                        "pip_corner",
-                        getString(R.string.setting_pip_corner_title),
-                        "",
-                        getPipCornerLabel(settings.getPipCorner())
-                ));
-                rows.add(new SettingsAdapter.SettingRow(
-                        "music_default",
-                        getString(R.string.setting_music_default_title),
-                        getString(R.string.setting_music_default_desc),
-                        getString(settings.isPreferMusicSongMode()
-                                ? R.string.player_mode_song : R.string.player_mode_video)
-                ));
-                break;
-            case "interface":
-                rows.add(new SettingsAdapter.SettingRow(
-                        "hide_shorts",
-                        getString(R.string.setting_hide_shorts_title),
-                        getString(R.string.setting_hide_shorts_desc),
-                        settings.isHideShorts() ? on : off
-                ));
-                break;
-        }
-        settingsAdapter.submitList(rows);
-    }
-
-    private String getPipCornerLabel(int corner) {
-        switch (corner) {
-            case PlayerSettings.PIP_BOTTOM_LEFT:
-                return getString(R.string.pip_corner_bottom_left);
-            case PlayerSettings.PIP_TOP_LEFT:
-                return getString(R.string.pip_corner_top_left);
-            case PlayerSettings.PIP_TOP_RIGHT:
-                return getString(R.string.pip_corner_top_right);
-            case PlayerSettings.PIP_BOTTOM_RIGHT:
-            default:
-                return getString(R.string.pip_corner_bottom_right);
-        }
+        String code = loungeCastCoordinator != null ? loungeCastCoordinator.getCurrentPairingCode() : "";
+        settingsAdapter.submitList(settingsCoordinator.buildRows(settings, code));
     }
 
     private void handleSettingRowClick(SettingsAdapter.SettingRow row) {
-        switch (row.id) {
-            case "silent_ok":
-                settings.setSilentOkPause(!settings.isSilentOkPause());
-                break;
-            case "seek_step": {
-                int[] steps = {5, 10, 15, 30};
-                settings.setSeekStepSeconds(nextIntInCycle(steps, settings.getSeekStepSeconds()));
-                break;
-            }
-            case "max_quality": {
-                int[] heights = {2160, 1440, 1080, 720};
-                settings.setPreferredMaxHeight(nextIntInCycle(heights, settings.getPreferredMaxHeight()));
-                break;
-            }
-            case "codec": {
-                String[] codecs = {
-                        PlayerSettings.CODEC_AUTO,
-                        PlayerSettings.CODEC_AV1,
-                        PlayerSettings.CODEC_VP9,
-                        PlayerSettings.CODEC_H264
-                };
-                int idx = Arrays.asList(codecs).indexOf(settings.getPreferredCodec());
-                settings.setPreferredCodec(codecs[(idx + 1) % codecs.length]);
-                break;
-            }
-            case "speed": {
-                float[] speeds = {0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
-                int nextIdx = 0;
-                for (int i = 0; i < speeds.length; i++) {
-                    if (Math.abs(speeds[i] - settings.getDefaultSpeed()) < 0.01f) {
-                        nextIdx = (i + 1) % speeds.length;
-                        break;
-                    }
-                }
-                settings.setDefaultSpeed(speeds[nextIdx]);
-                break;
-            }
-            case "hide_shorts":
-                settings.setHideShorts(!settings.isHideShorts());
-                break;
-            case "autoplay":
-                settings.setAutoPlayNext(!settings.isAutoPlayNext());
-                break;
-            case "back_pip":
-                settings.setBackEntersPip(!settings.isBackEntersPip());
-                break;
-            case "pip_corner":
-                settings.setPipCorner(settings.getPipCorner() + 1);
+        settingsCoordinator.handleRowClick(row, settings, new SettingsCoordinator.HostActions() {
+            @Override
+            public void onPipCornerChanged() {
                 applyPipCorner(settings.getPipCorner());
-                break;
-            case "music_default":
-                settings.setPreferMusicSongMode(!settings.isPreferMusicSongMode());
-                break;
-        }
+            }
+
+            @Override
+            public void onSubtitlesStyleChanged() {
+                playerController.applySubtitleStyle(fullPlayerView, settings);
+            }
+
+            @Override
+            public void onLinkTvCodeRequested() {
+                if (settings.isLoungeCastEnabled()) {
+                    loungeCastCoordinator.startPairingAndListen();
+                } else {
+                    loungeCastCoordinator.stop();
+                }
+            }
+
+            @Override
+            public void onHomeCleanupToggled() {
+                reloadCurrentSection();
+            }
+        });
         settingsRepository.save(settings);
         refreshSettingsRows();
     }
 
-    private static int nextIntInCycle(int[] values, int current) {
-        for (int i = 0; i < values.length; i++) {
-            if (values[i] == current) {
-                return values[(i + 1) % values.length];
-            }
-        }
-        return values[0];
-    }
-
     private List<ShelfSection> filterShelves(List<ShelfSection> raw) {
-        if (!settings.isHideShorts() || raw == null) {
-            return raw == null ? new ArrayList<>() : raw;
+        if (raw == null) {
+            return new ArrayList<>();
         }
         List<ShelfSection> out = new ArrayList<>();
         for (ShelfSection s : raw) {
+            String title = s.getTitle() != null ? s.getTitle().toLowerCase(Locale.ROOT) : "";
+            if (settings.isHideMixesOnHome() && (title.contains("mix") || title.contains("playlist"))) {
+                continue;
+            }
+            if (settings.isHideBreakingNews() && (title.contains("breaking news") || title.contains("news"))) {
+                continue;
+            }
             List<MediaItem> filtered = filterItems(s.getItems());
             if (!filtered.isEmpty()) {
                 ShelfSection copy = new ShelfSection(s.getTitle(), filtered);
@@ -2654,6 +2615,9 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         mainHandler.removeCallbacksAndMessages(null);
+        if (loungeCastCoordinator != null) {
+            loungeCastCoordinator.stop();
+        }
         executor.shutdownNow();
         if (playerController != null) {
             playerController.release();

@@ -1,31 +1,35 @@
-# PopTube
+# PopTube (`v1.0.0`)
 
-PopTube is a native Java Android TV / Google TV YouTube client built to combine the visual polish and fluidity of the official YouTube TV + YouTube Music TV experience with advanced playback, customization, and remote-control power features.
+PopTube is a native Java Android TV / Google TV YouTube client built to combine the visual polish and fluidity of the official YouTube TV + YouTube Music TV experience with advanced playback, customization, casting, and music features.
 
-## Features (Milestone Roadmap)
+## Features
 
-- **Milestone 1 (Current):** YouTube TV-faithful shell (collapsible left navigation rail, category chips, 16:9 shelves, voice & on-screen search), local stream extraction + InnerTube browse/search, Media3 adaptive playback (`MergingMediaSource`), YouTube TV OSD, configurable silent `OK` pause, quality/speed drawer, and in-app corner PiP.
-- **Milestone 2:** Google TV OAuth 2.0 Device Flow login, multi-account switcher, subscriptions, history, and playlists.
-- **Milestone 3:** Hybrid YouTube Music TV hub, infinite `RD`/`RDAMVM` Mix queues, true Song vs. Video (`ATV`/`OMV`) switching with audio-only fallback, synced lyrics, and sleep timer.
-- **Milestone 4:** Configurable per-category SponsorBlock, Return YouTube Dislike, Auto Frame Rate (AFR), YouTube Lounge API casting, advanced subtitle styling, and full remote key remapping.
+- **YouTube TV Interface:** Collapsible left navigation rail with account switcher, category chips bar, 16:9 video shelves with rounded focus borders, skeleton loading placeholders, voice search, and compact centered keyboard (`ABC` / `123` / symbols).
+- **Accounts & Library:** Google OAuth 2.0 TV Device Flow sign-in (with QR code & user code), multi-account profiles + Guest mode, personalized Home, Subscriptions, Watch History, Liked Videos, Watch Later, Playlists, and Comments drawer.
+- **YouTube Music TV & Infinite Mixes:** Dedicated `Music` tab with mood chips and square `1:1` covers, automatic `RD` / `RDAMVM` / `RDAO` Radio Mix queue with continuation prefetching, non-repeating Shuffle, Repeat (`Off` / `All` / `One`), Play Next / Queue drawer, true **Song ↔ Video** (`ATV`/`OMV`) synced switching with audio-only fallback, dynamic blurred-art stage, synced Lyrics, OLED Screen-Off audio mode, and Sleep Timer.
+- **Advanced Player & Remote Control:** Media3 ExoPlayer adaptive `MergingMediaSource` (up to 4K AV1/VP9/H.264), configurable silent `OK` pause, 4-corner movable Mini Player (PiP), Auto Frame Rate (AFR) display mode matching, Return YouTube Dislike vote stats, SponsorBlock timeline markers & per-category skip actions (all disabled by default), subtitle styling, YouTube Lounge API TV Link casting, Home cleanup filters, and remote key behavior options.
+- **Bilingual UI (i18n):** Full English (`values/strings.xml`) and Spanish (`values-es/strings.xml`) localization verified by automated UI/i18n audits.
 
 ## Architecture
 
-- `core-model` — Pure Java domain models (`MediaItem`, `StreamFormats`, `ShelfSection`, `PlayerSettings`, `PlaybackQuality`)
-- `core-innertube` — YouTube InnerTube (`WEB` / `TVHTML5` / `WEB_REMIX`) JSON client & shelf parsers
-- `core-extractor` — Stream extraction and signature/n-param deciphering powered by `NewPipeExtractor` + OkHttp
-- `core-player` — Media3 ExoPlayer controller, adaptive `MergingMediaSource` builder, quality/speed selection, and PiP state
-- `core-storage` — Persistent settings, watch history, and search history storage
-- `app-tv` — Android TV / Google TV D-Pad UI (`com.nitsutech.poptube`)
+- `core-model` — Pure Java domain models (`MediaItem`, `PlaybackInfo`, `PlayerSettings`, `AccountProfile`, `SponsorSegment`, `VoteStats`, `LyricLine`, `MixQueueResult`)
+- `core-innertube` — YouTube InnerTube (`WEB` / `WEB_REMIX`), Google OAuth Device Flow (`GoogleDeviceAuthClient`), and YouTube Lounge casting (`LoungeCastClient`)
+- `core-extractor` — Stream extraction (`NewPipeExtractor` + `ANDROID_VR` client fallback + codec/resolution/audio selection)
+- `core-player` — Media3 ExoPlayer controller, `MixQueueManager`, `SponsorBlockClient`, `SponsorBarOverlayView`, and `ReturnYouTubeDislikeClient`
+- `core-storage` — Persistent settings, multi-account profiles, watch/search history, and local Liked/Watch Later lists
+- `app-tv` — Android TV / Google TV D-Pad UI (`com.nitsutech.poptube`) organized with modular coordinators (`SettingsCoordinator`, `SponsorBlockCoordinator`, `AutoFrameRateCoordinator`, `LoungeCastCoordinator`)
 
-## Build & Run
+## Build & Verification
 
 ```powershell
-# Compile debug APK
-.\gradlew.bat :app-tv:assembleDebug
+# Verify UI layouts and English/Spanish string parity
+node scripts/test-ui-audit.js
 
-# Run JVM unit tests
-.\gradlew.bat :core-model:test :core-innertube:test :core-extractor:test
+# Run unit tests across all modules
+.\gradlew.bat :core-innertube:test :core-extractor:test :core-player:testDebugUnitTest :app-tv:testDebugUnitTest
+
+# Build debug TV APK
+.\gradlew.bat :app-tv:assembleDebug
 ```
 
 ## License

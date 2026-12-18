@@ -849,6 +849,25 @@
             android:indeterminateTint="@color/yt_red"
             android:visibility="gone" />
 
+        <!-- Floating Skip Segment Pill (SponsorBlock SKIP_BUTTON mode) -->
+        <Button
+            android:id="@+id/btnSkipSegment"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="44dp"
+            android:layout_marginBottom="132dp"
+            android:background="@drawable/bg_pill_focus"
+            android:focusable="true"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:textAllCaps="false"
+            android:textColor="@color/yt_text_primary"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            tools:text="Skip Sponsor" />
+
         <!-- Subtle Silent OK Pause / Seek Pill (Does NOT open bottom OSD!) -->
         <TextView
             android:id="@+id/silentStatusPill"
@@ -941,17 +960,27 @@
                         tools:text="0:00" />
                 </RelativeLayout>
 
-                <SeekBar
-                    android:id="@+id/osdSeekBar"
+                <FrameLayout
                     android:layout_width="match_parent"
-                    android:layout_height="24dp"
-                    android:focusable="true"
-                    android:max="1000"
-                    android:paddingStart="0dp"
-                    android:paddingEnd="0dp"
-                    android:progressDrawable="@drawable/bg_yt_seekbar"
-                    android:splitTrack="false"
-                    android:thumb="@drawable/ic_seek_thumb" />
+                    android:layout_height="24dp">
+
+                    <com.nitsutech.poptube.player.SponsorBarOverlayView
+                        android:id="@+id/sponsorBarOverlay"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent" />
+
+                    <SeekBar
+                        android:id="@+id/osdSeekBar"
+                        android:layout_width="match_parent"
+                        android:layout_height="24dp"
+                        android:focusable="true"
+                        android:max="1000"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:progressDrawable="@drawable/bg_yt_seekbar"
+                        android:splitTrack="false"
+                        android:thumb="@drawable/ic_seek_thumb" />
+                </FrameLayout>
 
                 <!-- Focused action label above transport row -->
                 <TextView

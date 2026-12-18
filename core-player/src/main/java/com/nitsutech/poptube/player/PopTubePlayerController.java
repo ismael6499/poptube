@@ -1,6 +1,9 @@
 package com.nitsutech.poptube.player;
 
 import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.util.TypedValue;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -14,6 +17,8 @@ import androidx.media3.common.VideoSize;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.MediaSource;
+import androidx.media3.ui.CaptionStyleCompat;
+import androidx.media3.ui.PlayerView;
 
 import com.nitsutech.poptube.extractor.StreamSelector;
 import com.nitsutech.poptube.model.PlaybackInfo;
@@ -199,6 +204,22 @@ public class PopTubePlayerController {
     public void setSpeed(float speed) {
         this.currentSpeed = speed;
         exoPlayer.setPlaybackParameters(new PlaybackParameters(speed));
+    }
+
+    public void applySubtitleStyle(@Nullable PlayerView playerView, @NonNull PlayerSettings settings) {
+        if (playerView == null || playerView.getSubtitleView() == null) {
+            return;
+        }
+        int bgColor = Color.argb(settings.getSubtitleBgAlpha(), 0, 0, 0);
+        CaptionStyleCompat style = new CaptionStyleCompat(
+                Color.WHITE,
+                bgColor,
+                Color.TRANSPARENT,
+                CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+                Color.BLACK,
+                Typeface.DEFAULT_BOLD);
+        playerView.getSubtitleView().setStyle(style);
+        playerView.getSubtitleView().setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, settings.getSubtitleFontSizeSp());
     }
 
     public float getCurrentSpeed() {

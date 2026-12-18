@@ -1,11 +1,31 @@
 package com.nitsutech.poptube.model;
 
 import java.io.Serializable;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
- * User-configurable playback, UI, and TV remote ergonomics preferences.
+ * User-configurable playback, UI, SponsorBlock, AFR, subtitles, and TV remote ergonomics preferences.
  */
 public class PlayerSettings implements Serializable {
+
+    public enum SponsorAction {
+        OFF,
+        SKIP_BUTTON,
+        AUTO_SKIP,
+        HIGHLIGHT_ONLY
+    }
+
+    public static final String[] SPONSOR_CATEGORIES = {
+            "sponsor",
+            "music_offtopic",
+            "intro",
+            "outro",
+            "selfpromo",
+            "interaction",
+            "preview",
+            "filler"
+    };
 
     public static final String CODEC_AUTO = "auto";
     public static final String CODEC_AV1 = "av1";
@@ -28,6 +48,18 @@ public class PlayerSettings implements Serializable {
     private boolean backEntersPip = false;
     private int pipCorner = PIP_BOTTOM_RIGHT;
     private boolean preferMusicSongMode = true;
+
+    // Milestone 4 advanced TV options (SponsorBlock strictly OFF by default)
+    private Map<String, SponsorAction> sponsorCategoryActions = new LinkedHashMap<>();
+    private boolean returnDislikeEnabled = true;
+    private boolean afrEnabled = false;
+    private int afrPauseMs = 0;
+    private float subtitleFontSizeSp = 22f;
+    private int subtitleBgAlpha = 160;
+    private boolean hideMixesOnHome = false;
+    private boolean hideBreakingNews = false;
+    private int seekBackKeyAction = 0; // 0 = seek step, 1 = prev/restart
+    private boolean loungeCastEnabled = false;
 
     public boolean isSilentOkPause() {
         return silentOkPause;
@@ -115,5 +147,101 @@ public class PlayerSettings implements Serializable {
 
     public void setPreferMusicSongMode(boolean preferMusicSongMode) {
         this.preferMusicSongMode = preferMusicSongMode;
+    }
+
+    public SponsorAction getSponsorAction(String category) {
+        if (sponsorCategoryActions == null) {
+            sponsorCategoryActions = new LinkedHashMap<>();
+        }
+        SponsorAction action = sponsorCategoryActions.get(category);
+        return action != null ? action : SponsorAction.OFF;
+    }
+
+    public void setSponsorAction(String category, SponsorAction action) {
+        if (sponsorCategoryActions == null) {
+            sponsorCategoryActions = new LinkedHashMap<>();
+        }
+        sponsorCategoryActions.put(category, action == null ? SponsorAction.OFF : action);
+    }
+
+    public boolean isAnySponsorCategoryEnabled() {
+        for (String cat : SPONSOR_CATEGORIES) {
+            if (getSponsorAction(cat) != SponsorAction.OFF) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean isReturnDislikeEnabled() {
+        return returnDislikeEnabled;
+    }
+
+    public void setReturnDislikeEnabled(boolean returnDislikeEnabled) {
+        this.returnDislikeEnabled = returnDislikeEnabled;
+    }
+
+    public boolean isAfrEnabled() {
+        return afrEnabled;
+    }
+
+    public void setAfrEnabled(boolean afrEnabled) {
+        this.afrEnabled = afrEnabled;
+    }
+
+    public int getAfrPauseMs() {
+        return afrPauseMs;
+    }
+
+    public void setAfrPauseMs(int afrPauseMs) {
+        this.afrPauseMs = Math.max(0, afrPauseMs);
+    }
+
+    public float getSubtitleFontSizeSp() {
+        return subtitleFontSizeSp <= 0f ? 22f : subtitleFontSizeSp;
+    }
+
+    public void setSubtitleFontSizeSp(float subtitleFontSizeSp) {
+        this.subtitleFontSizeSp = Math.max(14f, Math.min(36f, subtitleFontSizeSp));
+    }
+
+    public int getSubtitleBgAlpha() {
+        return subtitleBgAlpha;
+    }
+
+    public void setSubtitleBgAlpha(int subtitleBgAlpha) {
+        this.subtitleBgAlpha = Math.max(0, Math.min(255, subtitleBgAlpha));
+    }
+
+    public boolean isHideMixesOnHome() {
+        return hideMixesOnHome;
+    }
+
+    public void setHideMixesOnHome(boolean hideMixesOnHome) {
+        this.hideMixesOnHome = hideMixesOnHome;
+    }
+
+    public boolean isHideBreakingNews() {
+        return hideBreakingNews;
+    }
+
+    public void setHideBreakingNews(boolean hideBreakingNews) {
+        this.hideBreakingNews = hideBreakingNews;
+    }
+
+    public int getSeekBackKeyAction() {
+        return seekBackKeyAction;
+    }
+
+    public void setSeekBackKeyAction(int seekBackKeyAction) {
+        this.seekBackKeyAction = seekBackKeyAction;
+    }
+
+    public boolean isLoungeCastEnabled() {
+        return loungeCastEnabled;
+    }
+
+    public void setLoungeCastEnabled(boolean loungeCastEnabled) {
+        this.loungeCastEnabled = loungeCastEnabled;
     }
 }
