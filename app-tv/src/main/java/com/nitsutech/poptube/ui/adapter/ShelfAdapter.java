@@ -28,6 +28,7 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
     private final RecyclerView.RecycledViewPool sharedCardPool = new RecyclerView.RecycledViewPool();
     private float cardScaleFactor = 1.0f;
     private float textScaleFactor = 1.0f;
+    private String activePlayingVideoId = "";
 
     public ShelfAdapter(VideoCardAdapter.OnMediaClickListener mediaClickListener) {
         this.mediaClickListener = mediaClickListener;
@@ -48,6 +49,14 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
                 || Math.abs(this.textScaleFactor - textScaleFactor) > 0.01f) {
             this.cardScaleFactor = cardScaleFactor;
             this.textScaleFactor = textScaleFactor;
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setActivePlayingVideoId(String videoId) {
+        String normalized = videoId == null ? "" : videoId;
+        if (!normalized.equals(this.activePlayingVideoId)) {
+            this.activePlayingVideoId = normalized;
             notifyDataSetChanged();
         }
     }
@@ -144,11 +153,25 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
         if (!hasTitle) {
             holder.headerRow.setVisibility(View.GONE);
             holder.musicLogo.setVisibility(View.GONE);
+            if (holder.queueIcon != null) {
+                holder.queueIcon.setVisibility(View.GONE);
+            }
         } else {
             holder.headerRow.setVisibility(View.VISIBLE);
             holder.title.setText(title);
             holder.title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f * textScaleFactor);
             holder.musicLogo.setVisibility(section.isShowMusicLogo() ? View.VISIBLE : View.GONE);
+            if (holder.queueIcon != null) {
+                holder.queueIcon.setVisibility(section.isQueueStyle() ? View.VISIBLE : View.GONE);
+            }
+        }
+        if (section.isQueueStyle()) {
+            holder.itemView.setBackgroundResource(R.drawable.bg_shelf_queue);
+            int padTop = Math.round(12f * holder.itemView.getResources().getDisplayMetrics().density);
+            holder.itemView.setPadding(0, padTop, 0, 0);
+        } else {
+            holder.itemView.setBackground(null);
+            holder.itemView.setPadding(0, 0, 0, 0);
         }
 
         if (!(holder.recyclerView.getLayoutManager() instanceof SmoothShelfLayoutManager)) {
@@ -171,6 +194,7 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
             cardAdapter = (VideoCardAdapter) existing;
             cardAdapter.setOnMediaLongClickListener(mediaLongClickListener);
             cardAdapter.setScaleFactors(cardScaleFactor, textScaleFactor);
+            cardAdapter.setActivePlayingVideoId(activePlayingVideoId);
             if (!hasSameItems(cardAdapter.getItemsSnapshot(), section.getItems())) {
                 cardAdapter.submitList(section.getItems());
             }
@@ -178,6 +202,7 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
             cardAdapter = new VideoCardAdapter(targetStyle, mediaClickListener);
             cardAdapter.setOnMediaLongClickListener(mediaLongClickListener);
             cardAdapter.setScaleFactors(cardScaleFactor, textScaleFactor);
+            cardAdapter.setActivePlayingVideoId(activePlayingVideoId);
             cardAdapter.submitList(section.getItems());
             holder.recyclerView.setAdapter(cardAdapter);
         }
@@ -212,6 +237,7 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
 
     static class ShelfViewHolder extends RecyclerView.ViewHolder {
         final View headerRow;
+        final ImageView queueIcon;
         final ImageView musicLogo;
         final TextView title;
         final RecyclerView recyclerView;
@@ -219,6 +245,7 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
         ShelfViewHolder(@NonNull View itemView) {
             super(itemView);
             this.headerRow = itemView.findViewById(R.id.shelfHeaderRow);
+            this.queueIcon = itemView.findViewById(R.id.shelfQueueIcon);
             this.musicLogo = itemView.findViewById(R.id.shelfMusicLogo);
             this.title = itemView.findViewById(R.id.shelfTitle);
             this.recyclerView = itemView.findViewById(R.id.shelfCardsRecycler);

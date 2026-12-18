@@ -51,6 +51,7 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
     private OnMediaLongClickListener longClickListener;
     private float cardScaleFactor = 1.0f;
     private float textScaleFactor = 1.0f;
+    private String activePlayingVideoId = "";
     private int highestPreloadedIndex = -1;
 
     public VideoCardAdapter(boolean squareCards, OnMediaClickListener listener) {
@@ -114,6 +115,14 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
     public void setScaleFactors(float cardScaleFactor, float textScaleFactor) {
         this.cardScaleFactor = cardScaleFactor;
         this.textScaleFactor = textScaleFactor;
+    }
+
+    public void setActivePlayingVideoId(String videoId) {
+        String normalized = videoId == null ? "" : videoId;
+        if (!normalized.equals(this.activePlayingVideoId)) {
+            this.activePlayingVideoId = normalized;
+            notifyDataSetChanged();
+        }
     }
 
     public void submitList(List<MediaItem> newItems) {
@@ -290,6 +299,14 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
             }
 
             bindWatchProgress(holder, item, isPlaylist);
+
+            if (holder.playingBorder != null) {
+                boolean isPlayingCard = !isPlaylist
+                        && activePlayingVideoId != null
+                        && !activePlayingVideoId.isEmpty()
+                        && activePlayingVideoId.equals(item.getVideoId());
+                holder.playingBorder.setVisibility(isPlayingCard ? View.VISIBLE : View.GONE);
+            }
 
             if (holder.thumbnail != null) {
                 Glide.with(holder.thumbnail)
@@ -535,6 +552,7 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
         final TextView playlistCount;
         final View watchProgressBg;
         final View watchProgressFill;
+        final View playingBorder;
 
         CardViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -548,6 +566,7 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
             this.playlistCount = itemView.findViewById(R.id.cardPlaylistCount);
             this.watchProgressBg = itemView.findViewById(R.id.cardWatchProgressBg);
             this.watchProgressFill = itemView.findViewById(R.id.cardWatchProgressFill);
+            this.playingBorder = itemView.findViewById(R.id.cardPlayingBorder);
         }
     }
 }

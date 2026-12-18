@@ -1639,6 +1639,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void applySectionUi(NavigationStack.Section section, boolean focusContent) {
+        if (section != NavigationStack.Section.QUEUE && shelfAdapter != null) {
+            shelfAdapter.setActivePlayingVideoId("");
+        }
         railSearch.setSelected(section == NavigationStack.Section.SEARCH);
         railHome.setSelected(section == NavigationStack.Section.HOME);
         railShorts.setSelected(section == NavigationStack.Section.SHORTS);
@@ -2105,8 +2108,12 @@ public class MainActivity extends AppCompatActivity {
             btnTopBrowseSearch.setNextFocusDownId(R.id.chipsRecyclerView);
         }
         hideBrowseStatus();
-        shelfAdapter.submitList(java.util.Collections.singletonList(
-                new ShelfSection(getString(R.string.queue_section_title, queue.size()), queue)));
+        String playingId = currentPlayingMedia != null && currentPlayingMedia.getVideoId() != null
+                ? currentPlayingMedia.getVideoId() : "";
+        shelfAdapter.setActivePlayingVideoId(playingId);
+        ShelfSection queueSection = new ShelfSection(getString(R.string.queue_section_title, queue.size()), queue);
+        queueSection.setQueueStyle(true);
+        shelfAdapter.submitList(java.util.Collections.singletonList(queueSection));
     }
 
     private void handleQueueActionChip(String params) {
@@ -3949,7 +3956,7 @@ public class MainActivity extends AppCompatActivity {
             }
             return keyCode == KeyEvent.KEYCODE_DPAD_DOWN && isDescendantOf(next, navRail);
         }
-        if (enclosing == osdShelvesRecycler && settings.isOsdShelvesGridMode()) {
+        if (enclosing == osdShelvesRecycler && isOsdRelatedUsingGrid()) {
             int pos = findChildAdapterPositionContaining(osdShelvesRecycler, focused);
             int total = osdRelatedGridAdapter != null ? osdRelatedGridAdapter.getItemCount() : 0;
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP && pos < 3) {
@@ -4134,8 +4141,13 @@ public class MainActivity extends AppCompatActivity {
         resetOsdAutoHide();
     }
 
+    private boolean isOsdRelatedUsingGrid() {
+        return osdShelvesRecycler != null
+                && osdShelvesRecycler.getAdapter() == osdRelatedGridAdapter;
+    }
+
     private boolean hasOsdRelatedContent() {
-        return settings.isOsdShelvesGridMode()
+        return isOsdRelatedUsingGrid()
                 ? (osdRelatedGridAdapter != null && osdRelatedGridAdapter.getItemCount() > 0)
                 : (osdShelfAdapter != null && osdShelfAdapter.getItemCount() > 0);
     }
@@ -4144,12 +4156,17 @@ public class MainActivity extends AppCompatActivity {
         if (osdShelvesRecycler == null) {
             return;
         }
-        if (settings.isOsdShelvesGridMode()) {
-            osdShelvesRecycler.setLayoutManager(new GridLayoutManager(this, 3));
-            osdShelvesRecycler.setAdapter(osdRelatedGridAdapter);
+        boolean hasQueue = !mixQueueManager.getQueueSnapshot().isEmpty();
+        if (settings.isOsdShelvesGridMode() && !hasQueue) {
+            if (osdShelvesRecycler.getAdapter() != osdRelatedGridAdapter) {
+                osdShelvesRecycler.setLayoutManager(new GridLayoutManager(this, 3));
+                osdShelvesRecycler.setAdapter(osdRelatedGridAdapter);
+            }
         } else {
-            osdShelvesRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
-            osdShelvesRecycler.setAdapter(osdShelfAdapter);
+            if (osdShelvesRecycler.getAdapter() != osdShelfAdapter) {
+                osdShelvesRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
+                osdShelvesRecycler.setAdapter(osdShelfAdapter);
+            }
         }
     }
 
@@ -4168,7 +4185,7 @@ public class MainActivity extends AppCompatActivity {
             }
             RecyclerView.ViewHolder vh = osdShelvesRecycler.findViewHolderForAdapterPosition(0);
             if (vh != null && vh.itemView instanceof ViewGroup) {
-                if (!settings.isOsdShelvesGridMode()) {
+                if (!isOsdRelatedUsingGrid()) {
                     RecyclerView rowCards = vh.itemView.findViewById(R.id.shelfCardsRecycler);
                     if (rowCards != null) {
                         RecyclerView.ViewHolder cardVh = rowCards.findViewHolderForAdapterPosition(0);
@@ -4190,7 +4207,7 @@ public class MainActivity extends AppCompatActivity {
         if (focused == null || !isDescendantOf(focused, osdShelvesRecycler)) {
             return false;
         }
-        if (settings.isOsdShelvesGridMode()) {
+        if (isOsdRelatedUsingGrid()) {
             int pos = findChildAdapterPositionContaining(osdShelvesRecycler, focused);
             return pos >= 0 && pos < 3;
         }
@@ -5500,11 +5517,22 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void rebuildOsdShelves(@Nullable PlaybackInfo info) {
+        String playingId = currentPlayingMedia != null && currentPlayingMedia.getVideoId() != null
+                ? currentPlayingMedia.getVideoId() : "";
+        osdShelfAdapter.setActivePlayingVideoId(playingId);
+        if (osdRelatedGridAdapter != null) {
+            osdRelatedGridAdapter.setActivePlayingVideoId(playingId);
+        }
         List<ShelfSection> shelves = new ArrayList<>();
         List<MediaItem> flatGridItems = new ArrayList<>();
         List<MediaItem> queue = filterItems(mixQueueManager.getQueueSnapshot());
         if (!queue.isEmpty()) {
-            shelves.add(new ShelfSection(getString(R.string.osd_shelf_queue), queue));
+            String mixTitle = mixQueueManager.getActiveMixTitle();
+            String queueTitle = (mixTitle != null && !mixTitle.trim().isEmpty())
+                    ? mixTitle.trim() : getString(R.string.osd_shelf_queue);
+            ShelfSection queueSection = new ShelfSection(queueTitle, queue);
+            queueSection.setQueueStyle(true);
+            shelves.add(queueSection);
             for (MediaItem m : queue) {
                 if (!containsVideoId(flatGridItems, m.getVideoId())) {
                     flatGridItems.add(m);
@@ -5537,6 +5565,7 @@ public class MainActivity extends AppCompatActivity {
         if (osdRelatedGridAdapter != null) {
             osdRelatedGridAdapter.submitList(flatGridItems);
         }
+        applyOsdRelatedLayoutMode();
         if (osdRelatedHint != null && osdControlsGroup.getVisibility() == View.VISIBLE) {
             osdRelatedHint.setVisibility(hasOsdRelatedContent() ? View.VISIBLE : View.GONE);
         }

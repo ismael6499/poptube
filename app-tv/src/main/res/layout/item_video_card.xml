@@ -108,6 +108,13 @@
         </androidx.cardview.widget.CardView>
 
         <View
+            android:id="@+id/cardPlayingBorder"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_card_playing_border"
+            android:visibility="gone" />
+
+        <View
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:background="@drawable/bg_thumb_focus"

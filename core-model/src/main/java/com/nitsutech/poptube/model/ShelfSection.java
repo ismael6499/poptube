@@ -23,6 +23,7 @@ public class ShelfSection implements Serializable {
     private boolean squareCards;
     private CardStyle cardStyle = CardStyle.LANDSCAPE;
     private boolean showMusicLogo;
+    private boolean queueStyle;
     private boolean extendable = true;
     private List<MediaItem> items = new ArrayList<>();
 
@@ -80,6 +81,14 @@ public class ShelfSection implements Serializable {
 
     public void setShowMusicLogo(boolean showMusicLogo) {
         this.showMusicLogo = showMusicLogo;
+    }
+
+    public boolean isQueueStyle() {
+        return queueStyle;
+    }
+
+    public void setQueueStyle(boolean queueStyle) {
+        this.queueStyle = queueStyle;
     }
 
     public boolean isExtendable() {
