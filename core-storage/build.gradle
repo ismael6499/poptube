@@ -1,0 +1,25 @@
+plugins {
+    id 'com.android.library'
+}
+
+android {
+    namespace 'com.nitsutech.poptube.storage'
+    compileSdk 34
+
+    defaultConfig {
+        minSdk 28
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation project(':core-model')
+    implementation 'com.google.code.gson:gson:2.11.0'
+    implementation 'androidx.annotation:annotation:1.8.2'
+
+    testImplementation 'junit:junit:4.13.2'
+}

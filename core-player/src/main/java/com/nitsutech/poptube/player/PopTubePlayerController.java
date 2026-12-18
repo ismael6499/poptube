@@ -1,0 +1,214 @@
+package com.nitsutech.poptube.player;
+
+import android.content.Context;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.annotation.OptIn;
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.PlaybackParameters;
+import androidx.media3.common.Player;
+import androidx.media3.common.VideoSize;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.MediaSource;
+
+import com.nitsutech.poptube.extractor.StreamSelector;
+import com.nitsutech.poptube.model.PlaybackInfo;
+import com.nitsutech.poptube.model.PlayerSettings;
+import com.nitsutech.poptube.model.StreamVariant;
+import com.nitsutech.poptube.model.SubtitleTrack;
+
+/**
+ * Manages the active Media3 {@link ExoPlayer} instance, quality/speed switches, and playback callbacks.
+ */
+@OptIn(markerClass = UnstableApi.class)
+public class PopTubePlayerController {
+
+    public interface Callback {
+        void onPlaybackStateChanged(int playbackState, boolean isPlaying);
+        void onVideoSizeChanged(int width, int height);
+        void onPlayerError(@NonNull String message);
+        void onMediaEnded();
+    }
+
+    private final Context context;
+    private final ExoPlayer exoPlayer;
+    private Callback callback;
+    private PlaybackInfo currentPlaybackInfo;
+    private StreamSelector.SelectedStreams currentSelection;
+    private SubtitleTrack currentSubtitle;
+    private float currentSpeed = 1.0f;
+
+    public PopTubePlayerController(@NonNull Context context) {
+        this.context = context.getApplicationContext();
+        AudioAttributes audioAttributes = new AudioAttributes.Builder()
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .setUsage(C.USAGE_MEDIA)
+                .build();
+
+        this.exoPlayer = new ExoPlayer.Builder(this.context)
+                .setAudioAttributes(audioAttributes, true)
+                .setHandleAudioBecomingNoisy(true)
+                .build();
+
+        this.exoPlayer.addListener(new Player.Listener() {
+            @Override
+            public void onPlaybackStateChanged(int playbackState) {
+                if (callback != null) {
+                    callback.onPlaybackStateChanged(playbackState, exoPlayer.isPlaying());
+                    if (playbackState == Player.STATE_ENDED) {
+                        callback.onMediaEnded();
+                    }
+                }
+            }
+
+            @Override
+            public void onIsPlayingChanged(boolean isPlaying) {
+                if (callback != null) {
+                    callback.onPlaybackStateChanged(exoPlayer.getPlaybackState(), isPlaying);
+                }
+            }
+
+            @Override
+            public void onVideoSizeChanged(@NonNull VideoSize videoSize) {
+                if (callback != null) {
+                    callback.onVideoSizeChanged(videoSize.width, videoSize.height);
+                }
+            }
+
+            @Override
+            public void onPlayerError(@NonNull PlaybackException error) {
+                if (callback != null) {
+                    callback.onPlayerError(error.getMessage() != null ? error.getMessage() : "Playback error");
+                }
+            }
+        });
+    }
+
+    public void setCallback(@Nullable Callback callback) {
+        this.callback = callback;
+    }
+
+    @NonNull
+    public ExoPlayer getExoPlayer() {
+        return exoPlayer;
+    }
+
+    public boolean play(
+            @NonNull PlaybackInfo info,
+            @NonNull PlayerSettings settings,
+            @Nullable StreamVariant explicitQuality,
+            @Nullable SubtitleTrack subtitle,
+            long startPositionMs
+    ) {
+        this.currentPlaybackInfo = info;
+        this.currentSubtitle = subtitle;
+        this.currentSpeed = settings.getDefaultSpeed();
+        this.currentSelection = StreamSelector.selectBest(info, settings, explicitQuality);
+
+        MediaSource source = MediaSourceFactoryHelper.buildMediaSource(context, info, currentSelection, subtitle);
+        if (source == null) {
+            return false;
+        }
+        exoPlayer.setMediaSource(source);
+        exoPlayer.setPlaybackParameters(new PlaybackParameters(currentSpeed));
+        if (startPositionMs > 0) {
+            exoPlayer.seekTo(startPositionMs);
+        }
+        exoPlayer.prepare();
+        exoPlayer.setPlayWhenReady(true);
+        return true;
+    }
+
+    public boolean switchQuality(@NonNull StreamVariant variant, @NonNull PlayerSettings settings) {
+        if (currentPlaybackInfo == null) {
+            return false;
+        }
+        long pos = Math.max(0L, exoPlayer.getCurrentPosition());
+        boolean wasPlaying = exoPlayer.isPlaying();
+        boolean ok = play(currentPlaybackInfo, settings, variant, currentSubtitle, pos);
+        if (ok) {
+            exoPlayer.setPlayWhenReady(wasPlaying);
+        }
+        return ok;
+    }
+
+    public boolean switchSubtitle(@Nullable SubtitleTrack subtitle, @NonNull PlayerSettings settings) {
+        if (currentPlaybackInfo == null) {
+            return false;
+        }
+        long pos = Math.max(0L, exoPlayer.getCurrentPosition());
+        boolean wasPlaying = exoPlayer.isPlaying();
+        StreamVariant currentVideo = currentSelection != null ? currentSelection.video : null;
+        boolean ok = play(currentPlaybackInfo, settings, currentVideo, subtitle, pos);
+        if (ok) {
+            exoPlayer.setPlayWhenReady(wasPlaying);
+        }
+        return ok;
+    }
+
+    public boolean togglePlayPause() {
+        if (exoPlayer.isPlaying()) {
+            exoPlayer.pause();
+            return false;
+        } else {
+            exoPlayer.play();
+            return true;
+        }
+    }
+
+    public void seekBySeconds(int deltaSeconds) {
+        long duration = exoPlayer.getDuration();
+        long target = exoPlayer.getCurrentPosition() + (deltaSeconds * 1000L);
+        if (target < 0) {
+            target = 0;
+        }
+        if (duration > 0 && target > duration) {
+            target = duration;
+        }
+        exoPlayer.seekTo(target);
+    }
+
+    public void seekToMs(long positionMs) {
+        exoPlayer.seekTo(Math.max(0L, positionMs));
+    }
+
+    public void setSpeed(float speed) {
+        this.currentSpeed = speed;
+        exoPlayer.setPlaybackParameters(new PlaybackParameters(speed));
+    }
+
+    public float getCurrentSpeed() {
+        return currentSpeed;
+    }
+
+    @Nullable
+    public PlaybackInfo getCurrentPlaybackInfo() {
+        return currentPlaybackInfo;
+    }
+
+    @Nullable
+    public StreamSelector.SelectedStreams getCurrentSelection() {
+        return currentSelection;
+    }
+
+    @Nullable
+    public SubtitleTrack getCurrentSubtitle() {
+        return currentSubtitle;
+    }
+
+    public void pause() {
+        exoPlayer.pause();
+    }
+
+    public void resume() {
+        exoPlayer.play();
+    }
+
+    public void release() {
+        exoPlayer.release();
+    }
+}

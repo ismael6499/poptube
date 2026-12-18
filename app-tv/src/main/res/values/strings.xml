@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PopTube</string>
+    <string name="brand_tv_badge">TV</string>
+
+    <!-- Navigation Rail -->
+    <string name="nav_search">Search</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_music">Music</string>
+    <string name="nav_subscriptions">Subscriptions</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_now_playing">Now Playing</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Browse & Feed States -->
+    <string name="loading_feed">Loading feed…</string>
+    <string name="error_loading_feed">Could not load videos. Check your connection and retry.</string>
+    <string name="action_retry">Retry</string>
+    <string name="badge_live">LIVE</string>
+    <string name="section_music_preview_note">Music preview · Full infinite Mixes &amp; Song/Video switch arriving in Milestone 3</string>
+    <string name="section_subscriptions_title">Subscriptions</string>
+    <string name="section_subscriptions_empty">Sign in with your Google TV account (Milestone 2) to load your subscriptions feed.</string>
+    <string name="section_library_title">Watch History</string>
+    <string name="section_library_empty">Videos you watch on PopTube will appear here.</string>
+
+    <!-- Search -->
+    <string name="search_hint">Search videos, channels, or music…</string>
+    <string name="search_voice">Voice</string>
+    <string name="search_keyboard_mode_123">123</string>
+    <string name="search_keyboard_mode_abc">ABC</string>
+    <string name="search_keyboard_space">Space</string>
+    <string name="search_keyboard_clear">Clear</string>
+    <string name="search_keyboard_go">Search</string>
+    <string name="search_suggestions_title">Suggestions</string>
+    <string name="search_recent_title">Recent searches</string>
+    <string name="search_results_title">Results</string>
+    <string name="search_no_results">No videos found for \"%1$s\".</string>
+    <string name="voice_search_unavailable">Voice search is not available on this device.</string>
+
+    <!-- Player & OSD -->
+    <string name="player_loading">Loading video…</string>
+    <string name="player_error">Could not play this video: %1$s</string>
+    <string name="player_paused_silent">Paused</string>
+    <string name="player_resumed_silent">Playing</string>
+    <string name="player_seek_forward">+%1$ds</string>
+    <string name="player_seek_backward">-%1$ds</string>
+    <string name="player_up_next">Up Next</string>
+    <string name="player_pill_play">Play</string>
+    <string name="player_pill_pause">Pause</string>
+    <string name="player_pill_play_pause">Play / Pause</string>
+    <string name="player_pill_quality">Quality</string>
+    <string name="player_pill_speed">Speed</string>
+    <string name="player_pill_captions">Captions</string>
+    <string name="player_pill_chapters">Chapters</string>
+    <string name="player_pill_pip">Mini Player</string>
+    <string name="player_pill_stats">Stats</string>
+    <string name="player_pip_expand">Expand</string>
+    <string name="player_pip_move">Move</string>
+    <string name="player_pip_close">Close</string>
+
+    <!-- Right Drawer -->
+    <string name="drawer_close">Close</string>
+    <string name="drawer_quality_title">Quality &amp; Codec</string>
+    <string name="drawer_quality_auto">Auto (Best match)</string>
+    <string name="drawer_speed_title">Playback Speed</string>
+    <string name="drawer_captions_title">Subtitles / Captions</string>
+    <string name="drawer_captions_off">Off</string>
+    <string name="drawer_chapters_title">Chapters</string>
+    <string name="drawer_chapters_empty">No chapters available for this video.</string>
+    <string name="drawer_stats_title">Stats for Nerds</string>
+    <string name="drawer_stats_format">Video ID: %1$s\nVideo: %2$s\nAudio: %3$s\nSpeed: %4$sx</string>
+
+    <!-- Settings Categories & Options -->
+    <string name="settings_title">PopTube Settings</string>
+    <string name="settings_subtitle">Advanced playback, codec &amp; TV remote preferences</string>
+    <string name="settings_cat_controls">Remote &amp; Controls</string>
+    <string name="settings_cat_video">Video &amp; Codecs</string>
+    <string name="settings_cat_player">Player &amp; Mini Player</string>
+    <string name="settings_cat_interface">Interface &amp; Feed</string>
+    <string name="setting_silent_ok_title">Silent OK Pause (No OSD Bar)</string>
+    <string name="setting_silent_ok_desc">Pressing OK pauses or resumes without popping up the bottom control bar.</string>
+    <string name="setting_seek_step_title">Left / Right Seek Step</string>
+    <string name="setting_seek_step_value">%1$d seconds</string>
+    <string name="setting_max_quality_title">Preferred Max Resolution</string>
+    <string name="setting_codec_title">Preferred Video Codec</string>
+    <string name="setting_codec_auto">Auto (AV1 &gt; VP9 &gt; H.264)</string>
+    <string name="setting_speed_title">Default Playback Speed</string>
+    <string name="setting_autoplay_title">Auto-Play Next Video</string>
+    <string name="setting_autoplay_desc">Automatically start the next recommended video when playback ends.</string>
+    <string name="setting_back_pip_title">Back Button Enters Mini Player</string>
+    <string name="setting_back_pip_desc">When off, pressing Back closes the video; Mini Player only opens from the player button.</string>
+    <string name="setting_pip_corner_title">Mini Player Corner Position</string>
+    <string name="pip_corner_bottom_right">Bottom Right</string>
+    <string name="pip_corner_bottom_left">Bottom Left</string>
+    <string name="pip_corner_top_left">Top Left</string>
+    <string name="pip_corner_top_right">Top Right</string>
+    <string name="setting_hide_shorts_title">Hide Shorts in Feeds &amp; Search</string>
+    <string name="setting_hide_shorts_desc">Filter out vertical short-form clips from browse shelves and search.</string>
+    <string name="state_on">ON</string>
+    <string name="state_off">OFF</string>
+</resources>

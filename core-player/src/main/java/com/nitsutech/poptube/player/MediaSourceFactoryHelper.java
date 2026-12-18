@@ -1,0 +1,129 @@
+package com.nitsutech.poptube.player;
+
+import android.content.Context;
+import android.net.Uri;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.annotation.OptIn;
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.datasource.DataSource;
+import androidx.media3.datasource.okhttp.OkHttpDataSource;
+import androidx.media3.exoplayer.dash.DashMediaSource;
+import androidx.media3.exoplayer.hls.HlsMediaSource;
+import androidx.media3.exoplayer.source.MediaSource;
+import androidx.media3.exoplayer.source.MergingMediaSource;
+import androidx.media3.exoplayer.source.ProgressiveMediaSource;
+import androidx.media3.exoplayer.source.SingleSampleMediaSource;
+
+import com.nitsutech.poptube.extractor.StreamSelector;
+import com.nitsutech.poptube.model.PlaybackInfo;
+import com.nitsutech.poptube.model.SubtitleTrack;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.OkHttpClient;
+
+/**
+ * Builds Media3 {@link MediaSource} instances for adaptive video+audio merging, muxed fallback, HLS live, and subtitles.
+ */
+@OptIn(markerClass = UnstableApi.class)
+public final class MediaSourceFactoryHelper {
+
+    private static final String USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                    + "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+    private static final String VR_USER_AGENT =
+            "com.google.android.apps.youtube.vr.oculus/1.56.21 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
+
+    private static volatile OkHttpClient sharedHttpClient;
+
+    private MediaSourceFactoryHelper() {
+    }
+
+    private static OkHttpClient getHttpClient() {
+        if (sharedHttpClient == null) {
+            synchronized (MediaSourceFactoryHelper.class) {
+                if (sharedHttpClient == null) {
+                    sharedHttpClient = new OkHttpClient.Builder()
+                            .connectTimeout(15, TimeUnit.SECONDS)
+                            .readTimeout(30, TimeUnit.SECONDS)
+                            .build();
+                }
+            }
+        }
+        return sharedHttpClient;
+    }
+
+    @NonNull
+    public static DataSource.Factory createDataSourceFactory(@NonNull Context context, @Nullable String sampleUrl) {
+        String ua = (sampleUrl != null && sampleUrl.contains("c=ANDROID_VR")) ? VR_USER_AGENT : USER_AGENT;
+        return new OkHttpDataSource.Factory(getHttpClient()).setUserAgent(ua);
+    }
+
+    @Nullable
+    public static MediaSource buildMediaSource(
+            @NonNull Context context,
+            @NonNull PlaybackInfo info,
+            @NonNull StreamSelector.SelectedStreams selected,
+            @Nullable SubtitleTrack activeSubtitle
+    ) {
+        String sampleUrl = selected.video != null ? selected.video.getUrl()
+                : (selected.audio != null ? selected.audio.getUrl() : info.getHlsUrl());
+        DataSource.Factory dataSourceFactory = createDataSourceFactory(context, sampleUrl);
+
+        if (info.isLive() && info.getHlsUrl() != null && !info.getHlsUrl().isEmpty()) {
+            return new HlsMediaSource.Factory(dataSourceFactory)
+                    .createMediaSource(MediaItem.fromUri(info.getHlsUrl()));
+        }
+
+        if (selected.video == null && selected.audio == null) {
+            if (info.getDashMpdUrl() != null && !info.getDashMpdUrl().isEmpty()) {
+                return new DashMediaSource.Factory(dataSourceFactory)
+                        .createMediaSource(MediaItem.fromUri(info.getDashMpdUrl()));
+            }
+            if (info.getHlsUrl() != null && !info.getHlsUrl().isEmpty()) {
+                return new HlsMediaSource.Factory(dataSourceFactory)
+                        .createMediaSource(MediaItem.fromUri(info.getHlsUrl()));
+            }
+            return null;
+        }
+
+        List<MediaSource> sources = new ArrayList<>();
+        ProgressiveMediaSource.Factory progressiveFactory = new ProgressiveMediaSource.Factory(dataSourceFactory);
+
+        if (selected.video != null && selected.video.getUrl() != null) {
+            sources.add(progressiveFactory.createMediaSource(MediaItem.fromUri(selected.video.getUrl())));
+        }
+        if (selected.requiresMerge && selected.audio != null && selected.audio.getUrl() != null) {
+            sources.add(progressiveFactory.createMediaSource(MediaItem.fromUri(selected.audio.getUrl())));
+        } else if (selected.video == null && selected.audio != null && selected.audio.getUrl() != null) {
+            sources.add(progressiveFactory.createMediaSource(MediaItem.fromUri(selected.audio.getUrl())));
+        }
+
+        if (sources.isEmpty()) {
+            return null;
+        }
+
+        if (activeSubtitle != null && activeSubtitle.getUrl() != null && !activeSubtitle.getUrl().isEmpty()) {
+            MediaItem.SubtitleConfiguration subtitleConfig = new MediaItem.SubtitleConfiguration.Builder(
+                    Uri.parse(activeSubtitle.getUrl()))
+                    .setMimeType(activeSubtitle.getMimeType() != null ? activeSubtitle.getMimeType() : "text/vtt")
+                    .setLanguage(activeSubtitle.getLanguageCode())
+                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                    .build();
+            MediaSource subtitleSource = new SingleSampleMediaSource.Factory(dataSourceFactory)
+                    .createMediaSource(subtitleConfig, C.TIME_UNSET);
+            sources.add(subtitleSource);
+        }
+
+        if (sources.size() == 1) {
+            return sources.get(0);
+        }
+        return new MergingMediaSource(true, true, sources.toArray(new MediaSource[0]));
+    }
+}

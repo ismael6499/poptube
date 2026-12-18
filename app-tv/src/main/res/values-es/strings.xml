@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PopTube</string>
+    <string name="brand_tv_badge">TV</string>
+
+    <!-- Barra de navegación -->
+    <string name="nav_search">Buscar</string>
+    <string name="nav_home">Inicio</string>
+    <string name="nav_music">Música</string>
+    <string name="nav_subscriptions">Suscripciones</string>
+    <string name="nav_library">Biblioteca</string>
+    <string name="nav_now_playing">Reproduciendo</string>
+    <string name="nav_settings">Configuración</string>
+
+    <!-- Estados de exploración -->
+    <string name="loading_feed">Cargando videos…</string>
+    <string name="error_loading_feed">No se pudieron cargar los videos. Revisá tu conexión y reintentá.</string>
+    <string name="action_retry">Reintentar</string>
+    <string name="badge_live">EN VIVO</string>
+    <string name="section_music_preview_note">Vista previa de Música · Mixes infinitos y selector Canción/Video en el Hito 3</string>
+    <string name="section_subscriptions_title">Suscripciones</string>
+    <string name="section_subscriptions_empty">Iniciá sesión con tu cuenta de Google TV (Hito 2) para ver tus suscripciones.</string>
+    <string name="section_library_title">Historial</string>
+    <string name="section_library_empty">Los videos que mires en PopTube van a aparecer acá.</string>
+
+    <!-- Búsqueda -->
+    <string name="search_hint">Buscar videos, canales o música…</string>
+    <string name="search_voice">Voz</string>
+    <string name="search_keyboard_mode_123">123</string>
+    <string name="search_keyboard_mode_abc">ABC</string>
+    <string name="search_keyboard_space">Espacio</string>
+    <string name="search_keyboard_clear">Borrar</string>
+    <string name="search_keyboard_go">Buscar</string>
+    <string name="search_suggestions_title">Sugerencias</string>
+    <string name="search_recent_title">Búsquedas recientes</string>
+    <string name="search_results_title">Resultados</string>
+    <string name="search_no_results">No se encontraron videos para \"%1$s\".</string>
+    <string name="voice_search_unavailable">La búsqueda por voz no está disponible en este dispositivo.</string>
+
+    <!-- Reproductor y OSD -->
+    <string name="player_loading">Cargando video…</string>
+    <string name="player_error">No se pudo reproducir este video: %1$s</string>
+    <string name="player_paused_silent">Pausa</string>
+    <string name="player_resumed_silent">Reproduciendo</string>
+    <string name="player_seek_forward">+%1$ds</string>
+    <string name="player_seek_backward">-%1$ds</string>
+    <string name="player_up_next">A continuación</string>
+    <string name="player_pill_play">Reproducir</string>
+    <string name="player_pill_pause">Pausar</string>
+    <string name="player_pill_play_pause">Pausa / Play</string>
+    <string name="player_pill_quality">Calidad</string>
+    <string name="player_pill_speed">Velocidad</string>
+    <string name="player_pill_captions">Subtítulos</string>
+    <string name="player_pill_chapters">Capítulos</string>
+    <string name="player_pill_pip">Mini reproductor</string>
+    <string name="player_pill_stats">Estadísticas</string>
+    <string name="player_pip_expand">Agrandar</string>
+    <string name="player_pip_move">Mover</string>
+    <string name="player_pip_close">Cerrar</string>
+
+    <!-- Panel lateral derecho -->
+    <string name="drawer_close">Cerrar</string>
+    <string name="drawer_quality_title">Calidad y Códec</string>
+    <string name="drawer_quality_auto">Automático (Mejor disponible)</string>
+    <string name="drawer_speed_title">Velocidad de reproducción</string>
+    <string name="drawer_captions_title">Subtítulos</string>
+    <string name="drawer_captions_off">Desactivados</string>
+    <string name="drawer_chapters_title">Capítulos</string>
+    <string name="drawer_chapters_empty">Este video no tiene capítulos.</string>
+    <string name="drawer_stats_title">Estadísticas avanzadas</string>
+    <string name="drawer_stats_format">ID del video: %1$s\nVideo: %2$s\nAudio: %3$s\nVelocidad: %4$sx</string>
+
+    <!-- Categorías y Opciones de Configuración -->
+    <string name="settings_title">Configuración de PopTube</string>
+    <string name="settings_subtitle">Preferencias avanzadas de reproducción, códecs y control remoto</string>
+    <string name="settings_cat_controls">Control remoto y Atajos</string>
+    <string name="settings_cat_video">Video y Códecs</string>
+    <string name="settings_cat_player">Reproductor y Mini Reproductor</string>
+    <string name="settings_cat_interface">Interfaz y Feed</string>
+    <string name="setting_silent_ok_title">Pausa silenciosa con OK (sin barra inferior)</string>
+    <string name="setting_silent_ok_desc">Al presionar OK se pausa o reanuda el video sin mostrar la barra de controles.</string>
+    <string name="setting_seek_step_title">Salto con flechas Izquierda / Derecha</string>
+    <string name="setting_seek_step_value">%1$d segundos</string>
+    <string name="setting_max_quality_title">Resolución máxima preferida</string>
+    <string name="setting_codec_title">Códec de video preferido</string>
+    <string name="setting_codec_auto">Automático (AV1 &gt; VP9 &gt; H.264)</string>
+    <string name="setting_speed_title">Velocidad de reproducción por defecto</string>
+    <string name="setting_autoplay_title">Reproducción automática</string>
+    <string name="setting_autoplay_desc">Reproduce automáticamente el siguiente video sugerido al terminar.</string>
+    <string name="setting_back_pip_title">Botón Atrás abre Mini Reproductor</string>
+    <string name="setting_back_pip_desc">Si está desactivado, Atrás cierra el video; el Mini Reproductor solo abre desde su botón.</string>
+    <string name="setting_pip_corner_title">Esquina del Mini Reproductor</string>
+    <string name="pip_corner_bottom_right">Abajo a la derecha</string>
+    <string name="pip_corner_bottom_left">Abajo a la izquierda</string>
+    <string name="pip_corner_top_left">Arriba a la izquierda</string>
+    <string name="pip_corner_top_right">Arriba a la derecha</string>
+    <string name="setting_hide_shorts_title">Ocultar Shorts en Inicio y Búsqueda</string>
+    <string name="setting_hide_shorts_desc">Filtra los clips verticales cortos en las filas del inicio y resultados.</string>
+    <string name="state_on">ACTIVADO</string>
+    <string name="state_off">DESACTIVADO</string>
+</resources>

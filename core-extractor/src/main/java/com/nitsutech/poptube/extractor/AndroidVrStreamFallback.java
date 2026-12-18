@@ -1,0 +1,322 @@
+package com.nitsutech.poptube.extractor;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.nitsutech.poptube.model.MediaItem;
+import com.nitsutech.poptube.model.PlaybackInfo;
+import com.nitsutech.poptube.model.StreamVariant;
+import com.nitsutech.poptube.model.SubtitleTrack;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
+
+/**
+ * Direct InnerTube {@code ANDROID_VR} player & {@code next} extractor used when primary extraction
+ * fails or returns no playable streams.
+ */
+final class AndroidVrStreamFallback {
+
+    private static final String PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
+    private static final String NEXT_URL = "https://www.youtube.com/youtubei/v1/next?prettyPrint=false";
+    private static final String VR_USER_AGENT =
+            "com.google.android.apps.youtube.vr.oculus/1.56.21 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
+    private static final MediaType JSON_TYPE = MediaType.parse("application/json; charset=utf-8");
+
+    private final Gson gson = new Gson();
+
+    PlaybackInfo fetchPlaybackInfo(String videoId) throws IOException {
+        OkHttpClient client = PopTubeDownloader.getInstance().getHttpClient();
+
+        JsonObject playerPayload = buildVrPayload(videoId);
+        playerPayload.addProperty("contentCheckOk", true);
+        playerPayload.addProperty("racyCheckOk", true);
+
+        String playerJson = postJson(client, PLAYER_URL, gson.toJson(playerPayload));
+        JsonObject root = gson.fromJson(playerJson, JsonObject.class);
+        if (root == null || !root.has("streamingData")) {
+            throw new IOException("ANDROID_VR did not return streamingData");
+        }
+
+        PlaybackInfo info = new PlaybackInfo();
+        info.setVideoId(videoId);
+
+        if (root.has("videoDetails") && root.get("videoDetails").isJsonObject()) {
+            JsonObject vd = root.getAsJsonObject("videoDetails");
+            info.setTitle(readString(vd, "title"));
+            info.setChannelName(readString(vd, "author"));
+            info.setChannelId(readString(vd, "channelId"));
+            info.setDescription(readString(vd, "shortDescription"));
+            info.setDurationSeconds(parseLong(readString(vd, "lengthSeconds")));
+            info.setViewCount(parseLong(readString(vd, "viewCount")));
+            info.setLive(vd.has("isLive") && vd.get("isLive").getAsBoolean());
+            info.setThumbnailUrl("https://i.ytimg.com/vi/" + videoId + "/hq720.jpg");
+        }
+
+        JsonObject sd = root.getAsJsonObject("streamingData");
+        if (sd.has("hlsManifestUrl")) {
+            info.setHlsUrl(readString(sd, "hlsManifestUrl"));
+        }
+
+        List<StreamVariant> muxed = new ArrayList<>();
+        List<StreamVariant> videoOnly = new ArrayList<>();
+        List<StreamVariant> audioOnly = new ArrayList<>();
+
+        if (sd.has("formats") && sd.get("formats").isJsonArray()) {
+            parseFormats(sd.getAsJsonArray("formats"), true, muxed, videoOnly, audioOnly);
+        }
+        if (sd.has("adaptiveFormats") && sd.get("adaptiveFormats").isJsonArray()) {
+            parseFormats(sd.getAsJsonArray("adaptiveFormats"), false, muxed, videoOnly, audioOnly);
+        }
+
+        info.setMuxedStreams(muxed);
+        info.setVideoOnlyStreams(videoOnly);
+        info.setAudioStreams(audioOnly);
+        info.setSubtitles(parseCaptions(root));
+        info.setRelatedItems(fetchRelatedItems(client, videoId));
+        return info;
+    }
+
+    private List<MediaItem> fetchRelatedItems(OkHttpClient client, String videoId) {
+        List<MediaItem> related = new ArrayList<>();
+        try {
+            String nextJson = postJson(client, NEXT_URL, gson.toJson(buildWebNextPayload(videoId)));
+            JsonObject root = gson.fromJson(nextJson, JsonObject.class);
+            if (root != null) {
+                collectCompactVideos(root, related, new LinkedHashSet<>());
+            }
+        } catch (Exception ignored) {
+        }
+        return related;
+    }
+
+    private void parseFormats(
+            JsonArray arr,
+            boolean isMuxedGroup,
+            List<StreamVariant> muxed,
+            List<StreamVariant> videoOnly,
+            List<StreamVariant> audioOnly
+    ) {
+        for (JsonElement el : arr) {
+            if (!el.isJsonObject()) {
+                continue;
+            }
+            JsonObject f = el.getAsJsonObject();
+            String url = readString(f, "url");
+            if (url.isEmpty() || !url.startsWith("http")) {
+                continue;
+            }
+            String mimeRaw = readString(f, "mimeType");
+            String mime = mimeRaw.contains(";") ? mimeRaw.substring(0, mimeRaw.indexOf(';')).trim() : mimeRaw;
+            String codec = extractCodec(mimeRaw);
+
+            StreamVariant sv = new StreamVariant();
+            sv.setUrl(url);
+            sv.setMimeType(mime);
+            sv.setCodec(codec);
+            sv.setItag(f.has("itag") ? f.get("itag").getAsInt() : 0);
+            sv.setBitrate(f.has("bitrate") ? f.get("bitrate").getAsInt() : 0);
+
+            if (mime.startsWith("audio/")) {
+                sv.setAudioOnly(true);
+                audioOnly.add(sv);
+            } else if (mime.startsWith("video/")) {
+                int height = f.has("height") ? f.get("height").getAsInt() : 0;
+                int fps = f.has("fps") ? f.get("fps").getAsInt() : 30;
+                sv.setHeight(height);
+                sv.setFps(fps);
+                sv.setResolution(readString(f, "qualityLabel").isEmpty() ? height + "p" : readString(f, "qualityLabel"));
+                sv.setMuxed(isMuxedGroup);
+                sv.setVideoOnly(!isMuxedGroup);
+                if (isMuxedGroup) {
+                    muxed.add(sv);
+                } else {
+                    videoOnly.add(sv);
+                }
+            }
+        }
+    }
+
+    private List<SubtitleTrack> parseCaptions(JsonObject root) {
+        List<SubtitleTrack> out = new ArrayList<>();
+        try {
+            JsonArray tracks = root.getAsJsonObject("captions")
+                    .getAsJsonObject("playerCaptionsTracklistRenderer")
+                    .getAsJsonArray("captionTracks");
+            for (JsonElement el : tracks) {
+                JsonObject t = el.getAsJsonObject();
+                String baseUrl = readString(t, "baseUrl");
+                if (baseUrl.isEmpty()) {
+                    continue;
+                }
+                String vttUrl = baseUrl.contains("fmt=") ? baseUrl : baseUrl + "&fmt=vtt";
+                String lang = readString(t, "languageCode");
+                String name = "";
+                if (t.has("name") && t.getAsJsonObject("name").has("simpleText")) {
+                    name = t.getAsJsonObject("name").get("simpleText").getAsString();
+                }
+                boolean auto = "asr".equals(readString(t, "kind"));
+                out.add(new SubtitleTrack(vttUrl, lang, name.isEmpty() ? lang : name, "text/vtt", auto));
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    private void collectCompactVideos(JsonElement node, List<MediaItem> out, Set<String> seen) {
+        if (node == null || node.isJsonNull() || out.size() >= 15) {
+            return;
+        }
+        if (node.isJsonObject()) {
+            JsonObject obj = node.getAsJsonObject();
+            if (obj.has("compactVideoRenderer")) {
+                JsonObject cvr = obj.getAsJsonObject("compactVideoRenderer");
+                String vid = readString(cvr, "videoId");
+                if (!vid.isEmpty() && seen.add(vid)) {
+                    MediaItem item = new MediaItem();
+                    item.setVideoId(vid);
+                    item.setTitle(readRunsText(cvr.get("title")));
+                    item.setChannelName(readRunsText(cvr.get("shortBylineText")));
+                    item.setDurationText(readRunsText(cvr.get("lengthText")));
+                    item.setViewCountText(readRunsText(cvr.get("shortViewCountText")));
+                    item.setThumbnailUrl("https://i.ytimg.com/vi/" + vid + "/hq720.jpg");
+                    out.add(item);
+                }
+                return;
+            }
+            for (String key : obj.keySet()) {
+                collectCompactVideos(obj.get(key), out, seen);
+            }
+        } else if (node.isJsonArray()) {
+            for (JsonElement el : node.getAsJsonArray()) {
+                collectCompactVideos(el, out, seen);
+            }
+        }
+    }
+
+    private String postJson(OkHttpClient client, String url, String bodyJson) throws IOException {
+        Request request = new Request.Builder()
+                .url(url)
+                .post(RequestBody.create(bodyJson, JSON_TYPE))
+                .header("Content-Type", "application/json")
+                .header("User-Agent", VR_USER_AGENT)
+                .build();
+        try (Response response = client.newCall(request).execute()) {
+            ResponseBody body = response.body();
+            if (!response.isSuccessful() || body == null) {
+                throw new IOException("HTTP " + response.code());
+            }
+            return body.string();
+        }
+    }
+
+    private JsonObject buildVrPayload(String videoId) {
+        JsonObject client = new JsonObject();
+        client.addProperty("clientName", "ANDROID_VR");
+        client.addProperty("clientVersion", "1.56.21");
+        client.addProperty("deviceMake", "Oculus");
+        client.addProperty("deviceModel", "Quest 3");
+        client.addProperty("osName", "Android");
+        client.addProperty("osVersion", "12L");
+        client.addProperty("androidSdkVersion", 32);
+        client.addProperty("hl", "en");
+        client.addProperty("gl", "US");
+
+        JsonObject context = new JsonObject();
+        context.add("client", client);
+
+        JsonObject payload = new JsonObject();
+        payload.add("context", context);
+        payload.addProperty("videoId", videoId);
+        return payload;
+    }
+
+    private JsonObject buildWebNextPayload(String videoId) {
+        JsonObject client = new JsonObject();
+        client.addProperty("clientName", "WEB");
+        client.addProperty("clientVersion", "2.20260101.00.00");
+        client.addProperty("hl", "en");
+        client.addProperty("gl", "US");
+
+        JsonObject context = new JsonObject();
+        context.add("client", client);
+
+        JsonObject payload = new JsonObject();
+        payload.add("context", context);
+        payload.addProperty("videoId", videoId);
+        return payload;
+    }
+
+    private static String extractCodec(String mimeRaw) {
+        int idx = mimeRaw.indexOf("codecs=\"");
+        if (idx < 0) {
+            return "";
+        }
+        int start = idx + 8;
+        int end = mimeRaw.indexOf('"', start);
+        String raw = end > start ? mimeRaw.substring(start, end) : mimeRaw.substring(start);
+        String lower = raw.toLowerCase();
+        if (lower.startsWith("av01")) {
+            return "av1";
+        }
+        if (lower.startsWith("vp9") || lower.startsWith("vp09")) {
+            return "vp9";
+        }
+        if (lower.startsWith("avc1")) {
+            return "h264";
+        }
+        if (lower.startsWith("mp4a")) {
+            return "aac";
+        }
+        if (lower.contains("opus")) {
+            return "opus";
+        }
+        return raw;
+    }
+
+    private static String readRunsText(JsonElement el) {
+        if (el == null || !el.isJsonObject()) {
+            return "";
+        }
+        JsonObject obj = el.getAsJsonObject();
+        if (obj.has("simpleText")) {
+            return obj.get("simpleText").getAsString();
+        }
+        if (obj.has("runs") && obj.get("runs").isJsonArray()) {
+            StringBuilder sb = new StringBuilder();
+            for (JsonElement r : obj.getAsJsonArray("runs")) {
+                if (r.isJsonObject() && r.getAsJsonObject().has("text")) {
+                    sb.append(r.getAsJsonObject().get("text").getAsString());
+                }
+            }
+            return sb.toString();
+        }
+        return "";
+    }
+
+    private static String readString(JsonObject obj, String key) {
+        if (obj != null && obj.has(key) && obj.get(key).isJsonPrimitive()) {
+            return obj.get(key).getAsString();
+        }
+        return "";
+    }
+
+    private static long parseLong(String val) {
+        try {
+            return Long.parseLong(val);
+        } catch (Exception ignored) {
+            return 0L;
+        }
+    }
+}

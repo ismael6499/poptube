@@ -1,0 +1,1574 @@
+package com.nitsutech.poptube.ui;
+
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.RecognizerIntent;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.util.Log;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
+import androidx.media3.common.Player;
+import androidx.media3.ui.PlayerView;
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+import androidx.recyclerview.widget.SimpleItemAnimator;
+
+import com.nitsutech.poptube.R;
+import com.nitsutech.poptube.extractor.StreamSelector;
+import com.nitsutech.poptube.extractor.YouTubeExtractorService;
+import com.nitsutech.poptube.innertube.InnerTubeClient;
+import com.nitsutech.poptube.model.CategoryChip;
+import com.nitsutech.poptube.model.HomeFeedResult;
+import com.nitsutech.poptube.model.MediaItem;
+import com.nitsutech.poptube.model.PlaybackInfo;
+import com.nitsutech.poptube.model.PlayerSettings;
+import com.nitsutech.poptube.model.ShelfSection;
+import com.nitsutech.poptube.model.StreamVariant;
+import com.nitsutech.poptube.model.SubtitleTrack;
+import com.nitsutech.poptube.model.VideoChapter;
+import com.nitsutech.poptube.player.PopTubePlayerController;
+import com.nitsutech.poptube.storage.HistoryRepository;
+import com.nitsutech.poptube.storage.SettingsRepository;
+import com.nitsutech.poptube.ui.adapter.ChipAdapter;
+import com.nitsutech.poptube.ui.adapter.DrawerOptionAdapter;
+import com.nitsutech.poptube.ui.adapter.KeyboardAdapter;
+import com.nitsutech.poptube.ui.adapter.SettingCategoryAdapter;
+import com.nitsutech.poptube.ui.adapter.SettingsAdapter;
+import com.nitsutech.poptube.ui.adapter.ShelfAdapter;
+import com.nitsutech.poptube.ui.adapter.VideoCardAdapter;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Primary TV Activity implementing the YouTube TV collapsible rail, shelves, search,
+ * categorized TV settings, full-screen Media3 player with silent OK pause, and corner PiP.
+ */
+public class MainActivity extends AppCompatActivity {
+
+    private final ExecutorService executor = Executors.newCachedThreadPool();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final NavigationStack navigationStack = new NavigationStack();
+
+    private InnerTubeClient innerTubeClient;
+    private YouTubeExtractorService extractorService;
+    private SettingsRepository settingsRepository;
+    private HistoryRepository historyRepository;
+    private PopTubePlayerController playerController;
+    private PlayerSettings settings;
+
+    // Navigation Rail
+    private LinearLayout navRail;
+    private TextView railBrandTitle;
+    private TextView railBrandBadge;
+    private LinearLayout railSearch;
+    private LinearLayout railHome;
+    private LinearLayout railMusic;
+    private LinearLayout railSubscriptions;
+    private LinearLayout railLibrary;
+    private LinearLayout railNowPlaying;
+    private LinearLayout railSettings;
+    private List<TextView> railLabels;
+    private List<LinearLayout> railButtons;
+    private boolean railExpanded = false;
+
+    // Content Hosts
+    private LinearLayout browseContainer;
+    private TextView browseBannerNote;
+    private RecyclerView chipsRecyclerView;
+    private RecyclerView shelvesRecyclerView;
+    private View browseSkeletonView;
+    private LinearLayout browseStatusContainer;
+    private ProgressBar browseProgress;
+    private TextView browseStatusText;
+    private Button btnRetryBrowse;
+
+    private LinearLayout searchContainer;
+    private EditText searchInput;
+    private ImageButton btnVoiceSearch;
+    private Button btnKeySymbols;
+    private RecyclerView keyboardGrid;
+    private RecyclerView searchSuggestionsRecycler;
+    private TextView searchSuggestionsLabel;
+    private RecyclerView searchResultsRecycler;
+    private ProgressBar searchProgress;
+
+    private LinearLayout settingsContainer;
+    private RecyclerView settingsCategoriesRecycler;
+    private RecyclerView settingsRecyclerView;
+
+    // Adapters
+    private ChipAdapter chipAdapter;
+    private ShelfAdapter shelfAdapter;
+    private ChipAdapter suggestionAdapter;
+    private VideoCardAdapter searchResultAdapter;
+    private VideoCardAdapter upNextAdapter;
+    private DrawerOptionAdapter drawerOptionAdapter;
+    private SettingCategoryAdapter settingCategoryAdapter;
+    private SettingsAdapter settingsAdapter;
+    private String activeSettingsCategory = "controls";
+
+    // Player & Corner Mini-Player
+    private FrameLayout playerOverlay;
+    private PlayerView fullPlayerView;
+    private ProgressBar playerLoadingSpinner;
+    private TextView silentStatusPill;
+    private FrameLayout osdContainer;
+    private TextView osdVideoTitle;
+    private TextView osdChannelMeta;
+    private TextView osdTimeCurrent;
+    private TextView osdTimeTotal;
+    private SeekBar osdSeekBar;
+    private TextView osdActionHint;
+    private ImageButton pillPrev;
+    private ImageButton pillPlayPause;
+    private ImageButton pillNext;
+    private ImageButton pillQuality;
+    private ImageButton pillSpeed;
+    private ImageButton pillCaptions;
+    private ImageButton pillChapters;
+    private ImageButton pillPip;
+    private ImageButton pillStats;
+    private RecyclerView osdUpNextRecycler;
+
+    private LinearLayout playerRightDrawer;
+    private TextView drawerTitle;
+    private Button btnCloseDrawer;
+    private TextView drawerStatsBody;
+    private RecyclerView drawerOptionsRecycler;
+
+    private LinearLayout miniPlayerContainer;
+    private FrameLayout miniPlayerSurfaceHost;
+    private PlayerView miniPlayerView;
+    private Button btnPipExpand;
+    private Button btnPipMove;
+    private Button btnPipClose;
+
+    private String currentChipParams = "";
+    private boolean isMiniPlayerActive = false;
+    private boolean isSeekingFromBar = false;
+    private long activeLoadToken = 0L;
+
+    private final Runnable hideOsdRunnable = this::hideOsd;
+    private final Runnable hideSilentPillRunnable = () -> {
+        if (silentStatusPill != null) {
+            silentStatusPill.setVisibility(View.GONE);
+        }
+    };
+    private final Runnable suggestDebounceRunnable = this::loadSearchSuggestions;
+    private final Runnable progressTickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            updatePlayerProgressUi();
+            mainHandler.postDelayed(this, 500);
+        }
+    };
+
+    private ActivityResultLauncher<Intent> voiceSearchLauncher;
+
+    @Override
+    protected void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        innerTubeClient = new InnerTubeClient();
+        extractorService = new YouTubeExtractorService();
+        settingsRepository = new SettingsRepository(this);
+        historyRepository = new HistoryRepository(this);
+        settings = settingsRepository.load();
+
+        playerController = new PopTubePlayerController(this);
+        initVoiceLauncher();
+        bindViews();
+        setupAdapters();
+        setupRail();
+        setupSearch();
+        setupPlayer();
+        setupBackNavigation();
+
+        selectSection(NavigationStack.Section.HOME, false);
+        mainHandler.post(progressTickRunnable);
+    }
+
+    private void initVoiceLauncher() {
+        voiceSearchLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                        ArrayList<String> matches =
+                                result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                        if (matches != null && !matches.isEmpty()) {
+                            String query = matches.get(0);
+                            searchInput.setText(query);
+                            searchInput.setSelection(query.length());
+                            executeSearch(query);
+                        }
+                    }
+                }
+        );
+    }
+
+    private void bindViews() {
+        navRail = findViewById(R.id.navRail);
+        railBrandTitle = findViewById(R.id.railBrandTitle);
+        railBrandBadge = findViewById(R.id.railBrandBadge);
+        railSearch = findViewById(R.id.railSearch);
+        railHome = findViewById(R.id.railHome);
+        railMusic = findViewById(R.id.railMusic);
+        railSubscriptions = findViewById(R.id.railSubscriptions);
+        railLibrary = findViewById(R.id.railLibrary);
+        railNowPlaying = findViewById(R.id.railNowPlaying);
+        railSettings = findViewById(R.id.railSettings);
+
+        railButtons = Arrays.asList(
+                railSearch, railHome, railMusic, railSubscriptions, railLibrary, railNowPlaying, railSettings);
+        railLabels = Arrays.asList(
+                findViewById(R.id.labelSearch),
+                findViewById(R.id.labelHome),
+                findViewById(R.id.labelMusic),
+                findViewById(R.id.labelSubscriptions),
+                findViewById(R.id.labelLibrary),
+                findViewById(R.id.labelNowPlaying),
+                findViewById(R.id.labelSettings)
+        );
+
+        browseContainer = findViewById(R.id.browseContainer);
+        browseBannerNote = findViewById(R.id.browseBannerNote);
+        chipsRecyclerView = findViewById(R.id.chipsRecyclerView);
+        shelvesRecyclerView = findViewById(R.id.shelvesRecyclerView);
+        browseSkeletonView = findViewById(R.id.browseSkeletonView);
+        browseStatusContainer = findViewById(R.id.browseStatusContainer);
+        browseProgress = findViewById(R.id.browseProgress);
+        browseStatusText = findViewById(R.id.browseStatusText);
+        btnRetryBrowse = findViewById(R.id.btnRetryBrowse);
+
+        searchContainer = findViewById(R.id.searchContainer);
+        searchInput = findViewById(R.id.searchInput);
+        btnVoiceSearch = findViewById(R.id.btnVoiceSearch);
+        btnKeySymbols = findViewById(R.id.btnKeySymbols);
+        keyboardGrid = findViewById(R.id.keyboardGrid);
+        searchSuggestionsRecycler = findViewById(R.id.searchSuggestionsRecycler);
+        searchSuggestionsLabel = findViewById(R.id.searchSuggestionsLabel);
+        searchResultsRecycler = findViewById(R.id.searchResultsRecycler);
+        searchProgress = findViewById(R.id.searchProgress);
+
+        settingsContainer = findViewById(R.id.settingsContainer);
+        settingsCategoriesRecycler = findViewById(R.id.settingsCategoriesRecycler);
+        settingsRecyclerView = findViewById(R.id.settingsRecyclerView);
+
+        playerOverlay = findViewById(R.id.playerOverlay);
+        fullPlayerView = findViewById(R.id.playerView);
+        playerLoadingSpinner = findViewById(R.id.playerLoadingSpinner);
+        silentStatusPill = findViewById(R.id.silentStatusPill);
+        osdContainer = findViewById(R.id.osdContainer);
+        osdVideoTitle = findViewById(R.id.osdVideoTitle);
+        osdChannelMeta = findViewById(R.id.osdChannelMeta);
+        osdTimeCurrent = findViewById(R.id.osdTimeCurrent);
+        osdTimeTotal = findViewById(R.id.osdTimeTotal);
+        osdSeekBar = findViewById(R.id.osdSeekBar);
+        osdActionHint = findViewById(R.id.osdActionHint);
+        pillPrev = findViewById(R.id.pillPrev);
+        pillPlayPause = findViewById(R.id.pillPlayPause);
+        pillNext = findViewById(R.id.pillNext);
+        pillQuality = findViewById(R.id.pillQuality);
+        pillSpeed = findViewById(R.id.pillSpeed);
+        pillCaptions = findViewById(R.id.pillCaptions);
+        pillChapters = findViewById(R.id.pillChapters);
+        pillPip = findViewById(R.id.pillPip);
+        pillStats = findViewById(R.id.pillStats);
+        osdUpNextRecycler = findViewById(R.id.osdUpNextRecycler);
+
+        playerRightDrawer = findViewById(R.id.playerRightDrawer);
+        drawerTitle = findViewById(R.id.drawerTitle);
+        btnCloseDrawer = findViewById(R.id.btnCloseDrawer);
+        drawerStatsBody = findViewById(R.id.drawerStatsBody);
+        drawerOptionsRecycler = findViewById(R.id.drawerOptionsRecycler);
+
+        miniPlayerContainer = findViewById(R.id.miniPlayerContainer);
+        miniPlayerSurfaceHost = findViewById(R.id.miniPlayerSurfaceHost);
+        btnPipExpand = findViewById(R.id.btnPipExpand);
+        btnPipMove = findViewById(R.id.btnPipMove);
+        btnPipClose = findViewById(R.id.btnPipClose);
+    }
+
+    private void setupAdapters() {
+        chipAdapter = new ChipAdapter((chip, position) -> {
+            chipAdapter.selectIndex(position);
+            currentChipParams = chip.getParams();
+            loadHomeFeed(currentChipParams);
+        });
+        chipsRecyclerView.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
+        chipsRecyclerView.setAdapter(chipAdapter);
+        disableChangeAnimations(chipsRecyclerView);
+
+        shelfAdapter = new ShelfAdapter(this::playMediaItem);
+        shelvesRecyclerView.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
+        shelvesRecyclerView.setAdapter(shelfAdapter);
+
+        suggestionAdapter = new ChipAdapter((chip, position) -> {
+            searchInput.setText(chip.getTitle());
+            searchInput.setSelection(chip.getTitle().length());
+            executeSearch(chip.getTitle());
+        });
+        searchSuggestionsRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
+        searchSuggestionsRecycler.setAdapter(suggestionAdapter);
+        disableChangeAnimations(searchSuggestionsRecycler);
+
+        searchResultAdapter = new VideoCardAdapter(false, this::playMediaItem);
+        searchResultsRecycler.setLayoutManager(new GridLayoutManager(this, 3));
+        searchResultsRecycler.setAdapter(searchResultAdapter);
+
+        upNextAdapter = new VideoCardAdapter(false, this::playMediaItem);
+        osdUpNextRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
+        osdUpNextRecycler.setAdapter(upNextAdapter);
+
+        drawerOptionAdapter = new DrawerOptionAdapter(this::handleDrawerOptionClick);
+        drawerOptionsRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
+        drawerOptionsRecycler.setAdapter(drawerOptionAdapter);
+
+        settingCategoryAdapter = new SettingCategoryAdapter((item, position) -> {
+            activeSettingsCategory = item.id;
+            settingCategoryAdapter.selectIndex(position);
+            refreshSettingsRows();
+        });
+        settingsCategoriesRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
+        settingsCategoriesRecycler.setAdapter(settingCategoryAdapter);
+        disableChangeAnimations(settingsCategoriesRecycler);
+        settingCategoryAdapter.submitList(buildSettingCategories());
+
+        settingsAdapter = new SettingsAdapter(this::handleSettingRowClick);
+        settingsRecyclerView.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
+        settingsRecyclerView.setAdapter(settingsAdapter);
+        disableChangeAnimations(settingsRecyclerView);
+
+        btnRetryBrowse.setOnClickListener(v -> reloadCurrentSection());
+        btnCloseDrawer.setOnClickListener(v -> closeRightDrawer());
+        attachPillFocusTextContrast(btnRetryBrowse, btnCloseDrawer, btnPipExpand, btnPipMove, btnPipClose);
+        attachCircleIconFocusContrast(btnVoiceSearch);
+        attachOsdButtonHintAndContrast(pillPip, getString(R.string.player_pill_pip));
+        attachOsdButtonHintAndContrast(pillChapters, getString(R.string.player_pill_chapters));
+        attachOsdButtonHintAndContrast(pillPrev, getString(R.string.player_up_next));
+        attachOsdButtonHintAndContrast(pillPlayPause, getString(R.string.player_pill_play_pause));
+        attachOsdButtonHintAndContrast(pillNext, getString(R.string.player_up_next));
+        attachOsdButtonHintAndContrast(pillQuality, getString(R.string.player_pill_quality));
+        attachOsdButtonHintAndContrast(pillSpeed, getString(R.string.player_pill_speed));
+        attachOsdButtonHintAndContrast(pillCaptions, getString(R.string.player_pill_captions));
+        attachOsdButtonHintAndContrast(pillStats, getString(R.string.player_pill_stats));
+    }
+
+    private void setupRail() {
+        View.OnFocusChangeListener railFocusListener = (v, hasFocus) -> {
+            if (hasFocus) {
+                setRailExpanded(true);
+            } else {
+                mainHandler.post(() -> {
+                    View focused = getCurrentFocus();
+                    if (focused == null || !isViewInsideRail(focused)) {
+                        setRailExpanded(false);
+                    }
+                });
+            }
+        };
+
+        for (LinearLayout btn : railButtons) {
+            btn.setOnFocusChangeListener(railFocusListener);
+        }
+
+        railSearch.setOnClickListener(v -> selectSection(NavigationStack.Section.SEARCH, true));
+        railHome.setOnClickListener(v -> selectSection(NavigationStack.Section.HOME, true));
+        railMusic.setOnClickListener(v -> selectSection(NavigationStack.Section.MUSIC, true));
+        railSubscriptions.setOnClickListener(v -> selectSection(NavigationStack.Section.SUBSCRIPTIONS, true));
+        railLibrary.setOnClickListener(v -> selectSection(NavigationStack.Section.LIBRARY, true));
+        railNowPlaying.setOnClickListener(v -> expandMiniPlayerToFullscreen());
+        railSettings.setOnClickListener(v -> selectSection(NavigationStack.Section.SETTINGS, true));
+
+        railHome.requestFocus();
+    }
+
+    private boolean isViewInsideRail(View view) {
+        for (LinearLayout btn : railButtons) {
+            if (btn == view) {
+                return true;
+            }
+        }
+        return view == navRail;
+    }
+
+    private void setRailExpanded(boolean expanded) {
+        if (railExpanded == expanded) {
+            return;
+        }
+        railExpanded = expanded;
+        int widthDp = expanded ? 224 : 76;
+        ViewGroup.LayoutParams lp = navRail.getLayoutParams();
+        lp.width = dpToPx(widthDp);
+        navRail.setLayoutParams(lp);
+
+        int vis = expanded ? View.VISIBLE : View.GONE;
+        railBrandTitle.setVisibility(vis);
+        railBrandBadge.setVisibility(vis);
+        for (TextView label : railLabels) {
+            label.setVisibility(vis);
+        }
+    }
+
+    private void setupSearch() {
+        KeyboardAdapter keyboardAdapter = new KeyboardAdapter(key -> {
+            String current = searchInput.getText().toString();
+            if (KeyboardAdapter.KEY_BACKSPACE.equals(key)) {
+                if (!current.isEmpty()) {
+                    searchInput.setText(current.substring(0, current.length() - 1));
+                    searchInput.setSelection(searchInput.getText().length());
+                }
+            } else {
+                searchInput.append(key.toLowerCase(Locale.ROOT));
+            }
+        });
+        keyboardGrid.setLayoutManager(new GridLayoutManager(this, 7));
+        keyboardGrid.setAdapter(keyboardAdapter);
+
+        findViewById(R.id.btnKeySpace).setOnClickListener(v -> searchInput.append(" "));
+        findViewById(R.id.btnKeyClear).setOnClickListener(v -> {
+            searchInput.setText("");
+            refreshRecentSearches();
+        });
+        findViewById(R.id.btnKeyGo).setOnClickListener(v -> executeSearch(searchInput.getText().toString()));
+        btnKeySymbols.setOnClickListener(v -> {
+            boolean symbols = keyboardAdapter.toggleSymbolsMode();
+            btnKeySymbols.setText(symbols
+                    ? R.string.search_keyboard_mode_abc
+                    : R.string.search_keyboard_mode_123);
+        });
+        btnVoiceSearch.setOnClickListener(v -> launchVoiceSearch());
+
+        searchInput.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH
+                    || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                executeSearch(searchInput.getText().toString());
+                return true;
+            }
+            return false;
+        });
+
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                mainHandler.removeCallbacks(suggestDebounceRunnable);
+                if (s == null || s.toString().trim().isEmpty()) {
+                    refreshRecentSearches();
+                } else {
+                    mainHandler.postDelayed(suggestDebounceRunnable, 280);
+                }
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
+
+        attachPillFocusTextContrast(
+                btnKeySymbols,
+                findViewById(R.id.btnKeySpace),
+                findViewById(R.id.btnKeyClear),
+                findViewById(R.id.btnKeyGo)
+        );
+    }
+
+    private void launchVoiceSearch() {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.search_hint));
+        try {
+            voiceSearchLauncher.launch(intent);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.voice_search_unavailable, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void setupPlayer() {
+        fullPlayerView.setPlayer(playerController.getExoPlayer());
+
+        miniPlayerView = new PlayerView(this);
+        miniPlayerView.setUseController(false);
+        miniPlayerSurfaceHost.addView(miniPlayerView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        playerController.setCallback(new PopTubePlayerController.Callback() {
+            @Override
+            public void onPlaybackStateChanged(int playbackState, boolean isPlaying) {
+                mainHandler.post(() -> {
+                    playerLoadingSpinner.setVisibility(
+                            playbackState == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
+                    pillPlayPause.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
+                });
+            }
+
+            @Override
+            public void onVideoSizeChanged(int width, int height) {
+            }
+
+            @Override
+            public void onPlayerError(@NonNull String message) {
+                mainHandler.post(() -> {
+                    playerLoadingSpinner.setVisibility(View.GONE);
+                    Toast.makeText(MainActivity.this,
+                            getString(R.string.player_error, message), Toast.LENGTH_LONG).show();
+                });
+            }
+
+            @Override
+            public void onMediaEnded() {
+                mainHandler.post(() -> {
+                    if (!settings.isAutoPlayNext()) {
+                        return;
+                    }
+                    PlaybackInfo info = playerController.getCurrentPlaybackInfo();
+                    if (info != null && info.getRelatedItems() != null && !info.getRelatedItems().isEmpty()) {
+                        playMediaItem(info.getRelatedItems().get(0));
+                    }
+                });
+            }
+        });
+
+        osdSeekBar.setMax(1000);
+        osdSeekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    long duration = playerController.getExoPlayer().getDuration();
+                    if (duration > 0) {
+                        long target = (duration * progress) / 1000L;
+                        osdTimeCurrent.setText(YouTubeExtractorService.formatDuration(target / 1000L));
+                    }
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+                isSeekingFromBar = true;
+                resetOsdAutoHide();
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                isSeekingFromBar = false;
+                long duration = playerController.getExoPlayer().getDuration();
+                if (duration > 0) {
+                    long target = (duration * seekBar.getProgress()) / 1000L;
+                    playerController.seekToMs(target);
+                }
+                resetOsdAutoHide();
+            }
+        });
+
+        pillPrev.setOnClickListener(v -> {
+            long pos = playerController.getExoPlayer().getCurrentPosition();
+            if (pos > 5000L) {
+                playerController.seekToMs(0);
+            } else {
+                List<MediaItem> history = historyRepository.getWatchHistory();
+                if (history.size() > 1) {
+                    playMediaItem(history.get(1));
+                } else {
+                    playerController.seekToMs(0);
+                }
+            }
+            resetOsdAutoHide();
+        });
+        pillPlayPause.setOnClickListener(v -> {
+            boolean nowPlaying = playerController.togglePlayPause();
+            pillPlayPause.setImageResource(nowPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
+            resetOsdAutoHide();
+        });
+        pillNext.setOnClickListener(v -> {
+            PlaybackInfo info = playerController.getCurrentPlaybackInfo();
+            if (info != null && info.getRelatedItems() != null && !info.getRelatedItems().isEmpty()) {
+                playMediaItem(info.getRelatedItems().get(0));
+            }
+            resetOsdAutoHide();
+        });
+        pillQuality.setOnClickListener(v -> openQualityDrawer());
+        pillSpeed.setOnClickListener(v -> openSpeedDrawer());
+        pillCaptions.setOnClickListener(v -> openCaptionsDrawer());
+        pillChapters.setOnClickListener(v -> openChaptersDrawer());
+        pillPip.setOnClickListener(v -> enterMiniPlayerMode());
+        pillStats.setOnClickListener(v -> openStatsDrawer());
+
+        btnPipExpand.setOnClickListener(v -> expandMiniPlayerToFullscreen());
+        btnPipMove.setOnClickListener(v -> cyclePipCorner());
+        btnPipClose.setOnClickListener(v -> closePlayerCompletely());
+        applyPipCorner(settings.getPipCorner());
+    }
+
+    private void setupBackNavigation() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (playerRightDrawer.getVisibility() == View.VISIBLE) {
+                    closeRightDrawer();
+                    return;
+                }
+                if (playerOverlay.getVisibility() == View.VISIBLE) {
+                    if (osdContainer.getVisibility() == View.VISIBLE) {
+                        hideOsd();
+                    } else if (settings.isBackEntersPip()) {
+                        enterMiniPlayerMode();
+                    } else {
+                        closePlayerCompletely();
+                    }
+                    return;
+                }
+                NavigationStack.Section previous = navigationStack.popBack();
+                if (previous != null) {
+                    applySectionUi(previous, false);
+                    return;
+                }
+                if (isMiniPlayerActive) {
+                    closePlayerCompletely();
+                    return;
+                }
+                finish();
+            }
+        });
+    }
+
+    private void selectSection(NavigationStack.Section section, boolean recordHistory) {
+        if (recordHistory) {
+            navigationStack.navigateTo(section);
+        }
+        applySectionUi(section, true);
+    }
+
+    private void applySectionUi(NavigationStack.Section section, boolean focusContent) {
+        railSearch.setSelected(section == NavigationStack.Section.SEARCH);
+        railHome.setSelected(section == NavigationStack.Section.HOME);
+        railMusic.setSelected(section == NavigationStack.Section.MUSIC);
+        railSubscriptions.setSelected(section == NavigationStack.Section.SUBSCRIPTIONS);
+        railLibrary.setSelected(section == NavigationStack.Section.LIBRARY);
+        railSettings.setSelected(section == NavigationStack.Section.SETTINGS);
+
+        browseContainer.setVisibility(View.GONE);
+        searchContainer.setVisibility(View.GONE);
+        settingsContainer.setVisibility(View.GONE);
+        browseBannerNote.setVisibility(View.GONE);
+        chipsRecyclerView.setVisibility(View.GONE);
+
+        switch (section) {
+            case SEARCH:
+                searchContainer.setVisibility(View.VISIBLE);
+                refreshRecentSearches();
+                if (focusContent) {
+                    keyboardGrid.requestFocus();
+                }
+                break;
+            case HOME:
+                browseContainer.setVisibility(View.VISIBLE);
+                chipsRecyclerView.setVisibility(View.VISIBLE);
+                if (chipAdapter.getItemCount() == 0) {
+                    chipAdapter.submitList(InnerTubeClient.defaultHomeChips(currentChipParams));
+                }
+                railHome.setNextFocusRightId(R.id.chipsRecyclerView);
+                loadHomeFeed(currentChipParams);
+                if (focusContent && chipsRecyclerView.getChildCount() > 0) {
+                    chipsRecyclerView.requestFocus();
+                }
+                break;
+            case MUSIC:
+                browseContainer.setVisibility(View.VISIBLE);
+                browseBannerNote.setVisibility(View.VISIBLE);
+                browseBannerNote.setText(R.string.section_music_preview_note);
+                railMusic.setNextFocusRightId(R.id.shelvesRecyclerView);
+                loadMusicPreview();
+                break;
+            case SUBSCRIPTIONS:
+                browseContainer.setVisibility(View.VISIBLE);
+                shelfAdapter.submitList(new ArrayList<>());
+                showBrowseMessage(getString(R.string.section_subscriptions_empty), false);
+                break;
+            case LIBRARY:
+                browseContainer.setVisibility(View.VISIBLE);
+                loadLocalLibrary();
+                break;
+            case SETTINGS:
+                settingsContainer.setVisibility(View.VISIBLE);
+                settingCategoryAdapter.submitList(buildSettingCategories());
+                refreshSettingsRows();
+                if (focusContent) {
+                    settingsCategoriesRecycler.requestFocus();
+                }
+                break;
+        }
+    }
+
+    private void reloadCurrentSection() {
+        applySectionUi(navigationStack.getCurrent(), false);
+    }
+
+    private void loadHomeFeed(String chipParams) {
+        final long token = ++activeLoadToken;
+        showBrowseLoading();
+        Locale locale = Locale.getDefault();
+        executor.execute(() -> {
+            try {
+                HomeFeedResult result = innerTubeClient.fetchHomeFeed(
+                        chipParams, locale.getLanguage(), locale.getCountry());
+                List<ShelfSection> filtered = filterShelves(result.getShelves());
+                mainHandler.post(() -> {
+                    if (token != activeLoadToken || navigationStack.getCurrent() != NavigationStack.Section.HOME) {
+                        return;
+                    }
+                    chipAdapter.submitList(result.getChips());
+                    if (filtered.isEmpty()) {
+                        showBrowseMessage(getString(R.string.error_loading_feed), true);
+                    } else {
+                        hideBrowseStatus();
+                        shelfAdapter.submitList(filtered);
+                    }
+                });
+            } catch (Exception e) {
+                Log.e("PopTube", "loadHomeFeed failed", e);
+                mainHandler.post(() -> {
+                    if (token == activeLoadToken && navigationStack.getCurrent() == NavigationStack.Section.HOME) {
+                        showBrowseMessage(getString(R.string.error_loading_feed), true);
+                    }
+                });
+            }
+        });
+    }
+
+    private void loadMusicPreview() {
+        final long token = ++activeLoadToken;
+        showBrowseLoading();
+        Locale locale = Locale.getDefault();
+        executor.execute(() -> {
+            try {
+                HomeFeedResult result = innerTubeClient.fetchMusicPreviewFeed(
+                        locale.getLanguage(), locale.getCountry());
+                List<ShelfSection> filtered = filterShelves(result.getShelves());
+                mainHandler.post(() -> {
+                    if (token != activeLoadToken || navigationStack.getCurrent() != NavigationStack.Section.MUSIC) {
+                        return;
+                    }
+                    if (filtered.isEmpty()) {
+                        showBrowseMessage(getString(R.string.error_loading_feed), true);
+                    } else {
+                        hideBrowseStatus();
+                        shelfAdapter.submitList(filtered);
+                    }
+                });
+            } catch (Exception e) {
+                Log.e("PopTube", "loadMusicPreview failed", e);
+                mainHandler.post(() -> {
+                    if (token == activeLoadToken && navigationStack.getCurrent() == NavigationStack.Section.MUSIC) {
+                        showBrowseMessage(getString(R.string.error_loading_feed), true);
+                    }
+                });
+            }
+        });
+    }
+
+    private void loadLocalLibrary() {
+        List<MediaItem> history = historyRepository.getWatchHistory();
+        if (history.isEmpty()) {
+            shelfAdapter.submitList(new ArrayList<>());
+            showBrowseMessage(getString(R.string.section_library_empty), false);
+        } else {
+            hideBrowseStatus();
+            List<ShelfSection> sections = new ArrayList<>();
+            sections.add(new ShelfSection(getString(R.string.section_library_title), history));
+            shelfAdapter.submitList(sections);
+        }
+    }
+
+    private void refreshRecentSearches() {
+        searchSuggestionsLabel.setText(R.string.search_recent_title);
+        List<String> recent = historyRepository.getSearchHistory();
+        List<CategoryChip> chips = new ArrayList<>();
+        for (String q : recent) {
+            chips.add(new CategoryChip(q, q, false));
+        }
+        suggestionAdapter.submitList(chips);
+    }
+
+    private void loadSearchSuggestions() {
+        String query = searchInput.getText().toString().trim();
+        if (query.isEmpty()) {
+            return;
+        }
+        executor.execute(() -> {
+            try {
+                List<String> suggestions = innerTubeClient.fetchSearchSuggestions(query);
+                mainHandler.post(() -> {
+                    searchSuggestionsLabel.setText(R.string.search_suggestions_title);
+                    List<CategoryChip> chips = new ArrayList<>();
+                    for (String s : suggestions) {
+                        chips.add(new CategoryChip(s, s, false));
+                    }
+                    suggestionAdapter.submitList(chips);
+                });
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private void executeSearch(String rawQuery) {
+        String query = rawQuery == null ? "" : rawQuery.trim();
+        if (query.isEmpty()) {
+            return;
+        }
+        historyRepository.recordSearch(query);
+        searchProgress.setVisibility(View.VISIBLE);
+        Locale locale = Locale.getDefault();
+        executor.execute(() -> {
+            try {
+                List<MediaItem> results = innerTubeClient.search(
+                        query, locale.getLanguage(), locale.getCountry());
+                if (results.isEmpty()) {
+                    results = extractorService.searchVideos(query);
+                }
+                List<MediaItem> filtered = filterItems(results);
+                mainHandler.post(() -> {
+                    searchProgress.setVisibility(View.GONE);
+                    searchResultAdapter.submitList(filtered);
+                    if (filtered.isEmpty()) {
+                        Toast.makeText(MainActivity.this,
+                                getString(R.string.search_no_results, query), Toast.LENGTH_SHORT).show();
+                    } else {
+                        searchResultsRecycler.requestFocus();
+                    }
+                });
+            } catch (Exception e) {
+                mainHandler.post(() -> {
+                    searchProgress.setVisibility(View.GONE);
+                    Toast.makeText(MainActivity.this, R.string.error_loading_feed, Toast.LENGTH_SHORT).show();
+                });
+            }
+        });
+    }
+
+    private void playMediaItem(MediaItem item) {
+        if (item == null || item.getVideoId() == null || item.getVideoId().isEmpty()) {
+            return;
+        }
+        historyRepository.recordWatch(item);
+
+        isMiniPlayerActive = false;
+        miniPlayerContainer.setVisibility(View.GONE);
+        miniPlayerView.setPlayer(null);
+        fullPlayerView.setPlayer(playerController.getExoPlayer());
+
+        playerOverlay.setVisibility(View.VISIBLE);
+        playerLoadingSpinner.setVisibility(View.VISIBLE);
+        osdContainer.setVisibility(View.GONE);
+        playerRightDrawer.setVisibility(View.GONE);
+        osdVideoTitle.setText(item.getTitle() != null ? item.getTitle() : "");
+        osdChannelMeta.setText(item.getChannelName() != null ? item.getChannelName() : "");
+        playerOverlay.requestFocus();
+
+        executor.execute(() -> {
+            try {
+                PlaybackInfo info = extractorService.extractPlaybackInfo(item.getVideoId());
+                mainHandler.post(() -> {
+                    playerLoadingSpinner.setVisibility(View.GONE);
+                    boolean started = playerController.play(info, settings, null, null, 0L);
+                    if (!started) {
+                        Toast.makeText(MainActivity.this,
+                                getString(R.string.player_error, "No compatible stream"), Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    osdVideoTitle.setText(info.getTitle());
+                    osdChannelMeta.setText(buildPlayerMeta(info));
+                    upNextAdapter.submitList(filterItems(info.getRelatedItems()));
+                });
+            } catch (Exception e) {
+                mainHandler.post(() -> {
+                    playerLoadingSpinner.setVisibility(View.GONE);
+                    Toast.makeText(MainActivity.this,
+                            getString(R.string.player_error, e.getMessage() != null ? e.getMessage() : ""),
+                            Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+    }
+
+    private void enterMiniPlayerMode() {
+        playerRightDrawer.setVisibility(View.GONE);
+        hideOsd();
+        playerOverlay.setVisibility(View.GONE);
+
+        fullPlayerView.setPlayer(null);
+        miniPlayerView.setPlayer(playerController.getExoPlayer());
+        applyPipCorner(settings.getPipCorner());
+        miniPlayerContainer.setVisibility(View.VISIBLE);
+        railNowPlaying.setVisibility(View.VISIBLE);
+        isMiniPlayerActive = true;
+        railHome.requestFocus();
+    }
+
+    private void cyclePipCorner() {
+        settings.setPipCorner(settings.getPipCorner() + 1);
+        settingsRepository.save(settings);
+        applyPipCorner(settings.getPipCorner());
+        if (settingsContainer.getVisibility() == View.VISIBLE) {
+            refreshSettingsRows();
+        }
+    }
+
+    private void applyPipCorner(int corner) {
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) miniPlayerContainer.getLayoutParams();
+        int marginStd = dpToPx(24);
+        int marginRailClear = dpToPx(96);
+        switch (corner) {
+            case PlayerSettings.PIP_BOTTOM_LEFT:
+                lp.gravity = Gravity.BOTTOM | Gravity.START;
+                lp.setMargins(marginRailClear, marginStd, marginStd, marginStd);
+                break;
+            case PlayerSettings.PIP_TOP_LEFT:
+                lp.gravity = Gravity.TOP | Gravity.START;
+                lp.setMargins(marginRailClear, marginStd, marginStd, marginStd);
+                break;
+            case PlayerSettings.PIP_TOP_RIGHT:
+                lp.gravity = Gravity.TOP | Gravity.END;
+                lp.setMargins(marginStd, marginStd, marginStd, marginStd);
+                break;
+            case PlayerSettings.PIP_BOTTOM_RIGHT:
+            default:
+                lp.gravity = Gravity.BOTTOM | Gravity.END;
+                lp.setMargins(marginStd, marginStd, marginStd, marginStd);
+                break;
+        }
+        miniPlayerContainer.setLayoutParams(lp);
+    }
+
+    private void expandMiniPlayerToFullscreen() {
+        isMiniPlayerActive = false;
+        miniPlayerContainer.setVisibility(View.GONE);
+        railNowPlaying.setVisibility(View.GONE);
+        miniPlayerView.setPlayer(null);
+
+        fullPlayerView.setPlayer(playerController.getExoPlayer());
+        playerOverlay.setVisibility(View.VISIBLE);
+        playerOverlay.requestFocus();
+    }
+
+    private void closePlayerCompletely() {
+        isMiniPlayerActive = false;
+        miniPlayerContainer.setVisibility(View.GONE);
+        railNowPlaying.setVisibility(View.GONE);
+        miniPlayerView.setPlayer(null);
+        playerOverlay.setVisibility(View.GONE);
+        playerController.pause();
+        railHome.requestFocus();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (playerOverlay.getVisibility() == View.VISIBLE && event.getAction() == KeyEvent.ACTION_DOWN) {
+            int code = event.getKeyCode();
+
+            if (playerRightDrawer.getVisibility() == View.VISIBLE) {
+                if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
+                    closeRightDrawer();
+                    return true;
+                }
+                return super.dispatchKeyEvent(event);
+            }
+
+            if (osdContainer.getVisibility() == View.GONE) {
+                if (code == KeyEvent.KEYCODE_DPAD_CENTER
+                        || code == KeyEvent.KEYCODE_ENTER
+                        || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+                    boolean nowPlaying = playerController.togglePlayPause();
+                    if (settings.isSilentOkPause()) {
+                        showSilentStatusPill(getString(
+                                nowPlaying ? R.string.player_resumed_silent : R.string.player_paused_silent));
+                    } else {
+                        showOsd();
+                    }
+                    return true;
+                }
+                if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_MEDIA_REWIND) {
+                    int step = settings.getSeekStepSeconds();
+                    playerController.seekBySeconds(-step);
+                    showSilentStatusPill(getString(R.string.player_seek_backward, step));
+                    return true;
+                }
+                if (code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
+                    int step = settings.getSeekStepSeconds();
+                    playerController.seekBySeconds(step);
+                    showSilentStatusPill(getString(R.string.player_seek_forward, step));
+                    return true;
+                }
+                if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN
+                        || code == KeyEvent.KEYCODE_MENU) {
+                    showOsd();
+                    return true;
+                }
+            } else {
+                resetOsdAutoHide();
+                if (osdSeekBar.isFocused()
+                        && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                    int delta = (code == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1) * settings.getSeekStepSeconds();
+                    playerController.seekBySeconds(delta);
+                    updatePlayerProgressUi();
+                    return true;
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    private void showSilentStatusPill(String text) {
+        silentStatusPill.setText(text);
+        silentStatusPill.setVisibility(View.VISIBLE);
+        mainHandler.removeCallbacks(hideSilentPillRunnable);
+        mainHandler.postDelayed(hideSilentPillRunnable, 1200);
+    }
+
+    private void showOsd() {
+        osdContainer.setVisibility(View.VISIBLE);
+        pillPlayPause.setImageResource(
+                playerController.getExoPlayer().isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);
+        updatePlayerProgressUi();
+        pillPlayPause.requestFocus();
+        resetOsdAutoHide();
+    }
+
+    private void hideOsd() {
+        mainHandler.removeCallbacks(hideOsdRunnable);
+        osdContainer.setVisibility(View.GONE);
+        playerOverlay.requestFocus();
+    }
+
+    private void resetOsdAutoHide() {
+        mainHandler.removeCallbacks(hideOsdRunnable);
+        if (playerRightDrawer.getVisibility() != View.VISIBLE) {
+            mainHandler.postDelayed(hideOsdRunnable, settings.getOsdAutoHideMs());
+        }
+    }
+
+    private void updatePlayerProgressUi() {
+        if (playerOverlay.getVisibility() != View.VISIBLE || isSeekingFromBar) {
+            return;
+        }
+        long pos = Math.max(0L, playerController.getExoPlayer().getCurrentPosition());
+        long dur = Math.max(0L, playerController.getExoPlayer().getDuration());
+        String currentText = YouTubeExtractorService.formatDuration(pos / 1000L);
+        osdTimeCurrent.setText(currentText.isEmpty() ? "0:00" : currentText);
+        if (dur > 0) {
+            String totalText = YouTubeExtractorService.formatDuration(dur / 1000L);
+            osdTimeTotal.setText(totalText.isEmpty() ? "0:00" : totalText);
+            int progress = (int) ((pos * 1000L) / dur);
+            osdSeekBar.setProgress(Math.max(0, Math.min(1000, progress)));
+        } else {
+            osdSeekBar.setProgress(0);
+        }
+    }
+
+    private enum DrawerMode {
+        QUALITY,
+        SPEED,
+        CAPTIONS,
+        CHAPTERS,
+        STATS
+    }
+
+    private DrawerMode activeDrawerMode = DrawerMode.QUALITY;
+
+    private void openQualityDrawer() {
+        PlaybackInfo info = playerController.getCurrentPlaybackInfo();
+        if (info == null) {
+            return;
+        }
+        activeDrawerMode = DrawerMode.QUALITY;
+        drawerTitle.setText(R.string.drawer_quality_title);
+        drawerStatsBody.setVisibility(View.GONE);
+        drawerOptionsRecycler.setVisibility(View.VISIBLE);
+
+        StreamSelector.SelectedStreams selected = playerController.getCurrentSelection();
+        List<DrawerOptionAdapter.OptionItem> options = new ArrayList<>();
+        options.add(new DrawerOptionAdapter.OptionItem(
+                getString(R.string.drawer_quality_auto), false, null));
+        for (StreamVariant v : StreamSelector.getSelectableVideoQualities(info)) {
+            boolean isActive = selected != null && selected.video != null && selected.video.getItag() == v.getItag();
+            options.add(new DrawerOptionAdapter.OptionItem(v.getDisplayLabel(), isActive, v));
+        }
+        drawerOptionAdapter.submitList(options);
+        openRightDrawer();
+    }
+
+    private void openSpeedDrawer() {
+        activeDrawerMode = DrawerMode.SPEED;
+        drawerTitle.setText(R.string.drawer_speed_title);
+        drawerStatsBody.setVisibility(View.GONE);
+        drawerOptionsRecycler.setVisibility(View.VISIBLE);
+
+        float[] speeds = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f};
+        List<DrawerOptionAdapter.OptionItem> options = new ArrayList<>();
+        for (float s : speeds) {
+            boolean active = Math.abs(playerController.getCurrentSpeed() - s) < 0.01f;
+            options.add(new DrawerOptionAdapter.OptionItem(s + "x", active, s));
+        }
+        drawerOptionAdapter.submitList(options);
+        openRightDrawer();
+    }
+
+    private void openCaptionsDrawer() {
+        PlaybackInfo info = playerController.getCurrentPlaybackInfo();
+        if (info == null) {
+            return;
+        }
+        activeDrawerMode = DrawerMode.CAPTIONS;
+        drawerTitle.setText(R.string.drawer_captions_title);
+        drawerStatsBody.setVisibility(View.GONE);
+        drawerOptionsRecycler.setVisibility(View.VISIBLE);
+
+        SubtitleTrack active = playerController.getCurrentSubtitle();
+        List<DrawerOptionAdapter.OptionItem> options = new ArrayList<>();
+        options.add(new DrawerOptionAdapter.OptionItem(getString(R.string.drawer_captions_off), active == null, null));
+        for (SubtitleTrack st : info.getSubtitles()) {
+            boolean isCurrent = active != null && active.getUrl().equals(st.getUrl());
+            String label = st.getDisplayName() != null && !st.getDisplayName().isEmpty()
+                    ? st.getDisplayName() : st.getLanguageCode();
+            options.add(new DrawerOptionAdapter.OptionItem(label, isCurrent, st));
+        }
+        drawerOptionAdapter.submitList(options);
+        openRightDrawer();
+    }
+
+    private void openChaptersDrawer() {
+        PlaybackInfo info = playerController.getCurrentPlaybackInfo();
+        if (info == null) {
+            return;
+        }
+        activeDrawerMode = DrawerMode.CHAPTERS;
+        drawerTitle.setText(R.string.drawer_chapters_title);
+        if (info.getChapters() == null || info.getChapters().isEmpty()) {
+            drawerStatsBody.setVisibility(View.VISIBLE);
+            drawerStatsBody.setText(R.string.drawer_chapters_empty);
+            drawerOptionsRecycler.setVisibility(View.GONE);
+        } else {
+            drawerStatsBody.setVisibility(View.GONE);
+            drawerOptionsRecycler.setVisibility(View.VISIBLE);
+            List<DrawerOptionAdapter.OptionItem> options = new ArrayList<>();
+            for (VideoChapter ch : info.getChapters()) {
+                String label = YouTubeExtractorService.formatDuration(ch.getStartMs() / 1000L)
+                        + "  ·  " + ch.getTitle();
+                options.add(new DrawerOptionAdapter.OptionItem(label, false, ch));
+            }
+            drawerOptionAdapter.submitList(options);
+        }
+        openRightDrawer();
+    }
+
+    private void openStatsDrawer() {
+        PlaybackInfo info = playerController.getCurrentPlaybackInfo();
+        if (info == null) {
+            return;
+        }
+        activeDrawerMode = DrawerMode.STATS;
+        drawerTitle.setText(R.string.drawer_stats_title);
+        drawerOptionsRecycler.setVisibility(View.GONE);
+        drawerStatsBody.setVisibility(View.VISIBLE);
+
+        StreamSelector.SelectedStreams sel = playerController.getCurrentSelection();
+        String videoLabel = sel != null && sel.video != null ? sel.video.getDisplayLabel() : "-";
+        String audioLabel = sel != null && sel.audio != null ? sel.audio.getDisplayLabel() : "-";
+        drawerStatsBody.setText(getString(
+                R.string.drawer_stats_format,
+                info.getVideoId(),
+                videoLabel,
+                audioLabel,
+                String.valueOf(playerController.getCurrentSpeed())
+        ));
+        openRightDrawer();
+    }
+
+    private void openRightDrawer() {
+        mainHandler.removeCallbacks(hideOsdRunnable);
+        playerRightDrawer.setVisibility(View.VISIBLE);
+        if (drawerOptionsRecycler.getVisibility() == View.VISIBLE && drawerOptionAdapter.getItemCount() > 0) {
+            drawerOptionsRecycler.requestFocus();
+        } else {
+            btnCloseDrawer.requestFocus();
+        }
+    }
+
+    private void closeRightDrawer() {
+        playerRightDrawer.setVisibility(View.GONE);
+        pillQuality.requestFocus();
+        resetOsdAutoHide();
+    }
+
+    private void handleDrawerOptionClick(DrawerOptionAdapter.OptionItem item) {
+        if (activeDrawerMode == DrawerMode.QUALITY) {
+            if (item.payload instanceof StreamVariant) {
+                playerController.switchQuality((StreamVariant) item.payload, settings);
+            } else {
+                PlaybackInfo info = playerController.getCurrentPlaybackInfo();
+                if (info != null) {
+                    long pos = playerController.getExoPlayer().getCurrentPosition();
+                    playerController.play(info, settings, null, playerController.getCurrentSubtitle(), pos);
+                }
+            }
+        } else if (activeDrawerMode == DrawerMode.SPEED && item.payload instanceof Float) {
+            playerController.setSpeed((Float) item.payload);
+        } else if (activeDrawerMode == DrawerMode.CAPTIONS) {
+            SubtitleTrack track = item.payload instanceof SubtitleTrack ? (SubtitleTrack) item.payload : null;
+            playerController.switchSubtitle(track, settings);
+        } else if (activeDrawerMode == DrawerMode.CHAPTERS && item.payload instanceof VideoChapter) {
+            playerController.seekToMs(((VideoChapter) item.payload).getStartMs());
+        }
+        closeRightDrawer();
+    }
+
+    private List<SettingCategoryAdapter.CategoryItem> buildSettingCategories() {
+        return Arrays.asList(
+                new SettingCategoryAdapter.CategoryItem(
+                        "controls", getString(R.string.settings_cat_controls), "controls".equals(activeSettingsCategory)),
+                new SettingCategoryAdapter.CategoryItem(
+                        "video", getString(R.string.settings_cat_video), "video".equals(activeSettingsCategory)),
+                new SettingCategoryAdapter.CategoryItem(
+                        "player", getString(R.string.settings_cat_player), "player".equals(activeSettingsCategory)),
+                new SettingCategoryAdapter.CategoryItem(
+                        "interface", getString(R.string.settings_cat_interface), "interface".equals(activeSettingsCategory))
+        );
+    }
+
+    private void refreshSettingsRows() {
+        String on = getString(R.string.state_on);
+        String off = getString(R.string.state_off);
+        List<SettingsAdapter.SettingRow> rows = new ArrayList<>();
+        switch (activeSettingsCategory) {
+            case "controls":
+                rows.add(new SettingsAdapter.SettingRow(
+                        "silent_ok",
+                        getString(R.string.setting_silent_ok_title),
+                        getString(R.string.setting_silent_ok_desc),
+                        settings.isSilentOkPause() ? on : off
+                ));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "seek_step",
+                        getString(R.string.setting_seek_step_title),
+                        "",
+                        getString(R.string.setting_seek_step_value, settings.getSeekStepSeconds())
+                ));
+                break;
+            case "video":
+                rows.add(new SettingsAdapter.SettingRow(
+                        "max_quality",
+                        getString(R.string.setting_max_quality_title),
+                        "",
+                        settings.getPreferredMaxHeight() + "p"
+                ));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "codec",
+                        getString(R.string.setting_codec_title),
+                        "",
+                        PlayerSettings.CODEC_AUTO.equals(settings.getPreferredCodec())
+                                ? getString(R.string.setting_codec_auto)
+                                : settings.getPreferredCodec().toUpperCase(Locale.ROOT)
+                ));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "speed",
+                        getString(R.string.setting_speed_title),
+                        "",
+                        settings.getDefaultSpeed() + "x"
+                ));
+                break;
+            case "player":
+                rows.add(new SettingsAdapter.SettingRow(
+                        "autoplay",
+                        getString(R.string.setting_autoplay_title),
+                        getString(R.string.setting_autoplay_desc),
+                        settings.isAutoPlayNext() ? on : off
+                ));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "back_pip",
+                        getString(R.string.setting_back_pip_title),
+                        getString(R.string.setting_back_pip_desc),
+                        settings.isBackEntersPip() ? on : off
+                ));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "pip_corner",
+                        getString(R.string.setting_pip_corner_title),
+                        "",
+                        getPipCornerLabel(settings.getPipCorner())
+                ));
+                break;
+            case "interface":
+                rows.add(new SettingsAdapter.SettingRow(
+                        "hide_shorts",
+                        getString(R.string.setting_hide_shorts_title),
+                        getString(R.string.setting_hide_shorts_desc),
+                        settings.isHideShorts() ? on : off
+                ));
+                break;
+        }
+        settingsAdapter.submitList(rows);
+    }
+
+    private String getPipCornerLabel(int corner) {
+        switch (corner) {
+            case PlayerSettings.PIP_BOTTOM_LEFT:
+                return getString(R.string.pip_corner_bottom_left);
+            case PlayerSettings.PIP_TOP_LEFT:
+                return getString(R.string.pip_corner_top_left);
+            case PlayerSettings.PIP_TOP_RIGHT:
+                return getString(R.string.pip_corner_top_right);
+            case PlayerSettings.PIP_BOTTOM_RIGHT:
+            default:
+                return getString(R.string.pip_corner_bottom_right);
+        }
+    }
+
+    private void handleSettingRowClick(SettingsAdapter.SettingRow row) {
+        switch (row.id) {
+            case "silent_ok":
+                settings.setSilentOkPause(!settings.isSilentOkPause());
+                break;
+            case "seek_step": {
+                int[] steps = {5, 10, 15, 30};
+                settings.setSeekStepSeconds(nextIntInCycle(steps, settings.getSeekStepSeconds()));
+                break;
+            }
+            case "max_quality": {
+                int[] heights = {2160, 1440, 1080, 720};
+                settings.setPreferredMaxHeight(nextIntInCycle(heights, settings.getPreferredMaxHeight()));
+                break;
+            }
+            case "codec": {
+                String[] codecs = {
+                        PlayerSettings.CODEC_AUTO,
+                        PlayerSettings.CODEC_AV1,
+                        PlayerSettings.CODEC_VP9,
+                        PlayerSettings.CODEC_H264
+                };
+                int idx = Arrays.asList(codecs).indexOf(settings.getPreferredCodec());
+                settings.setPreferredCodec(codecs[(idx + 1) % codecs.length]);
+                break;
+            }
+            case "speed": {
+                float[] speeds = {0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
+                int nextIdx = 0;
+                for (int i = 0; i < speeds.length; i++) {
+                    if (Math.abs(speeds[i] - settings.getDefaultSpeed()) < 0.01f) {
+                        nextIdx = (i + 1) % speeds.length;
+                        break;
+                    }
+                }
+                settings.setDefaultSpeed(speeds[nextIdx]);
+                break;
+            }
+            case "hide_shorts":
+                settings.setHideShorts(!settings.isHideShorts());
+                break;
+            case "autoplay":
+                settings.setAutoPlayNext(!settings.isAutoPlayNext());
+                break;
+            case "back_pip":
+                settings.setBackEntersPip(!settings.isBackEntersPip());
+                break;
+            case "pip_corner":
+                settings.setPipCorner(settings.getPipCorner() + 1);
+                applyPipCorner(settings.getPipCorner());
+                break;
+        }
+        settingsRepository.save(settings);
+        refreshSettingsRows();
+    }
+
+    private static int nextIntInCycle(int[] values, int current) {
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == current) {
+                return values[(i + 1) % values.length];
+            }
+        }
+        return values[0];
+    }
+
+    private List<ShelfSection> filterShelves(List<ShelfSection> raw) {
+        if (!settings.isHideShorts() || raw == null) {
+            return raw == null ? new ArrayList<>() : raw;
+        }
+        List<ShelfSection> out = new ArrayList<>();
+        for (ShelfSection s : raw) {
+            List<MediaItem> filtered = filterItems(s.getItems());
+            if (!filtered.isEmpty()) {
+                ShelfSection copy = new ShelfSection(s.getTitle(), filtered);
+                copy.setSquareCards(s.isSquareCards());
+                copy.setBrowseId(s.getBrowseId());
+                out.add(copy);
+            }
+        }
+        return out;
+    }
+
+    private List<MediaItem> filterItems(List<MediaItem> raw) {
+        if (raw == null) {
+            return new ArrayList<>();
+        }
+        if (!settings.isHideShorts()) {
+            return raw;
+        }
+        List<MediaItem> out = new ArrayList<>();
+        for (MediaItem item : raw) {
+            if (!item.isShortForm()) {
+                out.add(item);
+            }
+        }
+        return out;
+    }
+
+    private String buildPlayerMeta(PlaybackInfo info) {
+        StringBuilder sb = new StringBuilder();
+        if (info.getChannelName() != null) {
+            sb.append(info.getChannelName());
+        }
+        String views = YouTubeExtractorService.formatViewCount(info.getViewCount());
+        if (!views.isEmpty()) {
+            sb.append(" · ").append(views);
+        }
+        return sb.toString();
+    }
+
+    private void disableChangeAnimations(RecyclerView recyclerView) {
+        if (recyclerView != null && recyclerView.getItemAnimator() instanceof SimpleItemAnimator) {
+            ((SimpleItemAnimator) recyclerView.getItemAnimator()).setSupportsChangeAnimations(false);
+        }
+    }
+
+    private void showBrowseLoading() {
+        shelvesRecyclerView.setVisibility(View.GONE);
+        shelfAdapter.submitList(new ArrayList<>());
+        browseStatusContainer.setVisibility(View.GONE);
+        browseSkeletonView.setVisibility(View.VISIBLE);
+        btnRetryBrowse.setVisibility(View.GONE);
+    }
+
+    private void showBrowseMessage(String message, boolean showRetry) {
+        shelvesRecyclerView.setVisibility(View.GONE);
+        shelfAdapter.submitList(new ArrayList<>());
+        browseSkeletonView.setVisibility(View.GONE);
+        browseStatusContainer.setVisibility(View.VISIBLE);
+        browseProgress.setVisibility(View.GONE);
+        browseStatusText.setText(message);
+        btnRetryBrowse.setVisibility(showRetry ? View.VISIBLE : View.GONE);
+        if (showRetry) {
+            chipsRecyclerView.setNextFocusDownId(R.id.btnRetryBrowse);
+            btnRetryBrowse.setNextFocusUpId(R.id.chipsRecyclerView);
+        }
+    }
+
+    private void hideBrowseStatus() {
+        browseSkeletonView.setVisibility(View.GONE);
+        browseStatusContainer.setVisibility(View.GONE);
+        shelvesRecyclerView.setVisibility(View.VISIBLE);
+        chipsRecyclerView.setNextFocusDownId(R.id.shelvesRecyclerView);
+    }
+
+    private void attachPillFocusTextContrast(Button... buttons) {
+        for (Button btn : buttons) {
+            if (btn == null) {
+                continue;
+            }
+            btn.setOnFocusChangeListener((v, hasFocus) -> btn.setTextColor(ContextCompat.getColor(
+                    this, hasFocus ? R.color.yt_chip_selected_text : R.color.yt_text_primary)));
+        }
+    }
+
+    private void attachCircleIconFocusContrast(ImageButton... buttons) {
+        for (ImageButton btn : buttons) {
+            if (btn == null) {
+                continue;
+            }
+            btn.setOnFocusChangeListener((v, hasFocus) -> btn.setColorFilter(ContextCompat.getColor(
+                    this, hasFocus ? R.color.yt_chip_selected_text : R.color.yt_text_primary)));
+        }
+    }
+
+    private void attachOsdButtonHintAndContrast(ImageButton btn, String label) {
+        if (btn == null) {
+            return;
+        }
+        btn.setOnFocusChangeListener((v, hasFocus) -> {
+            btn.setColorFilter(ContextCompat.getColor(
+                    this, hasFocus ? R.color.yt_chip_selected_text : R.color.yt_text_primary));
+            if (osdActionHint != null) {
+                if (hasFocus) {
+                    osdActionHint.setText(label);
+                    osdActionHint.setVisibility(View.VISIBLE);
+                } else {
+                    mainHandler.post(() -> {
+                        if (getCurrentFocus() == null || !isOsdActionButton(getCurrentFocus())) {
+                            osdActionHint.setVisibility(View.INVISIBLE);
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    private boolean isOsdActionButton(View v) {
+        return v == pillPip || v == pillChapters || v == pillPrev || v == pillPlayPause
+                || v == pillNext || v == pillQuality || v == pillSpeed || v == pillCaptions || v == pillStats;
+    }
+
+    private int dpToPx(int dp) {
+        return Math.round(dp * getResources().getDisplayMetrics().density);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (playerController != null) {
+            playerController.pause();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null);
+        executor.shutdownNow();
+        if (playerController != null) {
+            playerController.release();
+        }
+        super.onDestroy();
+    }
+}
