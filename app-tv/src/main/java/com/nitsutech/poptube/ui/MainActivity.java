@@ -4157,12 +4157,17 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         boolean hasQueue = !mixQueueManager.getQueueSnapshot().isEmpty();
+        float density = getResources().getDisplayMetrics().density;
+        int topPad = Math.round(6f * density);
         if (settings.isOsdShelvesGridMode() && !hasQueue) {
+            int sidePad = Math.round(36f * density);
+            osdShelvesRecycler.setPadding(sidePad, topPad, sidePad, 0);
             if (osdShelvesRecycler.getAdapter() != osdRelatedGridAdapter) {
                 osdShelvesRecycler.setLayoutManager(new GridLayoutManager(this, 3));
                 osdShelvesRecycler.setAdapter(osdRelatedGridAdapter);
             }
         } else {
+            osdShelvesRecycler.setPadding(0, topPad, 0, 0);
             if (osdShelvesRecycler.getAdapter() != osdShelfAdapter) {
                 osdShelvesRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
                 osdShelvesRecycler.setAdapter(osdShelfAdapter);
