@@ -1615,6 +1615,7 @@ public class MainActivity extends AppCompatActivity {
                 break;
             case SETTINGS:
                 settingsContainer.setVisibility(View.VISIBLE);
+                railSettings.setNextFocusRightId(R.id.settingsCategoriesRecycler);
                 settingCategoryAdapter.submitList(buildSettingCategories());
                 refreshSettingsRows();
                 if (focusContent) {
@@ -2731,6 +2732,9 @@ public class MainActivity extends AppCompatActivity {
         if (event.getAction() == KeyEvent.ACTION_DOWN
                 && (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN
                 || event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP)) {
+            if (handleNavRailVerticalDpad(event.getKeyCode())) {
+                return true;
+            }
             if (shouldBlockVerticalListBoundary(event.getKeyCode())) {
                 return true;
             }
@@ -2784,6 +2788,58 @@ public class MainActivity extends AppCompatActivity {
         if (target != null && target.getVisibility() == View.VISIBLE) {
             target.requestFocus();
         }
+    }
+
+    private boolean handleNavRailVerticalDpad(int keyCode) {
+        if (navRail == null || navRail.getVisibility() != View.VISIBLE) {
+            return false;
+        }
+        View focused = getCurrentFocus();
+        if (focused == null || !isDescendantOf(focused, navRail)) {
+            return false;
+        }
+        List<View> ordered = new ArrayList<>();
+        if (railAccount != null && railAccount.getVisibility() == View.VISIBLE) {
+            ordered.add(railAccount);
+        }
+        if (railDynamicGroup != null) {
+            for (int i = 0; i < railDynamicGroup.getChildCount(); i++) {
+                View child = railDynamicGroup.getChildAt(i);
+                if (child != null && child.getVisibility() == View.VISIBLE && child.isFocusable()) {
+                    ordered.add(child);
+                }
+            }
+        }
+        if (railNowPlaying != null && railNowPlaying.getVisibility() == View.VISIBLE) {
+            ordered.add(railNowPlaying);
+        }
+        if (railSettings != null && railSettings.getVisibility() == View.VISIBLE) {
+            ordered.add(railSettings);
+        }
+        int idx = -1;
+        for (int i = 0; i < ordered.size(); i++) {
+            View item = ordered.get(i);
+            if (focused == item || isDescendantOf(focused, item)) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx < 0) {
+            return false;
+        }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+            if (idx > 0) {
+                ordered.get(idx - 1).requestFocus();
+            }
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+            if (idx < ordered.size() - 1) {
+                ordered.get(idx + 1).requestFocus();
+            }
+            return true;
+        }
+        return false;
     }
 
     private boolean handleContentLeftToActiveRail() {
