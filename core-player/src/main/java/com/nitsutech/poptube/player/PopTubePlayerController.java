@@ -385,16 +385,66 @@ public class PopTubePlayerController {
         if (playerView == null || playerView.getSubtitleView() == null) {
             return;
         }
-        int bgColor = Color.argb(settings.getSubtitleBgAlpha(), 0, 0, 0);
+        int baseText = settings.getSubtitleTextColor();
+        int textColor = Color.argb(
+                settings.getSubtitleTextAlpha(),
+                Color.red(baseText),
+                Color.green(baseText),
+                Color.blue(baseText));
+        int baseBg = settings.getSubtitleBgColor();
+        int bgColor = Color.argb(
+                settings.getSubtitleBgAlpha(),
+                Color.red(baseBg),
+                Color.green(baseBg),
+                Color.blue(baseBg));
+        int edgeType = resolveEdgeType(settings.getSubtitleEdgeStyle());
+        Typeface typeface = resolveSubtitleTypeface(settings.getSubtitleFontFamily());
         CaptionStyleCompat style = new CaptionStyleCompat(
-                Color.WHITE,
+                textColor,
                 bgColor,
                 Color.TRANSPARENT,
-                CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
-                Color.BLACK,
-                Typeface.DEFAULT_BOLD);
+                edgeType,
+                settings.getSubtitleEdgeColor(),
+                typeface);
+        playerView.getSubtitleView().setApplyEmbeddedStyles(false);
         playerView.getSubtitleView().setStyle(style);
         playerView.getSubtitleView().setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, settings.getSubtitleFontSizeSp());
+        playerView.getSubtitleView().setBottomPaddingFraction(settings.getSubtitleBottomPaddingFraction());
+    }
+
+    private static int resolveEdgeType(String edgeStyle) {
+        if (PlayerSettings.SUB_EDGE_NONE.equals(edgeStyle)) {
+            return CaptionStyleCompat.EDGE_TYPE_NONE;
+        }
+        if (PlayerSettings.SUB_EDGE_OUTLINE.equals(edgeStyle)) {
+            return CaptionStyleCompat.EDGE_TYPE_OUTLINE;
+        }
+        if (PlayerSettings.SUB_EDGE_RAISED.equals(edgeStyle)) {
+            return CaptionStyleCompat.EDGE_TYPE_RAISED;
+        }
+        if (PlayerSettings.SUB_EDGE_DEPRESSED.equals(edgeStyle)) {
+            return CaptionStyleCompat.EDGE_TYPE_DEPRESSED;
+        }
+        return CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW;
+    }
+
+    private static Typeface resolveSubtitleTypeface(String fontFamily) {
+        if (PlayerSettings.SUB_FONT_SANS.equals(fontFamily)) {
+            return Typeface.SANS_SERIF;
+        }
+        if (PlayerSettings.SUB_FONT_SERIF.equals(fontFamily)) {
+            return Typeface.SERIF;
+        }
+        if (PlayerSettings.SUB_FONT_SERIF_BOLD.equals(fontFamily)) {
+            return Typeface.create(Typeface.SERIF, Typeface.BOLD);
+        }
+        if (PlayerSettings.SUB_FONT_MONO.equals(fontFamily)) {
+            return Typeface.MONOSPACE;
+        }
+        if (PlayerSettings.SUB_FONT_CASUAL.equals(fontFamily)) {
+            return Typeface.create("casual", Typeface.NORMAL);
+        }
+        return Typeface.DEFAULT_BOLD;
     }
 
     public float getCurrentSpeed() {

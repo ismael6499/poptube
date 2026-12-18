@@ -32,8 +32,8 @@ android {
         applicationId "com.nitsutech.poptube"
         minSdk 28
         targetSdk 34
-        versionCode 20
-        versionName "1.1.0"
+        versionCode 21
+        versionName "1.2.0"
         buildConfigField "String", "OAUTH_CLIENT_ID", "\"${loadEnvOAuth('POPTUBE_OAUTH_CLIENT_ID')}\""
         buildConfigField "String", "OAUTH_CLIENT_SECRET", "\"${loadEnvOAuth('POPTUBE_OAUTH_CLIENT_SECRET')}\""
     }
@@ -62,6 +62,9 @@ android {
 
 dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.4'
+
+    debugImplementation 'com.nitsutech:tv-debug-bridge:0.1.0'
+    releaseImplementation 'com.nitsutech:tv-debug-bridge-noop:0.1.0'
 
     implementation project(':core-model')
     implementation project(':core-innertube')

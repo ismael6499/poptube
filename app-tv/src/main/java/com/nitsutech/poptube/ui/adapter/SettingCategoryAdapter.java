@@ -55,6 +55,22 @@ public class SettingCategoryAdapter extends RecyclerView.Adapter<SettingCategory
         notifyDataSetChanged();
     }
 
+    public int getSelectedIndex() {
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).selected) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    public CategoryItem getItem(int position) {
+        if (position < 0 || position >= items.size()) {
+            return null;
+        }
+        return items.get(position);
+    }
+
     public void selectIndex(int index) {
         for (int i = 0; i < items.size(); i++) {
             boolean next = (i == index);

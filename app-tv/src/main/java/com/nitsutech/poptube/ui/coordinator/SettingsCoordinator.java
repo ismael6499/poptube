@@ -101,6 +101,11 @@ public class SettingsCoordinator {
                         "",
                         context.getString(R.string.setting_seek_step_value, settings.getSeekStepSeconds())));
                 rows.add(new SettingsAdapter.SettingRow(
+                        "seek_preview_confirm",
+                        context.getString(R.string.setting_seek_preview_title),
+                        context.getString(R.string.setting_seek_preview_desc),
+                        settings.isSeekPreviewConfirmEnabled() ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
                         "seek_remap",
                         context.getString(R.string.setting_seek_remap_title),
                         context.getString(R.string.setting_seek_remap_desc),
@@ -231,15 +236,55 @@ public class SettingsCoordinator {
 
             case "subtitles":
                 rows.add(new SettingsAdapter.SettingRow(
+                        "sub_auto_translate",
+                        context.getString(R.string.setting_sub_translate_title),
+                        context.getString(R.string.setting_sub_translate_desc),
+                        getSubTranslateLabel(settings.getSubtitleAutoTranslateLang())));
+                rows.add(new SettingsAdapter.SettingRow(
                         "sub_size",
                         context.getString(R.string.setting_sub_size_title),
                         "",
                         Math.round(settings.getSubtitleFontSizeSp()) + " sp"));
                 rows.add(new SettingsAdapter.SettingRow(
+                        "sub_bottom",
+                        context.getString(R.string.setting_sub_bottom_title),
+                        "",
+                        Math.round(settings.getSubtitleBottomPaddingFraction() * 100f) + "%"));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "sub_text_color",
+                        context.getString(R.string.setting_sub_text_color_title),
+                        "",
+                        getSubColorLabel(settings.getSubtitleTextColor())));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "sub_text_alpha",
+                        context.getString(R.string.setting_sub_text_alpha_title),
+                        "",
+                        Math.round((settings.getSubtitleTextAlpha() / 255f) * 100f) + "%"));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "sub_bg_color",
+                        context.getString(R.string.setting_sub_bg_color_title),
+                        "",
+                        getSubColorLabel(settings.getSubtitleBgColor())));
+                rows.add(new SettingsAdapter.SettingRow(
                         "sub_bg",
                         context.getString(R.string.setting_sub_bg_title),
                         "",
                         Math.round((settings.getSubtitleBgAlpha() / 255f) * 100f) + "%"));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "sub_edge_style",
+                        context.getString(R.string.setting_sub_edge_style_title),
+                        "",
+                        getSubEdgeStyleLabel(settings.getSubtitleEdgeStyle())));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "sub_edge_color",
+                        context.getString(R.string.setting_sub_edge_color_title),
+                        "",
+                        getSubColorLabel(settings.getSubtitleEdgeColor())));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "sub_font",
+                        context.getString(R.string.setting_sub_font_title),
+                        "",
+                        getSubFontLabel(settings.getSubtitleFontFamily())));
                 break;
 
             case "casting":
@@ -336,6 +381,9 @@ public class SettingsCoordinator {
                 settings.setSeekStepSeconds(nextIntInCycle(steps, settings.getSeekStepSeconds()));
                 break;
             }
+            case "seek_preview_confirm":
+                settings.setSeekPreviewConfirmEnabled(!settings.isSeekPreviewConfirmEnabled());
+                break;
             case "seek_remap":
                 settings.setSeekBackKeyAction((settings.getSeekBackKeyAction() + 1) % 2);
                 break;
@@ -462,15 +510,80 @@ public class SettingsCoordinator {
             case "save_search":
                 settings.setSaveSearchHistoryLocally(!settings.isSaveSearchHistoryLocally());
                 break;
+            case "sub_auto_translate": {
+                String[] langs = {"", "es", "en", "pt"};
+                int idx = Arrays.asList(langs).indexOf(settings.getSubtitleAutoTranslateLang());
+                settings.setSubtitleAutoTranslateLang(langs[(idx + 1) % langs.length]);
+                break;
+            }
             case "sub_size": {
-                int[] sizes = {18, 22, 26, 32};
+                int[] sizes = {14, 18, 22, 26, 30, 36, 42};
                 settings.setSubtitleFontSizeSp(nextIntInCycle(sizes, Math.round(settings.getSubtitleFontSizeSp())));
                 host.onSubtitlesStyleChanged();
                 break;
             }
+            case "sub_bottom": {
+                int[] pcts = {4, 8, 14, 20, 28};
+                int curPct = Math.round(settings.getSubtitleBottomPaddingFraction() * 100f);
+                int nextPct = nextIntInCycle(pcts, curPct);
+                settings.setSubtitleBottomPaddingFraction(nextPct / 100f);
+                host.onSubtitlesStyleChanged();
+                break;
+            }
+            case "sub_text_color": {
+                int[] colors = {0xFFFFFFFF, 0xFFFFEB3B, 0xFF4DD0E1, 0xFF81C784, 0xFFE0E0E0};
+                settings.setSubtitleTextColor(nextIntInCycle(colors, settings.getSubtitleTextColor()));
+                host.onSubtitlesStyleChanged();
+                break;
+            }
+            case "sub_text_alpha": {
+                int[] alphas = {255, 230, 191, 140};
+                settings.setSubtitleTextAlpha(nextIntInCycle(alphas, settings.getSubtitleTextAlpha()));
+                host.onSubtitlesStyleChanged();
+                break;
+            }
+            case "sub_bg_color": {
+                int[] colors = {0xFF000000, 0xFF222222, 0xFF0D1B2A};
+                settings.setSubtitleBgColor(nextIntInCycle(colors, settings.getSubtitleBgColor()));
+                host.onSubtitlesStyleChanged();
+                break;
+            }
             case "sub_bg": {
-                int[] alphas = {0, 120, 160, 220};
+                int[] alphas = {0, 64, 128, 160, 204, 255};
                 settings.setSubtitleBgAlpha(nextIntInCycle(alphas, settings.getSubtitleBgAlpha()));
+                host.onSubtitlesStyleChanged();
+                break;
+            }
+            case "sub_edge_style": {
+                String[] edges = {
+                        PlayerSettings.SUB_EDGE_SHADOW,
+                        PlayerSettings.SUB_EDGE_OUTLINE,
+                        PlayerSettings.SUB_EDGE_RAISED,
+                        PlayerSettings.SUB_EDGE_DEPRESSED,
+                        PlayerSettings.SUB_EDGE_NONE
+                };
+                int idx = Arrays.asList(edges).indexOf(settings.getSubtitleEdgeStyle());
+                settings.setSubtitleEdgeStyle(edges[(idx + 1) % edges.length]);
+                host.onSubtitlesStyleChanged();
+                break;
+            }
+            case "sub_edge_color": {
+                int[] colors = {0xFF000000, 0xFF333333, 0xFFFFFFFF};
+                settings.setSubtitleEdgeColor(nextIntInCycle(colors, settings.getSubtitleEdgeColor()));
+                host.onSubtitlesStyleChanged();
+                break;
+            }
+            case "sub_font": {
+                String[] fonts = {
+                        PlayerSettings.SUB_FONT_SANS_BOLD,
+                        PlayerSettings.SUB_FONT_SANS,
+                        PlayerSettings.SUB_FONT_SERIF,
+                        PlayerSettings.SUB_FONT_SERIF_BOLD,
+                        PlayerSettings.SUB_FONT_MONO,
+                        PlayerSettings.SUB_FONT_CASUAL
+                };
+                int idx = Arrays.asList(fonts).indexOf(settings.getSubtitleFontFamily());
+                settings.setSubtitleFontFamily(fonts[(idx + 1) % fonts.length]);
                 host.onSubtitlesStyleChanged();
                 break;
             }
@@ -672,5 +785,76 @@ public class SettingsCoordinator {
             return context.getString(R.string.tooltip_on_focus);
         }
         return context.getString(R.string.tooltip_off);
+    }
+
+    private String getSubTranslateLabel(String lang) {
+        if ("es".equals(lang)) {
+            return "Español";
+        }
+        if ("en".equals(lang)) {
+            return "English";
+        }
+        if ("pt".equals(lang)) {
+            return "Português";
+        }
+        return context.getString(R.string.state_off);
+    }
+
+    private String getSubColorLabel(int color) {
+        switch (color) {
+            case 0xFFFFEB3B:
+                return context.getString(R.string.sub_color_yellow);
+            case 0xFF4DD0E1:
+                return context.getString(R.string.sub_color_cyan);
+            case 0xFF81C784:
+                return context.getString(R.string.sub_color_green);
+            case 0xFFE0E0E0:
+                return context.getString(R.string.sub_color_light_gray);
+            case 0xFF000000:
+                return context.getString(R.string.sub_color_black);
+            case 0xFF222222:
+            case 0xFF333333:
+                return context.getString(R.string.sub_color_dark_gray);
+            case 0xFF0D1B2A:
+                return context.getString(R.string.sub_color_navy);
+            case 0xFFFFFFFF:
+            default:
+                return context.getString(R.string.sub_color_white);
+        }
+    }
+
+    private String getSubEdgeStyleLabel(String edgeStyle) {
+        if (PlayerSettings.SUB_EDGE_NONE.equals(edgeStyle)) {
+            return context.getString(R.string.sub_edge_none);
+        }
+        if (PlayerSettings.SUB_EDGE_OUTLINE.equals(edgeStyle)) {
+            return context.getString(R.string.sub_edge_outline);
+        }
+        if (PlayerSettings.SUB_EDGE_RAISED.equals(edgeStyle)) {
+            return context.getString(R.string.sub_edge_raised);
+        }
+        if (PlayerSettings.SUB_EDGE_DEPRESSED.equals(edgeStyle)) {
+            return context.getString(R.string.sub_edge_depressed);
+        }
+        return context.getString(R.string.sub_edge_shadow);
+    }
+
+    private String getSubFontLabel(String font) {
+        if (PlayerSettings.SUB_FONT_SANS.equals(font)) {
+            return context.getString(R.string.sub_font_sans);
+        }
+        if (PlayerSettings.SUB_FONT_SERIF.equals(font)) {
+            return context.getString(R.string.sub_font_serif);
+        }
+        if (PlayerSettings.SUB_FONT_SERIF_BOLD.equals(font)) {
+            return context.getString(R.string.sub_font_serif_bold);
+        }
+        if (PlayerSettings.SUB_FONT_MONO.equals(font)) {
+            return context.getString(R.string.sub_font_mono);
+        }
+        if (PlayerSettings.SUB_FONT_CASUAL.equals(font)) {
+            return context.getString(R.string.sub_font_casual);
+        }
+        return context.getString(R.string.sub_font_sans_bold);
     }
 }

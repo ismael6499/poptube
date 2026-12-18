@@ -23,30 +23,65 @@ import okhttp3.Response;
 import okhttp3.ResponseBody;
 
 /**
- * Direct InnerTube {@code ANDROID_VR} player & {@code next} extractor used when primary extraction
- * fails or returns no playable streams.
+ * Direct InnerTube multi-client fallback extractor ({@code ANDROID_VR -> IOS -> TVHTML5_SIMPLY_EMBEDDED_PLAYER})
+ * used when primary extraction fails or ExoPlayer hits HTTP 403 / source errors.
  */
 final class AndroidVrStreamFallback {
 
     private static final String PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
     private static final String NEXT_URL = "https://www.youtube.com/youtubei/v1/next?prettyPrint=false";
     private static final String VR_USER_AGENT =
-            "com.google.android.apps.youtube.vr.oculus/1.56.21 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
+            "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
+    private static final String IOS_USER_AGENT =
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
+    private static final String TV_EMBED_USER_AGENT =
+            "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 TV Safari/537.36";
     private static final MediaType JSON_TYPE = MediaType.parse("application/json; charset=utf-8");
+
+    private enum FallbackProfile {
+        ANDROID_VR,
+        IOS,
+        TV_EMBEDDED
+    }
 
     private final Gson gson = new Gson();
 
     PlaybackInfo fetchPlaybackInfo(String videoId) throws IOException {
         OkHttpClient client = PopTubeDownloader.getInstance().getHttpClient();
+        IOException lastError = null;
+        for (FallbackProfile profile : FallbackProfile.values()) {
+            try {
+                PlaybackInfo candidate = fetchWithProfile(client, videoId, profile);
+                if (hasPlayableStreams(candidate)) {
+                    return candidate;
+                }
+                lastError = new IOException(profile.name() + " returned no playable streams");
+            } catch (IOException e) {
+                lastError = e;
+            }
+        }
+        throw lastError != null ? lastError : new IOException("All InnerTube fallback clients failed");
+    }
 
-        JsonObject playerPayload = buildVrPayload(videoId);
+    private PlaybackInfo fetchWithProfile(
+            OkHttpClient client,
+            String videoId,
+            FallbackProfile profile
+    ) throws IOException {
+        JsonObject playerPayload = buildProfilePayload(videoId, profile);
         playerPayload.addProperty("contentCheckOk", true);
         playerPayload.addProperty("racyCheckOk", true);
 
-        String playerJson = postJson(client, PLAYER_URL, gson.toJson(playerPayload));
+        String ua = userAgentForProfile(profile);
+        String playerJson = postJson(client, PLAYER_URL, gson.toJson(playerPayload), ua);
         JsonObject root = gson.fromJson(playerJson, JsonObject.class);
-        if (root == null || !root.has("streamingData")) {
-            throw new IOException("ANDROID_VR did not return streamingData");
+        if (root == null) {
+            throw new IOException(profile.name() + " returned empty response");
+        }
+        if (!root.has("streamingData")) {
+            String reason = extractPlayabilityReason(root);
+            throw new IOException(profile.name() + " did not return streamingData"
+                    + (reason.isEmpty() ? "" : " (" + reason + ")"));
         }
 
         PlaybackInfo info = new PlaybackInfo();
@@ -104,7 +139,7 @@ final class AndroidVrStreamFallback {
     private List<MediaItem> fetchRelatedItems(OkHttpClient client, String videoId) {
         List<MediaItem> related = new ArrayList<>();
         try {
-            String nextJson = postJson(client, NEXT_URL, gson.toJson(buildWebNextPayload(videoId)));
+            String nextJson = postJson(client, NEXT_URL, gson.toJson(buildWebNextPayload(videoId)), VR_USER_AGENT);
             JsonObject root = gson.fromJson(nextJson, JsonObject.class);
             if (root != null) {
                 collectCompactVideos(root, related, new LinkedHashSet<>());
@@ -238,12 +273,12 @@ final class AndroidVrStreamFallback {
         }
     }
 
-    private String postJson(OkHttpClient client, String url, String bodyJson) throws IOException {
+    private String postJson(OkHttpClient client, String url, String bodyJson, String userAgent) throws IOException {
         Request request = new Request.Builder()
                 .url(url)
                 .post(RequestBody.create(bodyJson, JSON_TYPE))
                 .header("Content-Type", "application/json")
-                .header("User-Agent", VR_USER_AGENT)
+                .header("User-Agent", userAgent)
                 .build();
         try (Response response = client.newCall(request).execute()) {
             ResponseBody body = response.body();
@@ -254,20 +289,73 @@ final class AndroidVrStreamFallback {
         }
     }
 
-    private JsonObject buildVrPayload(String videoId) {
+    private static boolean hasPlayableStreams(PlaybackInfo info) {
+        return info != null && (!info.getVideoOnlyStreams().isEmpty()
+                || !info.getMuxedStreams().isEmpty()
+                || (info.getHlsUrl() != null && !info.getHlsUrl().isEmpty()));
+    }
+
+    private static String extractPlayabilityReason(JsonObject root) {
+        if (root == null || !root.has("playabilityStatus") || !root.get("playabilityStatus").isJsonObject()) {
+            return "";
+        }
+        JsonObject ps = root.getAsJsonObject("playabilityStatus");
+        String status = readString(ps, "status");
+        String reason = readString(ps, "reason");
+        if (!reason.isEmpty()) {
+            return status.isEmpty() ? reason : status + ": " + reason;
+        }
+        return status;
+    }
+
+    private static String userAgentForProfile(FallbackProfile profile) {
+        switch (profile) {
+            case IOS:
+                return IOS_USER_AGENT;
+            case TV_EMBEDDED:
+                return TV_EMBED_USER_AGENT;
+            case ANDROID_VR:
+            default:
+                return VR_USER_AGENT;
+        }
+    }
+
+    private JsonObject buildProfilePayload(String videoId, FallbackProfile profile) {
         JsonObject client = new JsonObject();
-        client.addProperty("clientName", "ANDROID_VR");
-        client.addProperty("clientVersion", "1.56.21");
-        client.addProperty("deviceMake", "Oculus");
-        client.addProperty("deviceModel", "Quest 3");
-        client.addProperty("osName", "Android");
-        client.addProperty("osVersion", "12L");
-        client.addProperty("androidSdkVersion", 32);
+        switch (profile) {
+            case IOS:
+                client.addProperty("clientName", "IOS");
+                client.addProperty("clientVersion", "20.10.4");
+                client.addProperty("deviceMake", "Apple");
+                client.addProperty("deviceModel", "iPhone16,2");
+                client.addProperty("osName", "iPhone");
+                client.addProperty("osVersion", "18.3.2.22D82");
+                break;
+            case TV_EMBEDDED:
+                client.addProperty("clientName", "TVHTML5_SIMPLY_EMBEDDED_PLAYER");
+                client.addProperty("clientVersion", "2.0");
+                break;
+            case ANDROID_VR:
+            default:
+                client.addProperty("clientName", "ANDROID_VR");
+                client.addProperty("clientVersion", "1.60.19");
+                client.addProperty("deviceMake", "Oculus");
+                client.addProperty("deviceModel", "Quest 3");
+                client.addProperty("osName", "Android");
+                client.addProperty("osVersion", "12L");
+                client.addProperty("androidSdkVersion", 32);
+                break;
+        }
         client.addProperty("hl", "en");
         client.addProperty("gl", "US");
 
         JsonObject context = new JsonObject();
         context.add("client", client);
+        if (profile == FallbackProfile.TV_EMBEDDED) {
+            JsonObject thirdParty = new JsonObject();
+            thirdParty.addProperty("embedUrl", "https://www.youtube.com/watch?v=" + videoId);
+            context.add("thirdParty", thirdParty);
+        }
 
         JsonObject payload = new JsonObject();
         payload.add("context", context);

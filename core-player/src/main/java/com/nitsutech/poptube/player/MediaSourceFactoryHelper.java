@@ -41,7 +41,9 @@ public final class MediaSourceFactoryHelper {
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                     + "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
     private static final String VR_USER_AGENT =
-            "com.google.android.apps.youtube.vr.oculus/1.56.21 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
+            "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
+    private static final String IOS_USER_AGENT =
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
 
     private static volatile OkHttpClient sharedHttpClient;
 
@@ -66,7 +68,14 @@ public final class MediaSourceFactoryHelper {
 
     @NonNull
     public static DataSource.Factory createDataSourceFactory(@NonNull Context context, @Nullable String sampleUrl) {
-        String ua = (sampleUrl != null && sampleUrl.contains("c=ANDROID_VR")) ? VR_USER_AGENT : USER_AGENT;
+        String ua = USER_AGENT;
+        if (sampleUrl != null) {
+            if (sampleUrl.contains("c=ANDROID_VR")) {
+                ua = VR_USER_AGENT;
+            } else if (sampleUrl.contains("c=IOS")) {
+                ua = IOS_USER_AGENT;
+            }
+        }
         OkHttpDataSource.Factory httpFactory = new OkHttpDataSource.Factory(getHttpClient()).setUserAgent(ua);
         return new DefaultDataSource.Factory(context.getApplicationContext(), httpFactory);
     }

@@ -118,6 +118,7 @@ public class PlayerSettings implements Serializable {
     private String voiceSearchLanguage = VOICE_LANG_ES;
     private int osdAutoHideMs = 4000;
     private int seekStepSeconds = 10;
+    private boolean seekPreviewConfirmEnabled = false;
     private int preferredMaxHeight = 2160;
     private String preferredCodec = CODEC_AUTO;
     private float defaultSpeed = 1.0f;
@@ -132,8 +133,29 @@ public class PlayerSettings implements Serializable {
     private boolean returnDislikeEnabled = true;
     private boolean afrEnabled = false;
     private int afrPauseMs = 0;
+    public static final String SUB_EDGE_NONE = "none";
+    public static final String SUB_EDGE_OUTLINE = "outline";
+    public static final String SUB_EDGE_SHADOW = "shadow";
+    public static final String SUB_EDGE_RAISED = "raised";
+    public static final String SUB_EDGE_DEPRESSED = "depressed";
+
+    public static final String SUB_FONT_SANS_BOLD = "sans_bold";
+    public static final String SUB_FONT_SANS = "sans";
+    public static final String SUB_FONT_SERIF = "serif";
+    public static final String SUB_FONT_SERIF_BOLD = "serif_bold";
+    public static final String SUB_FONT_MONO = "monospace";
+    public static final String SUB_FONT_CASUAL = "casual";
+
     private float subtitleFontSizeSp = 22f;
+    private float subtitleBottomPaddingFraction = 0.08f;
+    private int subtitleTextColor = 0xFFFFFFFF;
+    private int subtitleTextAlpha = 255;
+    private int subtitleBgColor = 0xFF000000;
     private int subtitleBgAlpha = 160;
+    private String subtitleEdgeStyle = SUB_EDGE_SHADOW;
+    private int subtitleEdgeColor = 0xFF000000;
+    private String subtitleFontFamily = SUB_FONT_SANS_BOLD;
+    private String subtitleAutoTranslateLang = "";
     private boolean hideMixesOnHome = false;
     private boolean hideBreakingNews = false;
     private int seekBackKeyAction = 0; // 0 = seek step, 1 = prev/restart
@@ -177,6 +199,14 @@ public class PlayerSettings implements Serializable {
 
     public void setSeekStepSeconds(int seekStepSeconds) {
         this.seekStepSeconds = Math.max(3, seekStepSeconds);
+    }
+
+    public boolean isSeekPreviewConfirmEnabled() {
+        return seekPreviewConfirmEnabled;
+    }
+
+    public void setSeekPreviewConfirmEnabled(boolean seekPreviewConfirmEnabled) {
+        this.seekPreviewConfirmEnabled = seekPreviewConfirmEnabled;
     }
 
     public int getPreferredMaxHeight() {
@@ -296,7 +326,39 @@ public class PlayerSettings implements Serializable {
     }
 
     public void setSubtitleFontSizeSp(float subtitleFontSizeSp) {
-        this.subtitleFontSizeSp = Math.max(14f, Math.min(36f, subtitleFontSizeSp));
+        this.subtitleFontSizeSp = Math.max(12f, Math.min(44f, subtitleFontSizeSp));
+    }
+
+    public float getSubtitleBottomPaddingFraction() {
+        return subtitleBottomPaddingFraction <= 0f ? 0.08f : subtitleBottomPaddingFraction;
+    }
+
+    public void setSubtitleBottomPaddingFraction(float fraction) {
+        this.subtitleBottomPaddingFraction = Math.max(0.02f, Math.min(0.40f, fraction));
+    }
+
+    public int getSubtitleTextColor() {
+        return subtitleTextColor == 0 ? 0xFFFFFFFF : subtitleTextColor;
+    }
+
+    public void setSubtitleTextColor(int subtitleTextColor) {
+        this.subtitleTextColor = subtitleTextColor == 0 ? 0xFFFFFFFF : subtitleTextColor;
+    }
+
+    public int getSubtitleTextAlpha() {
+        return subtitleTextAlpha <= 0 ? 255 : Math.min(255, subtitleTextAlpha);
+    }
+
+    public void setSubtitleTextAlpha(int subtitleTextAlpha) {
+        this.subtitleTextAlpha = Math.max(64, Math.min(255, subtitleTextAlpha));
+    }
+
+    public int getSubtitleBgColor() {
+        return subtitleBgColor == 0 ? 0xFF000000 : subtitleBgColor;
+    }
+
+    public void setSubtitleBgColor(int subtitleBgColor) {
+        this.subtitleBgColor = subtitleBgColor == 0 ? 0xFF000000 : subtitleBgColor;
     }
 
     public int getSubtitleBgAlpha() {
@@ -305,6 +367,38 @@ public class PlayerSettings implements Serializable {
 
     public void setSubtitleBgAlpha(int subtitleBgAlpha) {
         this.subtitleBgAlpha = Math.max(0, Math.min(255, subtitleBgAlpha));
+    }
+
+    public String getSubtitleEdgeStyle() {
+        return subtitleEdgeStyle == null || subtitleEdgeStyle.isEmpty() ? SUB_EDGE_SHADOW : subtitleEdgeStyle;
+    }
+
+    public void setSubtitleEdgeStyle(String subtitleEdgeStyle) {
+        this.subtitleEdgeStyle = subtitleEdgeStyle == null ? SUB_EDGE_SHADOW : subtitleEdgeStyle;
+    }
+
+    public int getSubtitleEdgeColor() {
+        return subtitleEdgeColor == 0 ? 0xFF000000 : subtitleEdgeColor;
+    }
+
+    public void setSubtitleEdgeColor(int subtitleEdgeColor) {
+        this.subtitleEdgeColor = subtitleEdgeColor == 0 ? 0xFF000000 : subtitleEdgeColor;
+    }
+
+    public String getSubtitleFontFamily() {
+        return subtitleFontFamily == null || subtitleFontFamily.isEmpty() ? SUB_FONT_SANS_BOLD : subtitleFontFamily;
+    }
+
+    public void setSubtitleFontFamily(String subtitleFontFamily) {
+        this.subtitleFontFamily = subtitleFontFamily == null ? SUB_FONT_SANS_BOLD : subtitleFontFamily;
+    }
+
+    public String getSubtitleAutoTranslateLang() {
+        return subtitleAutoTranslateLang == null ? "" : subtitleAutoTranslateLang;
+    }
+
+    public void setSubtitleAutoTranslateLang(String lang) {
+        this.subtitleAutoTranslateLang = lang == null ? "" : lang;
     }
 
     public boolean isHideMixesOnHome() {
