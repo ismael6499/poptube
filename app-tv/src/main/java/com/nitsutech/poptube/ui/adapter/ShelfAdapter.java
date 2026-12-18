@@ -22,11 +22,13 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
 
     private final List<ShelfSection> shelves = new ArrayList<>();
     private final VideoCardAdapter.OnMediaClickListener mediaClickListener;
+    private final RecyclerView.RecycledViewPool sharedCardPool = new RecyclerView.RecycledViewPool();
     private float cardScaleFactor = 1.0f;
     private float textScaleFactor = 1.0f;
 
     public ShelfAdapter(VideoCardAdapter.OnMediaClickListener mediaClickListener) {
         this.mediaClickListener = mediaClickListener;
+        this.sharedCardPool.setMaxRecycledViews(0, 32);
     }
 
     public void setScaleFactors(float cardScaleFactor, float textScaleFactor) {
@@ -70,13 +72,47 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
         }
 
         if (holder.recyclerView.getLayoutManager() == null) {
-            holder.recyclerView.setLayoutManager(
-                    new LinearLayoutManager(holder.itemView.getContext(), RecyclerView.HORIZONTAL, false));
+            LinearLayoutManager lm = new LinearLayoutManager(
+                    holder.itemView.getContext(), RecyclerView.HORIZONTAL, false);
+            lm.setInitialPrefetchItemCount(8);
+            holder.recyclerView.setLayoutManager(lm);
+            holder.recyclerView.setRecycledViewPool(sharedCardPool);
+            holder.recyclerView.setItemViewCacheSize(10);
+            holder.recyclerView.setItemAnimator(null);
         }
-        VideoCardAdapter cardAdapter = new VideoCardAdapter(section.isSquareCards(), mediaClickListener);
-        cardAdapter.setScaleFactors(cardScaleFactor, textScaleFactor);
-        cardAdapter.submitList(section.getItems());
-        holder.recyclerView.setAdapter(cardAdapter);
+        RecyclerView.Adapter<?> existing = holder.recyclerView.getAdapter();
+        VideoCardAdapter cardAdapter;
+        boolean reuse = existing instanceof VideoCardAdapter
+                && ((VideoCardAdapter) existing).isSquareCards() == section.isSquareCards();
+        if (reuse) {
+            cardAdapter = (VideoCardAdapter) existing;
+            cardAdapter.setScaleFactors(cardScaleFactor, textScaleFactor);
+            if (!hasSameItems(cardAdapter.getItemsSnapshot(), section.getItems())) {
+                cardAdapter.submitList(section.getItems());
+            }
+        } else {
+            cardAdapter = new VideoCardAdapter(section.isSquareCards(), mediaClickListener);
+            cardAdapter.setScaleFactors(cardScaleFactor, textScaleFactor);
+            cardAdapter.submitList(section.getItems());
+            holder.recyclerView.setAdapter(cardAdapter);
+        }
+    }
+
+    private static boolean hasSameItems(
+            List<com.nitsutech.poptube.model.MediaItem> current,
+            List<com.nitsutech.poptube.model.MediaItem> incoming
+    ) {
+        if (incoming == null || current.size() != incoming.size()) {
+            return false;
+        }
+        for (int i = 0; i < current.size(); i++) {
+            String a = current.get(i).getVideoId();
+            String b = incoming.get(i).getVideoId();
+            if (a == null ? b != null : !a.equals(b)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override

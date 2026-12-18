@@ -763,6 +763,7 @@ public class MainActivity extends AppCompatActivity {
         shelfAdapter = new ShelfAdapter(this::playMediaItem);
         shelvesRecyclerView.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
         shelvesRecyclerView.setAdapter(shelfAdapter);
+        disableChangeAnimations(shelvesRecyclerView);
 
         suggestionAdapter = new ChipAdapter((chip, position) -> {
             searchInput.setText(chip.getTitle());
@@ -2747,6 +2748,11 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             }
         }
+        if (browseContainer.getVisibility() == View.VISIBLE && event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (handleBrowseHorizontalDpad(event.getKeyCode(), event.getRepeatCount())) {
+                return true;
+            }
+        }
         if (event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT) {
             if (handleSettingsCategoryRightToRows()) {
                 return true;
@@ -2958,6 +2964,86 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    private boolean handleBrowseHorizontalDpad(int keyCode, int repeatCount) {
+        if (keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) {
+            return false;
+        }
+        View focused = getCurrentFocus();
+        if (focused == null || !isDescendantOf(focused, shelvesRecyclerView)) {
+            return false;
+        }
+        RecyclerView rowCards = findEnclosingHorizontalCardsRecycler(focused);
+        if (rowCards == null) {
+            return false;
+        }
+        return stepHorizontalRecyclerFocus(rowCards, focused, keyCode, repeatCount, this::restoreSectionRailFocus);
+    }
+
+    /**
+     * Handles DPAD_LEFT/DPAD_RIGHT cleanly inside horizontal card rows so fast repeats or row
+     * boundaries never let Android's FocusFinder escape back to the left navigation rail.
+     */
+    private boolean stepHorizontalRecyclerFocus(
+            RecyclerView horizontalRow,
+            View focused,
+            int keyCode,
+            int repeatCount,
+            Runnable onLeftEdge
+    ) {
+        int pos = findChildAdapterPositionContaining(horizontalRow, focused);
+        int count = horizontalRow.getAdapter() != null ? horizontalRow.getAdapter().getItemCount() : 0;
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+            if (pos <= 0) {
+                if (onLeftEdge != null) {
+                    onLeftEdge.run();
+                }
+                return true;
+            }
+            long now = System.currentTimeMillis();
+            if (repeatCount > 0 && now - lastSearchHorizontalNavMs < 115L) {
+                return true;
+            }
+            lastSearchHorizontalNavMs = now;
+            View prev = FocusFinder.getInstance().findNextFocus(horizontalRow, focused, View.FOCUS_LEFT);
+            if (prev == null || !isDescendantOf(prev, horizontalRow)) {
+                int prevPos = pos - 1;
+                horizontalRow.scrollToPosition(prevPos);
+                horizontalRow.post(() -> {
+                    RecyclerView.ViewHolder vh = horizontalRow.findViewHolderForAdapterPosition(prevPos);
+                    if (vh != null) {
+                        vh.itemView.requestFocus();
+                    }
+                });
+                return true;
+            }
+            return false;
+        }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            long now = System.currentTimeMillis();
+            if (repeatCount > 0 && now - lastSearchHorizontalNavMs < 115L) {
+                return true;
+            }
+            lastSearchHorizontalNavMs = now;
+            if (pos < 0 || pos >= count - 1) {
+                return true;
+            }
+            View next = FocusFinder.getInstance().findNextFocus(horizontalRow, focused, View.FOCUS_RIGHT);
+            if (next == null || !isDescendantOf(next, horizontalRow)) {
+                int nextPos = pos + 1;
+                horizontalRow.scrollToPosition(nextPos);
+                horizontalRow.post(() -> {
+                    RecyclerView.ViewHolder vh = horizontalRow.findViewHolderForAdapterPosition(nextPos);
+                    if (vh != null) {
+                        vh.itemView.requestFocus();
+                    }
+                });
+                return true;
+            }
+            return false;
+        }
+        return false;
+    }
+
     @Nullable
     private RecyclerView findEnclosingHorizontalCardsRecycler(View descendant) {
         View cur = descendant;
@@ -2987,39 +3073,13 @@ public class MainActivity extends AppCompatActivity {
         if (horizontalRow != null) {
             int pos = findChildAdapterPositionContaining(horizontalRow, focused);
             int count = horizontalRow.getAdapter() != null ? horizontalRow.getAdapter().getItemCount() : 0;
-            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                if (pos <= 0) {
-                    railSearch.requestFocus();
-                    return true;
-                }
-                return false;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+                    && horizontalRow == searchResultsRecycler && pos >= count - 6) {
+                maybeLoadMoreSearchResults();
             }
-            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                long now = System.currentTimeMillis();
-                if (repeatCount > 0 && now - lastSearchHorizontalNavMs < 115L) {
-                    return true;
-                }
-                lastSearchHorizontalNavMs = now;
-                if (horizontalRow == searchResultsRecycler && pos >= count - 6) {
-                    maybeLoadMoreSearchResults();
-                }
-                if (pos < 0 || pos >= count - 1) {
-                    return true;
-                }
-                View next = FocusFinder.getInstance().findNextFocus(horizontalRow, focused, View.FOCUS_RIGHT);
-                if (next == null || !isDescendantOf(next, horizontalRow)) {
-                    int nextPos = pos + 1;
-                    RecyclerView targetRow = horizontalRow;
-                    targetRow.scrollToPosition(nextPos);
-                    targetRow.post(() -> {
-                        RecyclerView.ViewHolder vh = targetRow.findViewHolderForAdapterPosition(nextPos);
-                        if (vh != null) {
-                            vh.itemView.requestFocus();
-                        }
-                    });
-                    return true;
-                }
-                return false;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                return stepHorizontalRecyclerFocus(horizontalRow, focused, keyCode, repeatCount,
+                        () -> railSearch.requestFocus());
             }
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
                 if (horizontalRow == searchShortsRecycler) {

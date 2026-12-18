@@ -95,7 +95,7 @@ public class InnerTubeClient {
                 if (authResult.getChips().isEmpty()) {
                     authResult.setChips(defaultHomeChips(activeChip));
                 }
-                if (authResult.getShelves().size() == 1 && authResult.getShelves().get(0).getItems().size() > 8) {
+                if (authResult.getShelves().size() == 1 && authResult.getShelves().get(0).getItems().size() > 20) {
                     authResult.setShelves(splitIntoTvShelves(authResult.getShelves().get(0).getItems()));
                 }
                 return authResult;
@@ -542,9 +542,9 @@ public class InnerTubeClient {
         if (result.getShelves().size() == 1 && result.getShelves().get(0).getItems().size() > 10) {
             List<MediaItem> liveItems = result.getShelves().get(0).getItems();
             List<ShelfSection> shelves = new ArrayList<>();
-            shelves.add(new ShelfSection("Live Now", liveItems.subList(0, Math.min(12, liveItems.size()))));
-            if (liveItems.size() > 12) {
-                shelves.add(new ShelfSection("More Live Streams", liveItems.subList(12, Math.min(24, liveItems.size()))));
+            shelves.add(new ShelfSection("Live Now", liveItems.subList(0, Math.min(24, liveItems.size()))));
+            if (liveItems.size() > 24) {
+                shelves.add(new ShelfSection("More Live Streams", liveItems.subList(24, Math.min(48, liveItems.size()))));
             }
             result.setShelves(shelves);
         }
@@ -593,21 +593,35 @@ public class InnerTubeClient {
     }
 
     public SearchPageResult searchFirstPage(String query, String languageCode, String countryCode) throws IOException {
+        return searchFirstPage(query, languageCode, countryCode, 30);
+    }
+
+    public SearchPageResult searchFirstPage(
+            String query,
+            String languageCode,
+            String countryCode,
+            int minItems
+    ) throws IOException {
         JsonObject payload = buildWebContextPayload(languageCode, countryCode);
         payload.addProperty("query", query);
         String responseJson = postJson(SEARCH_URL, gson.toJson(payload), null);
         List<MediaItem> items = new ArrayList<>(parser.parseSearchResponse(responseJson));
         String nextToken = extractContinuationTokenRecursive(gson.fromJson(responseJson, JsonObject.class));
-        if (items.size() < 16 && nextToken != null && !nextToken.isEmpty()) {
+        for (int page = 0; page < 2 && items.size() < minItems && nextToken != null && !nextToken.isEmpty(); page++) {
             try {
-                SearchPageResult page2 = searchMore(nextToken, languageCode, countryCode);
-                for (MediaItem extra : page2.getItems()) {
+                SearchPageResult pageResult = searchMore(nextToken, languageCode, countryCode);
+                int before = items.size();
+                for (MediaItem extra : pageResult.getItems()) {
                     if (!containsVideoId(items, extra.getVideoId())) {
                         items.add(extra);
                     }
                 }
-                nextToken = page2.getContinuationToken();
+                nextToken = pageResult.getContinuationToken();
+                if (items.size() == before) {
+                    break;
+                }
             } catch (Exception ignored) {
+                break;
             }
         }
         return new SearchPageResult(items, nextToken);
@@ -901,7 +915,7 @@ public class InnerTubeClient {
 
     private static List<ShelfSection> splitIntoTvShelves(List<MediaItem> flatItems) {
         List<ShelfSection> shelves = new ArrayList<>();
-        int chunkSize = 8;
+        int chunkSize = 20;
         for (int i = 0; i < flatItems.size(); i += chunkSize) {
             int end = Math.min(i + chunkSize, flatItems.size());
             String title = i == 0 ? "Recommended" : (i == chunkSize ? "Trending Now" : "More to Watch");

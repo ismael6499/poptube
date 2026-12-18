@@ -35,6 +35,21 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
     public VideoCardAdapter(boolean squareCards, OnMediaClickListener listener) {
         this.squareCards = squareCards;
         this.listener = listener;
+        setHasStableIds(true);
+    }
+
+    @Override
+    public long getItemId(int position) {
+        MediaItem item = items.get(position);
+        String vid = item.getVideoId();
+        if (vid != null && !vid.isEmpty()) {
+            return (vid.hashCode() * 31L) + position;
+        }
+        return position;
+    }
+
+    public boolean isSquareCards() {
+        return squareCards;
     }
 
     public void setFillGridWidth(boolean fillGridWidth) {
