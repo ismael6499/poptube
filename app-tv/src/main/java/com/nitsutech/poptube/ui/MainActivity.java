@@ -22,6 +22,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
@@ -94,6 +95,7 @@ import com.nitsutech.poptube.ui.adapter.LyricsAdapter;
 import com.nitsutech.poptube.ui.adapter.SettingCategoryAdapter;
 import com.nitsutech.poptube.ui.adapter.SettingsAdapter;
 import com.nitsutech.poptube.ui.adapter.ShelfAdapter;
+import com.nitsutech.poptube.ui.adapter.SmoothShelfLayoutManager;
 import com.nitsutech.poptube.ui.adapter.VideoCardAdapter;
 import com.nitsutech.poptube.ui.coordinator.AutoFrameRateCoordinator;
 import com.nitsutech.poptube.ui.coordinator.LoungeCastCoordinator;
@@ -174,6 +176,9 @@ public class MainActivity extends AppCompatActivity {
     private int shortsRefreshSeed = 0;
     private int musicRefreshSeed = 0;
     private int playlistsRefreshSeed = 0;
+    private final java.util.Deque<List<ShelfSection>> subBrowseStack = new java.util.ArrayDeque<>();
+    private static final DecelerateInterpolator SHELF_SCROLL_INTERPOLATOR = new DecelerateInterpolator(1.35f);
+    private boolean restoreBrowseFocusAfterLoad = false;
 
     // Content Hosts
     private LinearLayout browseContainer;
@@ -1527,6 +1532,16 @@ public class MainActivity extends AppCompatActivity {
                     }
                     return;
                 }
+                NavigationStack.Section currentBeforeBack = navigationStack.getCurrent();
+                if (browseContainer.getVisibility() == View.VISIBLE && !subBrowseStack.isEmpty()) {
+                    ++activeLoadToken;
+                    List<ShelfSection> prevShelves = subBrowseStack.pop();
+                    hideBrowseStatus();
+                    shelvesRecyclerView.scrollToPosition(0);
+                    shelfAdapter.submitList(prevShelves);
+                    shelvesRecyclerView.post(() -> shelvesRecyclerView.requestFocus());
+                    return;
+                }
                 NavigationStack.Section previous = navigationStack.popBack();
                 if (previous != null) {
                     applySectionUi(previous, false);
@@ -1542,6 +1557,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void selectSection(NavigationStack.Section section, boolean recordHistory) {
+        subBrowseStack.clear();
         if (recordHistory) {
             navigationStack.navigateTo(section);
         }
@@ -1596,6 +1612,7 @@ public class MainActivity extends AppCompatActivity {
                     if (showChips && chipsRecyclerView.getChildCount() > 0) {
                         chipsRecyclerView.requestFocus();
                     } else if (!showChips) {
+                        restoreBrowseFocusAfterLoad = true;
                         shelvesRecyclerView.requestFocus();
                     }
                 }
@@ -1680,33 +1697,94 @@ public class MainActivity extends AppCompatActivity {
         final long token = ++activeLoadToken;
         showBrowseLoading();
         Locale locale = Locale.getDefault();
+        final java.util.concurrent.atomic.AtomicBoolean deliveredStage1 = new java.util.concurrent.atomic.AtomicBoolean(false);
         executor.execute(() -> {
             try {
                 String accessToken = getValidAccessToken();
+                List<MediaItem> recentHistory = getRecentHistoryItems(25);
+                List<String> recentSearches = (settings.isSaveSearchHistoryLocally() && historyRepository != null)
+                        ? historyRepository.getSearchHistory() : new ArrayList<>();
+                InnerTubeClient.PartialHomeListener partialListener = partial -> {
+                    List<ShelfSection> stage1 = filterShelves(partial.getShelves());
+                    if (stage1.isEmpty()) {
+                        return;
+                    }
+                    mainHandler.post(() -> {
+                        if (token != activeLoadToken || navigationStack.getCurrent() != NavigationStack.Section.HOME) {
+                            return;
+                        }
+                        if (deliveredStage1.compareAndSet(false, true)) {
+                            chipAdapter.submitList(partial.getChips());
+                            hideBrowseStatus();
+                            shelvesRecyclerView.scrollToPosition(0);
+                            shelfAdapter.submitList(stage1);
+                            if (restoreBrowseFocusAfterLoad) {
+                                restoreBrowseFocusAfterLoad = false;
+                                focusFirstShelfCardWhenReady(token, 0);
+                            }
+                        }
+                    });
+                };
                 HomeFeedResult result = innerTubeClient.fetchHomeFeed(
-                        accessToken, getRecentHistoryVideoIds(5), chipParams,
-                        locale.getLanguage(), locale.getCountry(),
-                        settings.isHideShorts(), homeRefreshSeed);
+                        accessToken, getRecentHistoryVideoIds(20), recentHistory, recentSearches,
+                        chipParams, locale.getLanguage(), locale.getCountry(),
+                        settings.isHideShorts(), homeRefreshSeed, partialListener);
                 List<ShelfSection> filtered = filterShelves(result.getShelves());
                 mainHandler.post(() -> {
                     if (token != activeLoadToken || navigationStack.getCurrent() != NavigationStack.Section.HOME) {
                         return;
                     }
-                    chipAdapter.submitList(result.getChips());
                     if (filtered.isEmpty()) {
-                        showBrowseMessage(getString(R.string.error_loading_feed), true);
+                        if (!deliveredStage1.get()) {
+                            chipAdapter.submitList(result.getChips());
+                            showBrowseMessage(getString(R.string.error_loading_feed), true);
+                        }
+                    } else if (deliveredStage1.get()) {
+                        shelfAdapter.mergeIncrementalShelves(filtered, shelvesRecyclerView);
                     } else {
+                        chipAdapter.submitList(result.getChips());
                         hideBrowseStatus();
+                        shelvesRecyclerView.scrollToPosition(0);
                         shelfAdapter.submitList(filtered);
+                        if (restoreBrowseFocusAfterLoad) {
+                            restoreBrowseFocusAfterLoad = false;
+                            focusFirstShelfCardWhenReady(token, 0);
+                        }
                     }
                 });
             } catch (Exception e) {
                 Log.e("PopTube", "loadHomeFeed failed", e);
                 mainHandler.post(() -> {
-                    if (token == activeLoadToken && navigationStack.getCurrent() == NavigationStack.Section.HOME) {
+                    if (token == activeLoadToken && navigationStack.getCurrent() == NavigationStack.Section.HOME
+                            && !deliveredStage1.get()) {
                         showBrowseMessage(getString(R.string.error_loading_feed), true);
                     }
                 });
+            }
+        });
+    }
+
+    private void focusFirstShelfCardWhenReady(long token, int attempt) {
+        shelvesRecyclerView.post(() -> {
+            if (token != activeLoadToken || navigationStack.getCurrent() != NavigationStack.Section.HOME) {
+                return;
+            }
+            if (!browseContainer.isShown() || playerOverlay.getVisibility() == View.VISIBLE) {
+                return;
+            }
+            RecyclerView.ViewHolder rowVh = shelvesRecyclerView.findViewHolderForAdapterPosition(0);
+            if (rowVh != null) {
+                RecyclerView rowRecycler = rowVh.itemView.findViewById(R.id.shelfCardsRecycler);
+                RecyclerView.ViewHolder cardVh = rowRecycler != null ? rowRecycler.findViewHolderForAdapterPosition(0) : null;
+                if (cardVh != null && cardVh.itemView.isFocusable()) {
+                    cardVh.itemView.requestFocus();
+                    return;
+                }
+            }
+            if (attempt < 6) {
+                mainHandler.postDelayed(() -> focusFirstShelfCardWhenReady(token, attempt + 1), 35L);
+            } else {
+                shelvesRecyclerView.requestFocus();
             }
         });
     }
@@ -1721,8 +1799,14 @@ public class MainActivity extends AppCompatActivity {
                 List<MediaItem> musicHistory = new ArrayList<>();
                 if (historyRepository != null) {
                     for (MediaItem h : historyRepository.getWatchHistory()) {
-                        if (h.isMusicItem() && h.getVideoId() != null && musicHistory.size() < 10) {
+                        if (h.getVideoId() == null || h.getVideoId().isEmpty()) {
+                            continue;
+                        }
+                        if (h.isMusicItem() || isLikelyMusicHistoryItem(h)) {
                             musicHistory.add(h);
+                            if (musicHistory.size() >= 15) {
+                                break;
+                            }
                         }
                     }
                 }
@@ -1761,8 +1845,11 @@ public class MainActivity extends AppCompatActivity {
         Locale locale = Locale.getDefault();
         executor.execute(() -> {
             String accessToken = getValidAccessToken();
+            List<MediaItem> recentHistory = getRecentHistoryItems(25);
+            List<String> recentSearches = (settings.isSaveSearchHistoryLocally() && historyRepository != null)
+                    ? historyRepository.getSearchHistory() : new ArrayList<>();
             HomeFeedResult result = innerTubeClient.fetchShortsFeed(
-                    accessToken, getRecentHistoryVideoIds(5),
+                    accessToken, getRecentHistoryVideoIds(12), recentHistory, recentSearches,
                     locale.getLanguage(), locale.getCountry(), shortsRefreshSeed);
             List<ShelfSection> shelves = result.getShelves();
             mainHandler.post(() -> {
@@ -1909,6 +1996,30 @@ public class MainActivity extends AppCompatActivity {
             hideBrowseStatus();
             shelfAdapter.submitList(sections);
         }
+    }
+
+    private List<MediaItem> getRecentHistoryItems(int limit) {
+        List<MediaItem> out = new ArrayList<>();
+        if (historyRepository == null) {
+            return out;
+        }
+        List<MediaItem> hist = historyRepository.getWatchHistory();
+        for (int i = 0; i < hist.size() && out.size() < limit; i++) {
+            MediaItem m = hist.get(i);
+            if (m != null && m.getVideoId() != null && !m.getVideoId().isEmpty()) {
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
+    private static boolean isLikelyMusicHistoryItem(MediaItem m) {
+        String title = m.getTitle() != null ? m.getTitle().toLowerCase(Locale.ROOT) : "";
+        String ch = m.getChannelName() != null ? m.getChannelName().toLowerCase(Locale.ROOT) : "";
+        return ch.contains("- topic") || ch.contains("vevo") || title.contains("official music video")
+                || title.contains("official audio") || title.contains("m/v") || title.contains("mv")
+                || title.contains("lyrics") || title.contains("live session") || title.contains("tiny desk")
+                || title.contains("feat.") || title.contains("ft.") || title.contains("remix");
     }
 
     private List<String> getRecentHistoryVideoIds(int limit) {
@@ -2221,6 +2332,34 @@ public class MainActivity extends AppCompatActivity {
         if (item == null || item.getVideoId() == null || item.getVideoId().isEmpty()) {
             return;
         }
+        MediaItem.CardKind kind = item.getCardKind();
+        if (kind == MediaItem.CardKind.REFRESH_HOME) {
+            homeRefreshSeed++;
+            subBrowseStack.clear();
+            restoreBrowseFocusAfterLoad = true;
+            loadHomeFeed(currentChipParams);
+            return;
+        }
+        if (kind == MediaItem.CardKind.TOPIC_SEARCH) {
+            String q = (item.getSearchQuery() != null && !item.getSearchQuery().isEmpty())
+                    ? item.getSearchQuery() : item.getTitle();
+            if (q != null && !q.trim().isEmpty()) {
+                selectSection(NavigationStack.Section.SEARCH, true);
+                if (searchInput != null) {
+                    searchInput.setText(q.trim());
+                }
+                executeSearch(q.trim());
+            }
+            return;
+        }
+        if (kind == MediaItem.CardKind.CHANNEL) {
+            openChannelBrowseView(item);
+            return;
+        }
+        if (kind == MediaItem.CardKind.PLAYLIST) {
+            openPlaylistBrowseView(item);
+            return;
+        }
         boolean isShort = item.isShortForm()
                 || (navigationStack.getCurrent() == NavigationStack.Section.SHORTS
                 && item.getDurationSeconds() <= 120);
@@ -2235,6 +2374,80 @@ public class MainActivity extends AppCompatActivity {
                 || (item.getPlaylistId() != null && item.getPlaylistId().startsWith("RD"));
         boolean startSongMode = isMusicContext && settings.isPreferMusicSongMode();
         playMediaItemInternal(item, true, 0L, startSongMode);
+    }
+
+    private void openChannelBrowseView(MediaItem channelCard) {
+        String name = (channelCard.getChannelName() != null && !channelCard.getChannelName().isEmpty())
+                ? channelCard.getChannelName() : channelCard.getTitle();
+        List<ShelfSection> snapshot = shelfAdapter.getShelvesSnapshot();
+        final long token = ++activeLoadToken;
+        Toast.makeText(this, getString(R.string.channel_loading_toast, name != null ? name : ""), Toast.LENGTH_SHORT).show();
+        showBrowseLoading();
+        Locale locale = Locale.getDefault();
+        executor.execute(() -> {
+            String accessToken = getValidAccessToken();
+            HomeFeedResult chFeed = innerTubeClient.fetchChannelFeed(
+                    accessToken, channelCard.getChannelId(), name,
+                    locale.getLanguage(), locale.getCountry());
+            List<ShelfSection> filtered = filterShelves(chFeed.getShelves());
+            mainHandler.post(() -> {
+                if (token != activeLoadToken) {
+                    return;
+                }
+                if (filtered.isEmpty()) {
+                    hideBrowseStatus();
+                    shelfAdapter.submitList(snapshot);
+                    Toast.makeText(this, getString(R.string.channel_empty_toast, name != null ? name : ""), Toast.LENGTH_SHORT).show();
+                } else {
+                    if (!snapshot.isEmpty()) {
+                        subBrowseStack.push(snapshot);
+                    }
+                    hideBrowseStatus();
+                    shelvesRecyclerView.scrollToPosition(0);
+                    shelfAdapter.submitList(filtered);
+                    shelvesRecyclerView.post(() -> shelvesRecyclerView.requestFocus());
+                }
+            });
+        });
+    }
+
+    private void openPlaylistBrowseView(MediaItem playlistCard) {
+        String pid = playlistCard.getPlaylistId();
+        if (pid == null || pid.isEmpty()) {
+            return;
+        }
+        List<ShelfSection> snapshot = shelfAdapter.getShelvesSnapshot();
+        final long token = ++activeLoadToken;
+        Toast.makeText(this, R.string.playlist_loading_toast, Toast.LENGTH_SHORT).show();
+        showBrowseLoading();
+        Locale locale = Locale.getDefault();
+        executor.execute(() -> {
+            String accessToken = getValidAccessToken();
+            List<MediaItem> tracks = innerTubeClient.fetchPlaylistVideosWithFallback(
+                    accessToken, pid, 36, locale.getLanguage(), locale.getCountry());
+            mainHandler.post(() -> {
+                if (token != activeLoadToken) {
+                    return;
+                }
+                if (tracks.isEmpty()) {
+                    hideBrowseStatus();
+                    shelfAdapter.submitList(snapshot);
+                    Toast.makeText(this, R.string.playlist_empty_toast, Toast.LENGTH_SHORT).show();
+                } else {
+                    if (!snapshot.isEmpty()) {
+                        subBrowseStack.push(snapshot);
+                    }
+                    String heading = playlistCard.getTitle() != null ? playlistCard.getTitle() : getString(R.string.label_playlist);
+                    ShelfSection plShelf = new ShelfSection(heading, tracks);
+                    plShelf.setBrowseId(pid);
+                    plShelf.setExtendable(false);
+                    hideBrowseStatus();
+                    shelvesRecyclerView.scrollToPosition(0);
+                    shelfAdapter.submitList(java.util.Collections.singletonList(plShelf));
+                    shelvesRecyclerView.post(() -> shelvesRecyclerView.requestFocus());
+                }
+            });
+        });
     }
 
     private void enterShortsPlayer(MediaItem initialShort) {
@@ -3061,12 +3274,17 @@ public class MainActivity extends AppCompatActivity {
     private final java.util.Set<ShelfSection> rowsExhausted = new java.util.HashSet<>();
 
     /**
-     * Steps focus one card at a time inside a Home/Shorts shelf, keeping the focused card in the
-     * first or second slot of the row (it only drifts toward the end when no more cards can load).
+     * Smoothly steps focus one card at a time inside a Home/Music/Shorts/Subs shelf:
+     * - Index 0 starts in the 1st slot; pressing Right steps into the 2nd slot; subsequent
+     *   cards glide smoothly into the 2nd slot while cards feed from the right; only when no
+     *   more cards remain off-screen does focus finish advancing to the rightmost card.
+     * - Pressing Left keeps the cursor anchored in the 2nd slot while cards slide back in
+     *   from the left, stepping into the 1st slot only when returning to index 0.
      */
     private boolean stepShelfRow(RecyclerView row, View focused, int keyCode, int repeatCount) {
         int pos = findChildAdapterPositionContaining(row, focused);
-        int count = row.getAdapter() != null ? row.getAdapter().getItemCount() : 0;
+        RecyclerView.Adapter<?> adapter = row.getAdapter();
+        int count = adapter != null ? adapter.getItemCount() : 0;
         if (pos < 0 || !(row.getLayoutManager() instanceof LinearLayoutManager)) {
             return false;
         }
@@ -3075,36 +3293,113 @@ public class MainActivity extends AppCompatActivity {
             return true;
         }
         long now = System.currentTimeMillis();
-        if (now - lastSearchHorizontalNavMs < 185L) {
+        if (repeatCount > 0 && now - lastSearchHorizontalNavMs < 75L) {
             return true;
         }
         lastSearchHorizontalNavMs = now;
-        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && count - pos <= 10) {
-            maybeLoadMoreShelfRow(row);
+
+        View rowCardHost = shelvesRecyclerView.findContainingItemView(row);
+        int shelfIdx = rowCardHost != null ? shelvesRecyclerView.getChildAdapterPosition(rowCardHost) : -1;
+        List<ShelfSection> allShelves = shelfAdapter.getShelvesSnapshot();
+        ShelfSection activeSection = (shelfIdx >= 0 && shelfIdx < allShelves.size()) ? allShelves.get(shelfIdx) : null;
+
+        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            if ((activeSection == null || activeSection.isExtendable()) && count - pos <= 12) {
+                maybeLoadMoreShelfRow(row);
+            }
+            if (pos >= count - 1) {
+                return true;
+            }
         }
-        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && pos >= count - 1) {
-            return true;
-        }
+
         int target = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? pos + 1 : pos - 1;
-        int stride = focused.getWidth();
+        int marginStart = 0;
+        int marginEnd = 0;
         ViewGroup.LayoutParams lp = focused.getLayoutParams();
         if (lp instanceof ViewGroup.MarginLayoutParams) {
-            stride += ((ViewGroup.MarginLayoutParams) lp).leftMargin
-                    + ((ViewGroup.MarginLayoutParams) lp).rightMargin;
+            ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
+            marginStart = mlp.getMarginStart();
+            marginEnd = mlp.getMarginEnd();
         }
-        int offset = target <= 0 ? 0 : stride;
-        ((LinearLayoutManager) row.getLayoutManager()).scrollToPositionWithOffset(target, offset);
-        focusRowPositionWhenReady(row, target, 0);
+        int stride = focused.getWidth() + marginStart + marginEnd;
+        if (stride <= 0) {
+            return false;
+        }
+
+        LinearLayoutManager lm = (LinearLayoutManager) row.getLayoutManager();
+        int viewportWidth = Math.max(0, row.getWidth() - row.getPaddingStart() - row.getPaddingEnd());
+        int desiredScrollPx = ShelfRowScrollMath.computeDesiredScrollPx(
+                target, count, stride, marginEnd, viewportWidth);
+
+        int currentScrollPx = computeExactRowScrollPx(row, lm, stride);
+        int dx = desiredScrollPx - currentScrollPx;
+
+        SmoothShelfLayoutManager smoothLm = (lm instanceof SmoothShelfLayoutManager)
+                ? (SmoothShelfLayoutManager) lm : null;
+
+        boolean didSmoothScroll = Math.abs(dx) > 2;
+        if (didSmoothScroll) {
+            if (smoothLm != null) {
+                smoothLm.setSuppressAutoHorizontalScroll(true);
+                row.postDelayed(() -> {
+                    if (row.getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
+                        smoothLm.setSuppressAutoHorizontalScroll(false);
+                    }
+                }, 260L);
+            }
+            row.smoothScrollBy(dx, 0, SHELF_SCROLL_INTERPOLATOR, 195);
+        }
+
+        if (adapter instanceof VideoCardAdapter) {
+            ((VideoCardAdapter) adapter).preloadRange(this, target + 1, 10);
+        }
+
+        RecyclerView.ViewHolder immediateVh = row.findViewHolderForAdapterPosition(target);
+        if (immediateVh != null && immediateVh.itemView.isFocusable()) {
+            immediateVh.itemView.requestFocus();
+            if (smoothLm != null && !didSmoothScroll) {
+                smoothLm.setSuppressAutoHorizontalScroll(false);
+            }
+        } else {
+            focusRowPositionWhenReady(row, smoothLm, target, 0, didSmoothScroll);
+        }
         return true;
     }
 
-    private void focusRowPositionWhenReady(RecyclerView row, int position, int attempt) {
+    private int computeExactRowScrollPx(RecyclerView row, LinearLayoutManager lm, int stride) {
+        if (lm.getChildCount() == 0) {
+            return Math.max(0, row.computeHorizontalScrollOffset());
+        }
+        View firstChild = lm.getChildAt(0);
+        int firstPos = firstChild != null ? lm.getPosition(firstChild) : RecyclerView.NO_POSITION;
+        if (firstChild == null || firstPos == RecyclerView.NO_POSITION) {
+            return Math.max(0, row.computeHorizontalScrollOffset());
+        }
+        int offsetWithinFirst = row.getPaddingStart() - lm.getDecoratedLeft(firstChild);
+        return Math.max(0, firstPos * stride + offsetWithinFirst);
+    }
+
+    private void focusRowPositionWhenReady(
+            RecyclerView row,
+            @Nullable SmoothShelfLayoutManager smoothLm,
+            int position,
+            int attempt,
+            boolean didSmoothScroll
+    ) {
         row.post(() -> {
             RecyclerView.ViewHolder vh = row.findViewHolderForAdapterPosition(position);
             if (vh != null) {
+                if (smoothLm != null) {
+                    smoothLm.setSuppressAutoHorizontalScroll(true);
+                }
                 vh.itemView.requestFocus();
-            } else if (attempt < 5) {
-                mainHandler.postDelayed(() -> focusRowPositionWhenReady(row, position, attempt + 1), 30L);
+                if (smoothLm != null && !didSmoothScroll) {
+                    smoothLm.setSuppressAutoHorizontalScroll(false);
+                }
+            } else if (attempt < 6) {
+                mainHandler.postDelayed(() -> focusRowPositionWhenReady(row, smoothLm, position, attempt + 1, didSmoothScroll), 24L);
+            } else if (smoothLm != null && !didSmoothScroll) {
+                smoothLm.setSuppressAutoHorizontalScroll(false);
             }
         });
     }
@@ -3117,7 +3412,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         ShelfSection section = shelves.get(shelfPos);
-        if (rowsLoadingMore.contains(section) || rowsExhausted.contains(section)
+        if (!section.isExtendable() || rowsLoadingMore.contains(section) || rowsExhausted.contains(section)
                 || section.getItems().isEmpty()) {
             return;
         }
@@ -5302,7 +5597,7 @@ public class MainActivity extends AppCompatActivity {
         List<ShelfSection> out = new ArrayList<>();
         for (ShelfSection s : raw) {
             String title = s.getTitle() != null ? s.getTitle().toLowerCase(Locale.ROOT) : "";
-            if (settings.isHideMixesOnHome() && (title.contains("mix") || title.contains("playlist"))) {
+            if (settings.isHideMixesOnHome() && title.contains("mix") && !title.contains("music")) {
                 continue;
             }
             if (settings.isHideBreakingNews() && (title.contains("breaking news") || title.contains("news"))) {
@@ -5311,7 +5606,9 @@ public class MainActivity extends AppCompatActivity {
             List<MediaItem> filtered = filterItems(s.getItems());
             if (!filtered.isEmpty()) {
                 ShelfSection copy = new ShelfSection(s.getTitle(), filtered);
-                copy.setSquareCards(s.isSquareCards());
+                copy.setCardStyle(s.getCardStyle());
+                copy.setShowMusicLogo(s.isShowMusicLogo());
+                copy.setExtendable(s.isExtendable());
                 copy.setBrowseId(s.getBrowseId());
                 out.add(copy);
             }
@@ -5392,6 +5689,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showBrowseLoading() {
+        if (shelvesRecyclerView.hasFocus() && navigationStack.getCurrent() == NavigationStack.Section.HOME) {
+            restoreBrowseFocusAfterLoad = true;
+        }
         shelvesRecyclerView.setVisibility(View.GONE);
         shelfAdapter.submitList(new ArrayList<>());
         browseStatusContainer.setVisibility(View.GONE);

@@ -347,4 +347,13 @@
     <string name="shorts_no_captions">No hay subtítulos válidos en este video</string>
     <string name="state_on">ACTIVADO</string>
     <string name="state_off">DESACTIVADO</string>
+    <string name="label_channel">Canal</string>
+    <string name="label_playlist">Playlist</string>
+    <string name="explore_topic_hint">Explorar tema</string>
+    <string name="home_refresh_title">Actualizar inicio</string>
+    <string name="home_refresh_subtitle">Cargar nuevas recomendaciones</string>
+    <string name="channel_loading_toast">Abriendo %1$s…</string>
+    <string name="channel_empty_toast">No se pudieron cargar videos de %1$s</string>
+    <string name="playlist_loading_toast">Cargando playlist…</string>
+    <string name="playlist_empty_toast">No se pudieron cargar videos de esta playlist</string>
 </resources>

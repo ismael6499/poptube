@@ -347,4 +347,13 @@
     <string name="shorts_no_captions">No valid captions found for this video</string>
     <string name="state_on">ON</string>
     <string name="state_off">OFF</string>
+    <string name="label_channel">Channel</string>
+    <string name="label_playlist">Playlist</string>
+    <string name="explore_topic_hint">Search topic</string>
+    <string name="home_refresh_title">Refresh home</string>
+    <string name="home_refresh_subtitle">Load new personalized recommendations</string>
+    <string name="channel_loading_toast">Opening %1$s…</string>
+    <string name="channel_empty_toast">Could not load videos from %1$s</string>
+    <string name="playlist_loading_toast">Loading playlist…</string>
+    <string name="playlist_empty_toast">Could not load videos from this playlist</string>
 </resources>

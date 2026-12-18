@@ -15,11 +15,17 @@ import com.nitsutech.poptube.model.SongVideoPair;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.MediaType;
@@ -49,6 +55,7 @@ public class YouTubeMusicClient {
     public static final String MOOD_ROCK = "mood_rock";
 
     private static final MediaType JSON_TYPE = MediaType.get("application/json; charset=utf-8");
+    private static final ExecutorService MUSIC_POOL = Executors.newCachedThreadPool();
 
     private final OkHttpClient httpClient;
     private final Gson gson = new Gson();
@@ -78,84 +85,457 @@ public class YouTubeMusicClient {
             List<MediaItem> localMusicHistory,
             int refreshSeed
     ) throws IOException {
-        HomeFeedResult base = fetchGenericMusicHome(accessToken, chipParams, languageCode, countryCode);
         String mood = chipParams == null ? MOOD_ALL : chipParams;
+        List<MediaItem> liked = standardClient.fetchLikedMusicVideos(accessToken, 80);
+        List<MediaItem> history = localMusicHistory == null ? new ArrayList<>() : localMusicHistory;
+
         if (!mood.isEmpty()) {
-            return base;
+            return buildMoodMusicHome(mood, liked, history, languageCode, countryCode, refreshSeed);
         }
+
         List<ShelfSection> personal = buildPersonalMusicShelves(
-                accessToken, localMusicHistory, refreshSeed, languageCode, countryCode);
+                accessToken, liked, history, refreshSeed, languageCode, countryCode);
         if (!personal.isEmpty()) {
-            List<ShelfSection> merged = new ArrayList<>(personal);
-            merged.addAll(base.getShelves());
-            base.setShelves(merged);
+            HomeFeedResult result = new HomeFeedResult();
+            result.setChips(defaultMoodChips(MOOD_ALL));
+            // Add at most 1 regional Music Home charts row from FEmusic_home at the very end if sparse
+            if (personal.size() < 3) {
+                try {
+                    HomeFeedResult charts = fetchGenericMusicHome(languageCode, countryCode);
+                    for (ShelfSection s : charts.getShelves()) {
+                        if (personal.size() < 6) {
+                            personal.add(s);
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            result.setShelves(personal);
+            return result;
         }
-        return base;
+
+        return fetchGenericMusicHome(languageCode, countryCode);
     }
 
     private List<ShelfSection> buildPersonalMusicShelves(
             String accessToken,
-            List<MediaItem> localMusicHistory,
+            List<MediaItem> liked,
+            List<MediaItem> history,
             int refreshSeed,
             String languageCode,
             String countryCode
     ) {
         List<ShelfSection> out = new ArrayList<>();
-        List<MediaItem> liked = standardClient.fetchLikedMusicVideos(accessToken, 30);
-        List<MediaItem> history = localMusicHistory == null ? new ArrayList<>() : localMusicHistory;
-        List<MediaItem> seeds = new ArrayList<>();
-        Set<String> seen = new LinkedHashSet<>();
+
+        // 1. "Listen again" (local music history + freshest music likes)
+        List<MediaItem> listenAgain = new ArrayList<>();
+        Set<String> listenSeen = new LinkedHashSet<>();
         for (MediaItem m : history) {
-            if (m.getVideoId() != null && seen.add(m.getVideoId()) && seeds.size() < 3) {
-                seeds.add(m);
+            if (m.getVideoId() != null && listenSeen.add(m.getVideoId()) && listenAgain.size() < 16) {
+                listenAgain.add(copyAsMusicItem(m));
             }
         }
-        for (int i = 0; i < liked.size() && seeds.size() < 5; i++) {
-            MediaItem m = liked.get((i + Math.abs(refreshSeed)) % liked.size());
-            if (m.getVideoId() != null && seen.add(m.getVideoId())) {
-                seeds.add(m);
+        for (MediaItem m : liked) {
+            if (m.getVideoId() != null && listenSeen.add(m.getVideoId()) && listenAgain.size() < 24) {
+                listenAgain.add(copyAsMusicItem(m));
             }
         }
-        if (!history.isEmpty()) {
-            out.add(musicShelf("Recently played", history));
+        if (!listenAgain.isEmpty()) {
+            out.add(musicShelf("Listen again", listenAgain));
         }
-        if (!liked.isEmpty()) {
-            out.add(musicShelf("Your liked music", liked));
-        }
-        List<CompletableFuture<ShelfSection>> futures = new ArrayList<>();
+
+        // 2. Select diverse music seeds across history + liked (rotated by refreshSeed)
+        List<MediaItem> seeds = selectDiverseMusicSeeds(history, liked, refreshSeed, 7);
+
+        // Fetch infinite YouTube Music Radio (/next) queues for top seeds in parallel
+        List<CompletableFuture<MixQueueResult>> mixFutures = new ArrayList<>();
         for (MediaItem seed : seeds) {
-            futures.add(CompletableFuture.supplyAsync(() -> {
+            mixFutures.add(CompletableFuture.supplyAsync(() -> {
                 try {
-                    MixQueueResult mix = fetchMixQueue(seed.getVideoId(), null, null, languageCode, countryCode);
-                    List<MediaItem> tracks = new ArrayList<>();
-                    for (MediaItem t : mix.getTracks()) {
-                        if (!seed.getVideoId().equals(t.getVideoId())) {
-                            tracks.add(t);
+                    return fetchMixQueue(seed.getVideoId(), null, null, languageCode, countryCode);
+                } catch (Exception e) {
+                    return new MixQueueResult();
+                }
+            }, MUSIC_POOL));
+        }
+
+        // Extract top favorite artists directly from user's likes & music history
+        List<String> topArtists = rankTopArtists(history, liked, refreshSeed, 5);
+        List<CompletableFuture<ShelfSection>> artistFutures = new ArrayList<>();
+        for (int i = 0; i < Math.min(2, topArtists.size()); i++) {
+            final String artist = topArtists.get(i);
+            artistFutures.add(CompletableFuture.supplyAsync(() -> {
+                List<MediaItem> items = searchMusicTracks(artist, languageCode, countryCode);
+                if (items.isEmpty()) {
+                    try {
+                        items = standardClient.search(artist + " official audio", languageCode, countryCode);
+                    } catch (Exception ignored) {
+                    }
+                }
+                return items.isEmpty() ? null : musicShelf("Artists you listen to \u00B7 " + artist, items);
+            }, MUSIC_POOL));
+        }
+
+        // Fetch user playlists containing music
+        CompletableFuture<List<ShelfSection>> fMusicPlaylists = (accessToken != null && !accessToken.isEmpty())
+                ? CompletableFuture.supplyAsync(() -> fetchUserMusicPlaylistShelves(accessToken), MUSIC_POOL)
+                : CompletableFuture.completedFuture(new ArrayList<>());
+
+        // Build interleaved "Quick picks" from the parallel /next radios
+        List<List<MediaItem>> mixTrackLists = new ArrayList<>();
+        List<ShelfSection> radioShelves = new ArrayList<>();
+        for (int i = 0; i < seeds.size(); i++) {
+            MediaItem seed = seeds.get(i);
+            MixQueueResult mix = mixFutures.get(i).join();
+            List<MediaItem> related = new ArrayList<>();
+            for (MediaItem t : mix.getTracks()) {
+                if (t.getVideoId() != null && !t.getVideoId().equals(seed.getVideoId())) {
+                    related.add(copyAsMusicItem(t));
+                }
+            }
+            if (!related.isEmpty()) {
+                mixTrackLists.add(related);
+                if (radioShelves.size() < 4) {
+                    String seedTitle = cleanShortTitle(seed.getTitle());
+                    if (!seedTitle.isEmpty()) {
+                        radioShelves.add(musicShelf("More like " + seedTitle, related));
+                    }
+                }
+            }
+        }
+
+        List<MediaItem> quickPicks = interleaveMusicTracks(mixTrackLists, 2, 28);
+        if (!quickPicks.isEmpty()) {
+            out.add(musicShelf("Quick picks", quickPicks));
+        }
+
+        // 3. "Your liked music"
+        if (!liked.isEmpty()) {
+            List<MediaItem> likedDisplay = new ArrayList<>(liked);
+            if (refreshSeed != 0 && likedDisplay.size() > 8) {
+                int shift = Math.abs(refreshSeed * 3) % likedDisplay.size();
+                Collections.rotate(likedDisplay, -shift);
+            }
+            int cap = Math.min(30, likedDisplay.size());
+            out.add(musicShelf("Your liked music", new ArrayList<>(likedDisplay.subList(0, cap))));
+        }
+
+        // 4. Personal Radio shelves ("More like <Song>")
+        out.addAll(radioShelves);
+
+        // 5. Top Artist spotlights from user's own likes & history
+        for (CompletableFuture<ShelfSection> af : artistFutures) {
+            ShelfSection s = af.join();
+            if (s != null && !s.getItems().isEmpty()) {
+                out.add(s);
+            }
+        }
+
+        // 6. User Music Playlists
+        out.addAll(fMusicPlaylists.join());
+
+        // 7. Forgotten favorites (deep slice from older music likes + mix)
+        if (liked.size() >= 14) {
+            int mid = liked.size() / 2;
+            List<MediaItem> deepSlice = new ArrayList<>(liked.subList(mid, liked.size()));
+            if (!deepSlice.isEmpty()) {
+                out.add(musicShelf("Forgotten favorites", deepSlice));
+            }
+        }
+
+        return out;
+    }
+
+    private List<ShelfSection> fetchUserMusicPlaylistShelves(String accessToken) {
+        List<ShelfSection> out = new ArrayList<>();
+        try {
+            List<com.nitsutech.poptube.model.PlaylistSummary> pls = standardClient.fetchUserPlaylists(accessToken);
+            int checked = 0;
+            for (com.nitsutech.poptube.model.PlaylistSummary pl : pls) {
+                if (out.size() >= 3 || checked >= 6) break;
+                checked++;
+                List<MediaItem> tracks = standardClient.fetchPlaylistVideos(accessToken, pl.getPlaylistId(), 20);
+                if (tracks.size() < 2) continue;
+                String titleLow = pl.getTitle() != null ? pl.getTitle().toLowerCase(Locale.ROOT) : "";
+                boolean looksLikeMusic = titleLow.contains("music") || titleLow.contains("música")
+                        || titleLow.contains("musica") || titleLow.contains("song")
+                        || titleLow.contains("mix") || titleLow.contains("playlist")
+                        || titleLow.contains("fav") || titleLow.contains("chill")
+                        || titleLow.contains("rock") || titleLow.contains("pop");
+                if (!looksLikeMusic) {
+                    // Check if at least half of playlist items are short (< 10 min) or have music cues
+                    int shortTracks = 0;
+                    for (MediaItem t : tracks) {
+                        if (t.getDurationSeconds() > 0 && t.getDurationSeconds() <= 540) {
+                            shortTracks++;
                         }
                     }
-                    return tracks.isEmpty() ? null : musicShelf("More like " + seed.getTitle(), tracks);
-                } catch (Exception e) {
-                    return null;
+                    looksLikeMusic = shortTracks >= Math.max(2, tracks.size() / 2);
                 }
-            }));
+                if (looksLikeMusic) {
+                    out.add(musicShelf(pl.getTitle(), tracks));
+                }
+            }
+        } catch (Exception ignored) {
         }
+        return out;
+    }
+
+    private HomeFeedResult buildMoodMusicHome(
+            String mood,
+            List<MediaItem> liked,
+            List<MediaItem> history,
+            String languageCode,
+            String countryCode,
+            int refreshSeed
+    ) {
+        HomeFeedResult res = new HomeFeedResult();
+        res.setChips(defaultMoodChips(mood));
+        List<String> artists = rankTopArtists(history, liked, refreshSeed, 3);
+        String moodKeyword;
+        String shelfHeading;
+        switch (mood) {
+            case MOOD_ENERGIZE:
+                moodKeyword = "upbeat remix dance hits";
+                shelfHeading = "Energize";
+                break;
+            case MOOD_RELAX:
+                moodKeyword = "acoustic chill slow version";
+                shelfHeading = "Relax";
+                break;
+            case MOOD_WORKOUT:
+                moodKeyword = "workout gym high energy mix";
+                shelfHeading = "Workout";
+                break;
+            case MOOD_FOCUS:
+                moodKeyword = "instrumental lo-fi focus version";
+                shelfHeading = "Focus";
+                break;
+            case MOOD_PARTY:
+                moodKeyword = "party dance floor hits";
+                shelfHeading = "Party";
+                break;
+            case MOOD_ROCK:
+                moodKeyword = "rock live band performance";
+                shelfHeading = "Rock";
+                break;
+            default:
+                return buildFallbackMusicHome(mood, languageCode, countryCode);
+        }
+
+        List<CompletableFuture<ShelfSection>> futures = new ArrayList<>();
+        // Personalized artist + mood searches when user has music taste
+        for (String artist : artists) {
+            futures.add(CompletableFuture.supplyAsync(() -> {
+                List<MediaItem> found = searchMusicTracks(artist + " " + moodKeyword, languageCode, countryCode);
+                if (found.isEmpty()) {
+                    try {
+                        found = standardClient.search(artist + " " + moodKeyword, languageCode, countryCode);
+                    } catch (Exception ignored) {
+                    }
+                }
+                return found.isEmpty() ? null : musicShelf(shelfHeading + " \u00B7 " + artist, found);
+            }, MUSIC_POOL));
+        }
+        // Broad mood mix in user's music tracks
+        futures.add(CompletableFuture.supplyAsync(() -> {
+            List<MediaItem> found = searchMusicTracks(moodKeyword, languageCode, countryCode);
+            if (found.isEmpty()) {
+                try {
+                    found = standardClient.search(moodKeyword + " music", languageCode, countryCode);
+                } catch (Exception ignored) {
+                }
+            }
+            return found.isEmpty() ? null : musicShelf(shelfHeading + " Mix", found);
+        }, MUSIC_POOL));
+
+        List<ShelfSection> shelves = new ArrayList<>();
         for (CompletableFuture<ShelfSection> f : futures) {
             ShelfSection s = f.join();
-            if (s != null) {
-                out.add(s);
+            if (s != null && !s.getItems().isEmpty()) {
+                shelves.add(s);
+            }
+        }
+        if (shelves.isEmpty()) {
+            return buildFallbackMusicHome(mood, languageCode, countryCode);
+        }
+        res.setShelves(shelves);
+        return res;
+    }
+
+    private List<MediaItem> searchMusicTracks(String query, String languageCode, String countryCode) {
+        if (query == null || query.trim().isEmpty()) {
+            return new ArrayList<>();
+        }
+        try {
+            JsonObject payload = buildMusicContextPayload(languageCode, countryCode);
+            payload.addProperty("query", query.trim());
+            // Songs filter on YTM WEB_REMIX
+            payload.addProperty("params", "EgWKAQIIAWoSEAMQBBAFEAkQChAVEBUQFQ%3D%3D");
+            String json = postJson(MUSIC_SEARCH_URL, gson.toJson(payload), null);
+            List<MediaItem> tracks = parseMusicSearchItems(json);
+            if (!tracks.isEmpty()) {
+                return tracks;
+            }
+            // Fallback to unfiltered YTM search
+            payload.remove("params");
+            json = postJson(MUSIC_SEARCH_URL, gson.toJson(payload), null);
+            return parseMusicSearchItems(json);
+        } catch (Exception e) {
+            return new ArrayList<>();
+        }
+    }
+
+    private static List<MediaItem> selectDiverseMusicSeeds(
+            List<MediaItem> history,
+            List<MediaItem> liked,
+            int refreshSeed,
+            int maxSeeds
+    ) {
+        List<MediaItem> seeds = new ArrayList<>();
+        Set<String> seenIds = new LinkedHashSet<>();
+        Set<String> seenArtists = new LinkedHashSet<>();
+
+        for (MediaItem m : history) {
+            if (seeds.size() >= Math.min(3, maxSeeds)) break;
+            if (m.getVideoId() != null && seenIds.add(m.getVideoId())) {
+                String artist = normalizeArtistName(m.getChannelName());
+                if (artist.isEmpty() || seenArtists.add(artist)) {
+                    seeds.add(m);
+                }
+            }
+        }
+        if (!liked.isEmpty()) {
+            int start = Math.abs(refreshSeed * 2) % liked.size();
+            for (int pass = 0; pass < 2 && seeds.size() < maxSeeds; pass++) {
+                for (int i = 0; i < liked.size() && seeds.size() < maxSeeds; i++) {
+                    MediaItem m = liked.get((start + i) % liked.size());
+                    if (m.getVideoId() == null) continue;
+                    String artist = normalizeArtistName(m.getChannelName());
+                    boolean okArtist = pass == 1 || artist.isEmpty() || seenArtists.add(artist);
+                    if (okArtist && seenIds.add(m.getVideoId())) {
+                        seeds.add(m);
+                    }
+                }
+            }
+        }
+        return seeds;
+    }
+
+    private static List<String> rankTopArtists(
+            List<MediaItem> history,
+            List<MediaItem> liked,
+            int refreshSeed,
+            int maxArtists
+    ) {
+        Map<String, Double> weights = new LinkedHashMap<>();
+        Map<String, String> display = new HashMap<>();
+
+        for (int i = 0; i < history.size(); i++) {
+            String artist = cleanArtistDisplay(history.get(i).getChannelName());
+            String key = artist.toLowerCase(Locale.ROOT);
+            if (artist.isEmpty()) continue;
+            weights.put(key, weights.getOrDefault(key, 0.0) + Math.max(1.5, 4.0 - i * 0.2));
+            display.putIfAbsent(key, artist);
+        }
+        for (int i = 0; i < liked.size(); i++) {
+            String artist = cleanArtistDisplay(liked.get(i).getChannelName());
+            String key = artist.toLowerCase(Locale.ROOT);
+            if (artist.isEmpty()) continue;
+            weights.put(key, weights.getOrDefault(key, 0.0) + Math.max(1.0, 2.5 - i * 0.03));
+            display.putIfAbsent(key, artist);
+        }
+
+        List<String> keys = new ArrayList<>(weights.keySet());
+        keys.sort((a, b) -> Double.compare(weights.get(b), weights.get(a)));
+        if (keys.size() > 2 && refreshSeed != 0) {
+            List<String> tail = new ArrayList<>(keys.subList(1, keys.size()));
+            Collections.rotate(tail, -(Math.abs(refreshSeed) % tail.size()));
+            List<String> rotated = new ArrayList<>();
+            rotated.add(keys.get(0));
+            rotated.addAll(tail);
+            keys = rotated;
+        }
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < Math.min(maxArtists, keys.size()); i++) {
+            out.add(display.get(keys.get(i)));
+        }
+        return out;
+    }
+
+    private static List<MediaItem> interleaveMusicTracks(
+            List<List<MediaItem>> sources,
+            int maxPerArtist,
+            int cap
+    ) {
+        List<MediaItem> out = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        Map<String, Integer> artistCounts = new HashMap<>();
+        int maxLen = 0;
+        for (List<MediaItem> s : sources) {
+            if (s.size() > maxLen) maxLen = s.size();
+        }
+        for (int idx = 0; idx < maxLen && out.size() < cap; idx++) {
+            for (List<MediaItem> list : sources) {
+                if (out.size() >= cap) break;
+                if (idx >= list.size()) continue;
+                MediaItem m = list.get(idx);
+                if (m.getVideoId() == null || !seen.add(m.getVideoId())) continue;
+                String artist = normalizeArtistName(m.getChannelName());
+                int cnt = artist.isEmpty() ? 0 : artistCounts.getOrDefault(artist, 0);
+                if (!artist.isEmpty() && cnt >= maxPerArtist) continue;
+                if (!artist.isEmpty()) artistCounts.put(artist, cnt + 1);
+                out.add(m);
             }
         }
         return out;
     }
 
+    private static MediaItem copyAsMusicItem(MediaItem m) {
+        MediaItem c = new MediaItem();
+        c.setVideoId(m.getVideoId());
+        c.setTitle(m.getTitle());
+        c.setChannelName(m.getChannelName());
+        c.setChannelId(m.getChannelId());
+        c.setDurationText(m.getDurationText());
+        c.setDurationSeconds(m.getDurationSeconds());
+        c.setViewCountText(m.getViewCountText());
+        c.setPublishedTimeText(m.getPublishedTimeText());
+        c.setThumbnailUrl(m.getThumbnailUrl());
+        c.setMusicItem(true);
+        c.setMusicVideoType(m.getMusicVideoType());
+        c.setPairedVideoId(m.getPairedVideoId());
+        c.setPlaylistId(m.getPlaylistId() != null && !m.getPlaylistId().isEmpty()
+                ? m.getPlaylistId()
+                : ("RD" + m.getVideoId()));
+        return c;
+    }
+
+    private static String normalizeArtistName(String ch) {
+        return cleanArtistDisplay(ch).toLowerCase(Locale.ROOT);
+    }
+
+    private static String cleanArtistDisplay(String ch) {
+        if (ch == null) return "";
+        return ch.replace(" - Topic", "")
+                .replace("VEVO", "")
+                .replaceAll("\\s+", " ")
+                .trim();
+    }
+
+    private static String cleanShortTitle(String title) {
+        if (title == null) return "";
+        String t = title.replaceAll("\\([^)]*Official[^)]*\\)", "")
+                .replaceAll("\\[[^]]*\\]", "")
+                .replaceAll("\\s+", " ")
+                .trim();
+        return t.length() > 30 ? t.substring(0, 27).trim() + "..." : t;
+    }
+
     private ShelfSection musicShelf(String title, List<MediaItem> items) {
         List<MediaItem> copy = new ArrayList<>();
         for (MediaItem m : items) {
-            m.setMusicItem(true);
-            if (m.getPlaylistId() == null || m.getPlaylistId().isEmpty()) {
-                m.setPlaylistId("RD" + m.getVideoId());
-            }
-            copy.add(m);
+            copy.add(copyAsMusicItem(m));
         }
         ShelfSection s = new ShelfSection(title, copy);
         s.setSquareCards(true);
@@ -163,31 +543,24 @@ public class YouTubeMusicClient {
     }
 
     private HomeFeedResult fetchGenericMusicHome(
-            String accessToken,
-            String chipParams,
             String languageCode,
             String countryCode
     ) throws IOException {
-        String activeMood = chipParams == null ? MOOD_ALL : chipParams;
-        if (!isSyntheticMood(activeMood)) {
-            try {
-                JsonObject payload = buildMusicContextPayload(languageCode, countryCode);
-                payload.addProperty("browseId", "FEmusic_home");
-                if (!activeMood.isEmpty()) {
-                    payload.addProperty("params", activeMood);
+        try {
+            JsonObject payload = buildMusicContextPayload(languageCode, countryCode);
+            payload.addProperty("browseId", "FEmusic_home");
+            // Intentionally omit OAuth Bearer here: WEB_REMIX rejects Data API OAuth client IDs with HTTP 401
+            String json = postJson(MUSIC_BROWSE_URL, gson.toJson(payload), null);
+            HomeFeedResult parsed = parseMusicBrowseJson(json, MOOD_ALL);
+            if (!parsed.getShelves().isEmpty()) {
+                if (parsed.getChips().isEmpty()) {
+                    parsed.setChips(defaultMoodChips(MOOD_ALL));
                 }
-                String json = postJson(MUSIC_BROWSE_URL, gson.toJson(payload), accessToken);
-                HomeFeedResult parsed = parseMusicBrowseJson(json, activeMood);
-                if (!parsed.getShelves().isEmpty()) {
-                    if (parsed.getChips().isEmpty()) {
-                        parsed.setChips(defaultMoodChips(activeMood));
-                    }
-                    return parsed;
-                }
-            } catch (Exception ignored) {
+                return parsed;
             }
+        } catch (Exception ignored) {
         }
-        return buildFallbackMusicHome(activeMood, languageCode, countryCode);
+        return buildFallbackMusicHome(MOOD_ALL, languageCode, countryCode);
     }
 
     public MixQueueResult fetchMixQueue(

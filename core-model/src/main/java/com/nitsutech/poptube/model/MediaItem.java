@@ -14,6 +14,16 @@ public class MediaItem implements Serializable {
         UGC
     }
 
+    public enum CardKind {
+        VIDEO,
+        SHORT,
+        MUSIC_TRACK,
+        CHANNEL,
+        PLAYLIST,
+        TOPIC_SEARCH,
+        REFRESH_HOME
+    }
+
     private String videoId;
     private String playlistId;
     private String title;
@@ -30,6 +40,9 @@ public class MediaItem implements Serializable {
     private boolean musicItem;
     private MusicVideoType musicVideoType = MusicVideoType.NONE;
     private String pairedVideoId;
+    private CardKind cardKind = CardKind.VIDEO;
+    private String searchQuery;
+    private String playlistCountText;
 
     public MediaItem() {
     }
@@ -174,5 +187,29 @@ public class MediaItem implements Serializable {
 
     public void setPairedVideoId(String pairedVideoId) {
         this.pairedVideoId = pairedVideoId;
+    }
+
+    public CardKind getCardKind() {
+        return cardKind;
+    }
+
+    public void setCardKind(CardKind cardKind) {
+        this.cardKind = cardKind == null ? CardKind.VIDEO : cardKind;
+    }
+
+    public String getSearchQuery() {
+        return searchQuery;
+    }
+
+    public void setSearchQuery(String searchQuery) {
+        this.searchQuery = searchQuery;
+    }
+
+    public String getPlaylistCountText() {
+        return playlistCountText;
+    }
+
+    public void setPlaylistCountText(String playlistCountText) {
+        this.playlistCountText = playlistCountText;
     }
 }

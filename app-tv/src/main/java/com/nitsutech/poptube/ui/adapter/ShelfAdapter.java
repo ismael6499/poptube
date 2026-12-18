@@ -1,22 +1,24 @@
 package com.nitsutech.poptube.ui.adapter;
 
+import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.nitsutech.poptube.R;
+import com.nitsutech.poptube.model.MediaItem;
 import com.nitsutech.poptube.model.ShelfSection;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Vertical list adapter rendering horizontal YouTube TV shelves.
+ * Vertical list adapter rendering horizontal YouTube TV shelves with distinct card styles.
  */
 public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHolder> {
 
@@ -28,7 +30,12 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
 
     public ShelfAdapter(VideoCardAdapter.OnMediaClickListener mediaClickListener) {
         this.mediaClickListener = mediaClickListener;
-        this.sharedCardPool.setMaxRecycledViews(0, 32);
+        this.sharedCardPool.setMaxRecycledViews(VideoCardAdapter.VIEW_TYPE_LANDSCAPE, 32);
+        this.sharedCardPool.setMaxRecycledViews(VideoCardAdapter.VIEW_TYPE_SQUARE, 24);
+        this.sharedCardPool.setMaxRecycledViews(VideoCardAdapter.VIEW_TYPE_SHORTS_VERTICAL, 20);
+        this.sharedCardPool.setMaxRecycledViews(VideoCardAdapter.VIEW_TYPE_CHANNEL_CIRCLE, 16);
+        this.sharedCardPool.setMaxRecycledViews(VideoCardAdapter.VIEW_TYPE_TOPIC_CHIP, 12);
+        this.sharedCardPool.setMaxRecycledViews(VideoCardAdapter.VIEW_TYPE_REFRESH_FOOTER, 4);
     }
 
     public void setScaleFactors(float cardScaleFactor, float textScaleFactor) {
@@ -48,6 +55,71 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
         notifyDataSetChanged();
     }
 
+    /**
+     * Merges full Home shelves onto a fast initial batch without disturbing rows currently
+     * visible or focused by the user: existing rows only append new unseen cards to the right,
+     * and additional shelves are appended smoothly below.
+     */
+    public void mergeIncrementalShelves(List<ShelfSection> finalShelves, RecyclerView hostVerticalRecycler) {
+        if (finalShelves == null || finalShelves.isEmpty()) {
+            return;
+        }
+        if (shelves.isEmpty()) {
+            submitList(finalShelves);
+            return;
+        }
+        java.util.Set<String> existingTitles = new java.util.HashSet<>();
+        for (int i = 0; i < shelves.size(); i++) {
+            ShelfSection cur = shelves.get(i);
+            String t = cur.getTitle() != null ? cur.getTitle().trim().toLowerCase(java.util.Locale.ROOT) : "";
+            if (!t.isEmpty()) {
+                existingTitles.add(t);
+            }
+            for (ShelfSection candidate : finalShelves) {
+                String ct = candidate.getTitle() != null ? candidate.getTitle().trim().toLowerCase(java.util.Locale.ROOT) : "";
+                if (!t.isEmpty() && t.equals(ct) && cur.getCardStyle() == candidate.getCardStyle()) {
+                    java.util.Set<String> seenIds = new java.util.HashSet<>();
+                    for (MediaItem m : cur.getItems()) {
+                        if (m.getVideoId() != null) {
+                            seenIds.add(m.getVideoId());
+                        }
+                    }
+                    List<MediaItem> extras = new ArrayList<>();
+                    for (MediaItem m : candidate.getItems()) {
+                        if (m.getVideoId() != null && seenIds.add(m.getVideoId())) {
+                            extras.add(m);
+                        }
+                    }
+                    if (!extras.isEmpty()) {
+                        cur.getItems().addAll(extras);
+                        RecyclerView.ViewHolder vh = hostVerticalRecycler != null
+                                ? hostVerticalRecycler.findViewHolderForAdapterPosition(i) : null;
+                        if (vh instanceof ShelfViewHolder) {
+                            RecyclerView.Adapter<?> rowAdapter = ((ShelfViewHolder) vh).recyclerView.getAdapter();
+                            if (rowAdapter instanceof VideoCardAdapter) {
+                                ((VideoCardAdapter) rowAdapter).appendItems(extras);
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+
+        int insertStart = shelves.size();
+        List<ShelfSection> toAppend = new ArrayList<>();
+        for (ShelfSection candidate : finalShelves) {
+            String ct = candidate.getTitle() != null ? candidate.getTitle().trim().toLowerCase(java.util.Locale.ROOT) : "";
+            if (ct.isEmpty() || !existingTitles.contains(ct)) {
+                toAppend.add(candidate);
+            }
+        }
+        if (!toAppend.isEmpty()) {
+            shelves.addAll(toAppend);
+            notifyItemRangeInserted(insertStart, toAppend.size());
+        }
+    }
+
     public List<ShelfSection> getShelvesSnapshot() {
         return new ArrayList<>(shelves);
     }
@@ -63,27 +135,32 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
     public void onBindViewHolder(@NonNull ShelfViewHolder holder, int position) {
         ShelfSection section = shelves.get(position);
         String title = section.getTitle();
-        if (title == null || title.trim().isEmpty()) {
-            holder.title.setVisibility(View.GONE);
+        boolean hasTitle = title != null && !title.trim().isEmpty();
+        if (!hasTitle) {
+            holder.headerRow.setVisibility(View.GONE);
+            holder.musicLogo.setVisibility(View.GONE);
         } else {
-            holder.title.setVisibility(View.VISIBLE);
+            holder.headerRow.setVisibility(View.VISIBLE);
             holder.title.setText(title);
-            holder.title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20f * textScaleFactor);
+            holder.title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f * textScaleFactor);
+            holder.musicLogo.setVisibility(section.isShowMusicLogo() ? View.VISIBLE : View.GONE);
         }
 
-        if (holder.recyclerView.getLayoutManager() == null) {
-            LinearLayoutManager lm = new LinearLayoutManager(
+        if (!(holder.recyclerView.getLayoutManager() instanceof SmoothShelfLayoutManager)) {
+            SmoothShelfLayoutManager lm = new SmoothShelfLayoutManager(
                     holder.itemView.getContext(), RecyclerView.HORIZONTAL, false);
             lm.setInitialPrefetchItemCount(8);
             holder.recyclerView.setLayoutManager(lm);
             holder.recyclerView.setRecycledViewPool(sharedCardPool);
-            holder.recyclerView.setItemViewCacheSize(10);
+            holder.recyclerView.setItemViewCacheSize(12);
             holder.recyclerView.setItemAnimator(null);
         }
+
+        ShelfSection.CardStyle targetStyle = section.getCardStyle();
         RecyclerView.Adapter<?> existing = holder.recyclerView.getAdapter();
         VideoCardAdapter cardAdapter;
         boolean reuse = existing instanceof VideoCardAdapter
-                && ((VideoCardAdapter) existing).isSquareCards() == section.isSquareCards();
+                && ((VideoCardAdapter) existing).getCardStyle() == targetStyle;
         if (reuse) {
             cardAdapter = (VideoCardAdapter) existing;
             cardAdapter.setScaleFactors(cardScaleFactor, textScaleFactor);
@@ -91,24 +168,22 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
                 cardAdapter.submitList(section.getItems());
             }
         } else {
-            cardAdapter = new VideoCardAdapter(section.isSquareCards(), mediaClickListener);
+            cardAdapter = new VideoCardAdapter(targetStyle, mediaClickListener);
             cardAdapter.setScaleFactors(cardScaleFactor, textScaleFactor);
             cardAdapter.submitList(section.getItems());
             holder.recyclerView.setAdapter(cardAdapter);
         }
+
         VideoCardAdapter.preloadThumbnails(
                 holder.itemView.getContext(),
                 section.getItems(),
-                section.isSquareCards(),
+                targetStyle,
                 cardScaleFactor,
                 0,
                 10);
     }
 
-    private static boolean hasSameItems(
-            List<com.nitsutech.poptube.model.MediaItem> current,
-            List<com.nitsutech.poptube.model.MediaItem> incoming
-    ) {
+    private static boolean hasSameItems(List<MediaItem> current, List<MediaItem> incoming) {
         if (incoming == null || current.size() != incoming.size()) {
             return false;
         }
@@ -128,11 +203,15 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
     }
 
     static class ShelfViewHolder extends RecyclerView.ViewHolder {
+        final View headerRow;
+        final ImageView musicLogo;
         final TextView title;
         final RecyclerView recyclerView;
 
         ShelfViewHolder(@NonNull View itemView) {
             super(itemView);
+            this.headerRow = itemView.findViewById(R.id.shelfHeaderRow);
+            this.musicLogo = itemView.findViewById(R.id.shelfMusicLogo);
             this.title = itemView.findViewById(R.id.shelfTitle);
             this.recyclerView = itemView.findViewById(R.id.shelfCardsRecycler);
         }

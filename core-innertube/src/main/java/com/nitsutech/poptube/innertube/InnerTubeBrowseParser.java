@@ -68,6 +68,20 @@ public final class InnerTubeBrowseParser {
         return items;
     }
 
+    public List<MediaItem> parsePlaylistSearchResponse(String json) {
+        List<MediaItem> playlists = new ArrayList<>();
+        if (json == null || json.isEmpty()) {
+            return playlists;
+        }
+        JsonObject root = gson.fromJson(json, JsonObject.class);
+        if (root == null) {
+            return playlists;
+        }
+        JsonElement searchRoot = root.has("contents") ? root.get("contents") : root;
+        collectPlaylistItems(searchRoot, playlists, new LinkedHashSet<>());
+        return playlists;
+    }
+
     public List<String> parseSearchSuggestions(String json) {
         List<String> suggestions = new ArrayList<>();
         if (json == null || json.isEmpty()) {
@@ -221,6 +235,16 @@ public final class InnerTubeBrowseParser {
             channel = readText(vr.get("shortBylineText"));
         }
         item.setChannelName(channel);
+        String channelId = extractBrowseId(vr.get("ownerText"));
+        if (channelId.isEmpty()) {
+            channelId = extractBrowseId(vr.get("longBylineText"));
+        }
+        if (channelId.isEmpty()) {
+            channelId = extractBrowseId(vr.get("shortBylineText"));
+        }
+        if (!channelId.isEmpty()) {
+            item.setChannelId(channelId);
+        }
         String durationText = readText(vr.get("lengthText"));
         item.setDurationText(durationText);
         long durationSecs = parseClockDurationSeconds(durationText);
@@ -541,6 +565,185 @@ public final class InnerTubeBrowseParser {
                 }
             }
             return sb.toString();
+        }
+        return "";
+    }
+
+    private void collectPlaylistItems(JsonElement node, List<MediaItem> out, Set<String> seenPlaylistIds) {
+        if (node == null || node.isJsonNull() || out.size() >= 30) {
+            return;
+        }
+        if (node.isJsonObject()) {
+            JsonObject obj = node.getAsJsonObject();
+            if (obj.has("playlistRenderer") || obj.has("gridPlaylistRenderer")) {
+                JsonObject pr = obj.has("playlistRenderer")
+                        ? obj.getAsJsonObject("playlistRenderer")
+                        : obj.getAsJsonObject("gridPlaylistRenderer");
+                MediaItem pl = parsePlaylistRenderer(pr);
+                if (pl != null && pl.getPlaylistId() != null && seenPlaylistIds.add(pl.getPlaylistId())) {
+                    out.add(pl);
+                }
+                return;
+            }
+            if (obj.has("lockupViewModel")) {
+                JsonObject lm = obj.getAsJsonObject("lockupViewModel");
+                String ctype = readString(lm, "contentType");
+                if ("LOCKUP_CONTENT_TYPE_PLAYLIST".equals(ctype) || "LOCKUP_CONTENT_TYPE_PODCAST".equals(ctype)) {
+                    MediaItem pl = parseLockupPlaylistViewModel(lm);
+                    if (pl != null && pl.getPlaylistId() != null && seenPlaylistIds.add(pl.getPlaylistId())) {
+                        out.add(pl);
+                    }
+                    return;
+                }
+            }
+            for (String key : obj.keySet()) {
+                collectPlaylistItems(obj.get(key), out, seenPlaylistIds);
+            }
+        } else if (node.isJsonArray()) {
+            for (JsonElement child : node.getAsJsonArray()) {
+                collectPlaylistItems(child, out, seenPlaylistIds);
+            }
+        }
+    }
+
+    private MediaItem parsePlaylistRenderer(JsonObject pr) {
+        if (pr == null) {
+            return null;
+        }
+        String playlistId = readString(pr, "playlistId");
+        if (playlistId.isEmpty()) {
+            return null;
+        }
+        MediaItem item = new MediaItem();
+        item.setCardKind(MediaItem.CardKind.PLAYLIST);
+        item.setPlaylistId(playlistId);
+        item.setTitle(readText(pr.get("title")));
+        String ch = readText(pr.get("shortBylineText"));
+        if (ch.isEmpty()) {
+            ch = readText(pr.get("longBylineText"));
+        }
+        item.setChannelName(ch);
+        String countText = readText(pr.get("videoCountText"));
+        if (countText.isEmpty()) {
+            String rawCount = readString(pr, "videoCount");
+            if (!rawCount.isEmpty()) {
+                countText = rawCount + " videos";
+            }
+        }
+        item.setPlaylistCountText(countText);
+        item.setViewCountText(countText);
+        String thumb = "";
+        if (pr.has("thumbnails") && pr.get("thumbnails").isJsonArray()) {
+            JsonArray arr = pr.getAsJsonArray("thumbnails");
+            if (arr.size() > 0) {
+                thumb = pickBestThumbnail(arr.get(0), "");
+            }
+        }
+        if (thumb.isEmpty() && pr.has("thumbnail")) {
+            thumb = pickBestThumbnail(pr.get("thumbnail"), "");
+        }
+        item.setThumbnailUrl(thumb);
+        return item;
+    }
+
+    private MediaItem parseLockupPlaylistViewModel(JsonObject lm) {
+        if (lm == null) {
+            return null;
+        }
+        String playlistId = readString(lm, "contentId");
+        if (playlistId.isEmpty()) {
+            return null;
+        }
+        MediaItem item = new MediaItem();
+        item.setCardKind(MediaItem.CardKind.PLAYLIST);
+        item.setPlaylistId(playlistId);
+        String thumbUrl = "";
+        String badgeCount = "";
+        if (lm.has("contentImage") && lm.get("contentImage").isJsonObject()) {
+            JsonObject ci = lm.getAsJsonObject("contentImage");
+            JsonObject ctm = ci.has("collectionThumbnailViewModel")
+                    ? ci.getAsJsonObject("collectionThumbnailViewModel") : null;
+            JsonObject ptm = ctm != null && ctm.has("primaryThumbnail")
+                    && ctm.getAsJsonObject("primaryThumbnail").has("thumbnailViewModel")
+                    ? ctm.getAsJsonObject("primaryThumbnail").getAsJsonObject("thumbnailViewModel")
+                    : (ci.has("thumbnailViewModel") ? ci.getAsJsonObject("thumbnailViewModel") : null);
+            if (ptm != null) {
+                if (ptm.has("image") && ptm.getAsJsonObject("image").has("sources")) {
+                    JsonArray sources = ptm.getAsJsonObject("image").getAsJsonArray("sources");
+                    if (sources != null && sources.size() > 0) {
+                        thumbUrl = readString(sources.get(sources.size() - 1).getAsJsonObject(), "url");
+                    }
+                }
+                if (ptm.has("overlays") && ptm.get("overlays").isJsonArray()) {
+                    for (JsonElement ovEl : ptm.getAsJsonArray("overlays")) {
+                        if (ovEl.isJsonObject() && ovEl.getAsJsonObject().has("thumbnailOverlayBadgeViewModel")) {
+                            JsonObject ov = ovEl.getAsJsonObject().getAsJsonObject("thumbnailOverlayBadgeViewModel");
+                            if (ov.has("thumbnailBadges") && ov.get("thumbnailBadges").isJsonArray()) {
+                                JsonArray bs = ov.getAsJsonArray("thumbnailBadges");
+                                if (bs.size() > 0 && bs.get(0).isJsonObject()
+                                        && bs.get(0).getAsJsonObject().has("thumbnailBadgeViewModel")) {
+                                    badgeCount = readString(
+                                            bs.get(0).getAsJsonObject().getAsJsonObject("thumbnailBadgeViewModel"), "text");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (thumbUrl.startsWith("//")) {
+            thumbUrl = "https:" + thumbUrl;
+        }
+        item.setThumbnailUrl(thumbUrl);
+        if (lm.has("metadata") && lm.getAsJsonObject("metadata").has("lockupMetadataViewModel")) {
+            JsonObject meta = lm.getAsJsonObject("metadata").getAsJsonObject("lockupMetadataViewModel");
+            if (meta.has("title") && meta.getAsJsonObject("title").has("content")) {
+                item.setTitle(readString(meta.getAsJsonObject("title"), "content"));
+            }
+            if (meta.has("metadata") && meta.getAsJsonObject("metadata").has("contentMetadataViewModel")) {
+                JsonObject cMeta = meta.getAsJsonObject("metadata").getAsJsonObject("contentMetadataViewModel");
+                if (cMeta.has("metadataRows") && cMeta.get("metadataRows").isJsonArray()) {
+                    JsonArray rows = cMeta.getAsJsonArray("metadataRows");
+                    if (rows.size() > 0) {
+                        item.setChannelName(extractMetadataRowText(rows.get(0)));
+                    }
+                    if (rows.size() > 1) {
+                        String rowText = extractMetadataRowText(rows.get(1));
+                        if (!rowText.isEmpty()) {
+                            item.setViewCountText(rowText);
+                        }
+                    }
+                }
+            }
+        }
+        item.setPlaylistCountText(badgeCount);
+        if ((item.getViewCountText() == null || item.getViewCountText().isEmpty()) && !badgeCount.isEmpty()) {
+            item.setViewCountText(badgeCount);
+        }
+        return item;
+    }
+
+    private static String extractBrowseId(JsonElement textEl) {
+        if (textEl == null || !textEl.isJsonObject()) {
+            return "";
+        }
+        JsonObject obj = textEl.getAsJsonObject();
+        if (obj.has("runs") && obj.get("runs").isJsonArray()) {
+            for (JsonElement run : obj.getAsJsonArray("runs")) {
+                if (!run.isJsonObject()) {
+                    continue;
+                }
+                JsonObject rObj = run.getAsJsonObject();
+                if (rObj.has("navigationEndpoint") && rObj.get("navigationEndpoint").isJsonObject()) {
+                    JsonObject nav = rObj.getAsJsonObject("navigationEndpoint");
+                    if (nav.has("browseEndpoint") && nav.get("browseEndpoint").isJsonObject()) {
+                        String id = readString(nav.getAsJsonObject("browseEndpoint"), "browseId");
+                        if (id.startsWith("UC")) {
+                            return id;
+                        }
+                    }
+                }
+            }
         }
         return "";
     }
