@@ -573,6 +573,38 @@ public class InnerTubeClient {
         }
         final int earlyNextCount = nextFutures.size();
 
+        // Launch fast Stage-1 discovery queries in parallel with fSubs so Recommended is ALWAYS Row 0
+        List<CompletableFuture<List<MediaItem>>> s1PreFutures = new ArrayList<>();
+        List<String> s1PreQueries = new ArrayList<>();
+        if (historyItems != null) {
+            for (int i = 0; i < Math.min(3, historyItems.size()); i++) {
+                MediaItem hi = historyItems.get(i);
+                String q = hi.getChannelName() != null && !hi.getChannelName().trim().isEmpty()
+                        ? hi.getChannelName().trim() : hi.getTitle();
+                if (q != null && !q.trim().isEmpty() && !s1PreQueries.contains(q.trim())) {
+                    s1PreQueries.add(q.trim());
+                }
+            }
+        }
+        if (searchHistory != null && !searchHistory.isEmpty() && s1PreQueries.size() < 4) {
+            String sq = searchHistory.get(0);
+            if (sq != null && !sq.trim().isEmpty() && !s1PreQueries.contains(sq.trim())) {
+                s1PreQueries.add(sq.trim());
+            }
+        }
+        if (s1PreQueries.isEmpty()) {
+            s1PreQueries.add(isSpanishCountry(countryCode) ? "tendencias hoy" : "trending");
+        }
+        for (String q : s1PreQueries) {
+            s1PreFutures.add(CompletableFuture.supplyAsync(() -> {
+                try {
+                    return filterNonShorts(searchSinglePage(q, languageCode, countryCode));
+                } catch (Exception ignored) {
+                    return new ArrayList<>();
+                }
+            }, PARALLEL_POOL));
+        }
+
         // Wait ONLY for subscriptions first so we can launch subFutures and emit Stage 1 immediately
         // without blocking on liked/history/category Data APIs or topic clustering!
         List<ChannelSubscription> subs = joinWithTimeout(fSubs, 1800L, new ArrayList<>());
@@ -643,19 +675,18 @@ public class InnerTubeClient {
                 if (!vids.isEmpty()) stage1RecLists.add(vids);
             }
             List<MediaItem> stage1Recommended = interleaveDiverseItems(stage1RecLists, 2, 36);
-            if (stage1Recommended.isEmpty() && historyItems != null && !historyItems.isEmpty()) {
-                try {
-                    String q = historyItems.get(0).getChannelName();
-                    if (q == null || q.trim().isEmpty()) {
-                        q = historyItems.get(0).getTitle();
+            if (stage1Recommended.size() < 8) {
+                List<List<MediaItem>> stage1FallbackSources = new ArrayList<>(stage1RecLists);
+                for (CompletableFuture<List<MediaItem>> ff : s1PreFutures) {
+                    long waitMs = ff.isDone() ? 50L : 900L;
+                    List<MediaItem> fb = joinWithTimeout(ff, waitMs, new ArrayList<>());
+                    if (!fb.isEmpty()) {
+                        stage1FallbackSources.add(fb);
                     }
-                    if (q != null && !q.trim().isEmpty()) {
-                        List<MediaItem> fb = filterNonShorts(searchSinglePage(q.trim(), languageCode, countryCode));
-                        if (!fb.isEmpty()) {
-                            stage1Recommended = applyPerChannelCap(fb, 2, 24);
-                        }
-                    }
-                } catch (Exception ignored) {
+                }
+                List<MediaItem> mergedS1 = interleaveDiverseItems(stage1FallbackSources, 2, 36);
+                if (!mergedS1.isEmpty()) {
+                    stage1Recommended = mergedS1;
                 }
             }
 
@@ -680,6 +711,11 @@ public class InnerTubeClient {
                 stage1Shelves.add(new ShelfSection("Recently Uploaded", stage1DiverseSubs));
             }
             if (!stage1Shelves.isEmpty()) {
+                System.out.println("[PopTube/Home] Stage1 ready in " + (System.currentTimeMillis() - startMs)
+                        + "ms: shelves=" + stage1Shelves.size()
+                        + ", rec=" + stage1Recommended.size()
+                        + ", subs=" + stage1DiverseSubs.size()
+                        + ", country=" + countryCode);
                 HomeFeedResult partialOut = new HomeFeedResult();
                 partialOut.setChips(chips);
                 partialOut.setShelves(stage1Shelves);
@@ -776,7 +812,14 @@ public class InnerTubeClient {
         CompletableFuture<List<MediaItem>> fLivePersonal = CompletableFuture.supplyAsync(() -> {
             List<List<MediaItem>> liveLists = new ArrayList<>();
             List<CompletableFuture<List<MediaItem>>> liveFutures = new ArrayList<>();
-            for (int i = 0; i < Math.min(2, topicClusters.size()); i++) {
+            for (int i = 0; i < Math.min(3, topChannelSignals.size()); i++) {
+                String chName = topChannelSignals.get(i).channelName;
+                if (chName != null && !chName.isEmpty()) {
+                    liveFutures.add(CompletableFuture.supplyAsync(
+                            () -> searchLiveStreams(chName, languageCode, countryCode), PARALLEL_POOL));
+                }
+            }
+            for (int i = 0; i < Math.min(4, topicClusters.size()); i++) {
                 String q = topicClusters.get(i).displayLabel;
                 liveFutures.add(CompletableFuture.supplyAsync(
                         () -> searchLiveStreams(q, languageCode, countryCode), PARALLEL_POOL));
@@ -785,11 +828,50 @@ public class InnerTubeClient {
                 List<MediaItem> l = joinWithTimeout(lf, 2400L, new ArrayList<>());
                 if (!l.isEmpty()) liveLists.add(l);
             }
-            return interleaveDiverseItems(liveLists, 2, 18);
+            List<MediaItem> combinedLive = interleaveDiverseItems(liveLists, 2, 20);
+            if (combinedLive.size() < 6) {
+                String regionLiveQ = isSpanishCountry(countryCode) ? "en vivo noticias musica" : "live news music";
+                List<MediaItem> fallbackLive = searchLiveStreams(regionLiveQ, languageCode, countryCode);
+                if (!fallbackLive.isEmpty()) {
+                    liveLists.add(fallbackLive);
+                    combinedLive = interleaveDiverseItems(liveLists, 2, 20);
+                }
+            }
+            System.out.println("[PopTube/Home] LivePersonal count=" + combinedLive.size() + " (country=" + countryCode + ")");
+            return combinedLive;
         }, PARALLEL_POOL);
 
-        // Up to 5 crisp topic shelves in parallel using fast single-page search + 1 /next seed
-        int maxTopicShelves = Math.min(5, nonMusicTopics.size());
+        // Multi-interest Recommended supplements (top channels + top strong topics) for rich TV Home variety
+        List<CompletableFuture<List<MediaItem>>> recBoostFutures = new ArrayList<>();
+        for (int i = 0; i < Math.min(3, topChannelSignals.size()); i++) {
+            final HomePersonalizationEngine.ChannelSignal cs = topChannelSignals.get(i);
+            recBoostFutures.add(CompletableFuture.supplyAsync(() -> {
+                if (hasToken && cs.channelId != null && !cs.channelId.isEmpty()) {
+                    String up = toUploadsPlaylistId(cs.channelId);
+                    if (!up.isEmpty()) {
+                        return filterNonShorts(fetchPlaylistVideos(accessToken, up, 5));
+                    }
+                }
+                try {
+                    return filterNonShorts(searchSinglePage(cs.channelName, languageCode, countryCode));
+                } catch (Exception ignored) {
+                    return new ArrayList<>();
+                }
+            }, PARALLEL_POOL));
+        }
+        for (int i = 0; i < Math.min(4, nonMusicTopics.size()); i++) {
+            final String tQuery = nonMusicTopics.get(i).searchQuery;
+            recBoostFutures.add(CompletableFuture.supplyAsync(() -> {
+                try {
+                    return filterNonShorts(searchSinglePage(tQuery, languageCode, countryCode));
+                } catch (Exception ignored) {
+                    return new ArrayList<>();
+                }
+            }, PARALLEL_POOL));
+        }
+
+        // Up to 8 crisp topic shelves in parallel using fast single-page search + 1 /next seed
+        int maxTopicShelves = Math.min(8, nonMusicTopics.size());
         List<CompletableFuture<ShelfSection>> topicShelfFutures = new ArrayList<>();
         for (int i = 0; i < maxTopicShelves; i++) {
             final HomePersonalizationEngine.TopicCluster tc = nonMusicTopics.get(i);
@@ -923,21 +1005,28 @@ public class InnerTubeClient {
         List<ShelfSection> personalShelves = new ArrayList<>();
 
         // Row 1: Recommended (always first in YouTube TV Home; NO Liked Videos shelf in Home)
-        List<MediaItem> recommended = interleaveDiverseItems(recVideoLists, 2, 36);
-        if (recommended.isEmpty() && !nonMusicTopics.isEmpty()) {
-            try {
-                List<MediaItem> fallbackRec = filterNonShorts(
-                        searchSinglePage(nonMusicTopics.get(0).searchQuery, languageCode, countryCode));
-                if (!fallbackRec.isEmpty()) {
-                    recommended = applyPerChannelCap(fallbackRec, 2, 28);
+        List<List<MediaItem>> combinedRecSources = new ArrayList<>(recVideoLists);
+        for (CompletableFuture<List<MediaItem>> rbf : recBoostFutures) {
+            long rem = Math.max(150L, batchDeadlineMs - System.currentTimeMillis());
+            List<MediaItem> boostItems = joinWithTimeout(rbf, rem, new ArrayList<>());
+            List<MediaItem> nonSeed = new ArrayList<>();
+            for (MediaItem m : boostItems) {
+                if (m.getVideoId() != null && !seedSet.contains(m.getVideoId())) {
+                    nonSeed.add(m);
                 }
-            } catch (Exception ignored) {
+            }
+            if (!nonSeed.isEmpty()) {
+                combinedRecSources.add(nonSeed);
             }
         }
+        List<MediaItem> recommended = interleaveDiverseItems(combinedRecSources, 2, 40);
         if (!recommended.isEmpty()) {
             for (MediaItem m : recommended) usedHomeVideoIds.add(m.getVideoId());
             personalShelves.add(new ShelfSection("Recommended", recommended));
         }
+        System.out.println("[PopTube/Home] Stage2 Recommended=" + recommended.size()
+                + " (nextSources=" + recVideoLists.size() + ", boostSources=" + recBoostFutures.size()
+                + ", topics=" + topicClusters.size() + ")");
 
         // Row 2: Recently Uploaded (from subscribed channels)
         List<MediaItem> diverseSubs = applyPerChannelCap(subVideos, 2, 30);
@@ -1048,15 +1137,26 @@ public class InnerTubeClient {
             personalShelves.add(homeMusic);
         }
 
-        // Row 11: Live recommendations (based on user's history/topics)
-        List<MediaItem> liveRecs = joinWithTimeout(fLivePersonal, 400L, new ArrayList<>());
+        // Row 11: Live recommendations (strictly live streams: subscribed live + channel/topic live)
+        List<MediaItem> liveRecs = new ArrayList<>();
+        Set<String> seenLiveIds = new LinkedHashSet<>();
+        for (MediaItem subItem : subVideos) {
+            if (subItem.isLive() && subItem.getVideoId() != null && seenLiveIds.add(subItem.getVideoId())) {
+                liveRecs.add(subItem);
+            }
+        }
+        for (MediaItem lr : joinWithTimeout(fLivePersonal, 400L, new ArrayList<>())) {
+            if (lr.isLive() && lr.getVideoId() != null && seenLiveIds.add(lr.getVideoId())) {
+                liveRecs.add(lr);
+            }
+        }
         if (!liveRecs.isEmpty()) {
             personalShelves.add(new ShelfSection("Live recommendations", liveRecs));
         }
 
-        // Row 12: New to you (strictly creators not subscribed or watched before)
+        // Row 12: New to you (strictly creators not subscribed or watched before, across /next + topics)
         List<List<MediaItem>> newToYouSources = new ArrayList<>();
-        for (List<MediaItem> src : recVideoLists) {
+        for (List<MediaItem> src : combinedRecSources) {
             List<MediaItem> fresh = new ArrayList<>();
             for (MediaItem m : src) {
                 String chLower = m.getChannelName() != null ? m.getChannelName().toLowerCase(Locale.ROOT) : "";
@@ -1067,11 +1167,24 @@ public class InnerTubeClient {
             }
             if (!fresh.isEmpty()) newToYouSources.add(fresh);
         }
+        for (ShelfSection ts : builtTopicShelves) {
+            List<MediaItem> fresh = new ArrayList<>();
+            for (MediaItem m : ts.getItems()) {
+                String chLower = m.getChannelName() != null ? m.getChannelName().toLowerCase(Locale.ROOT) : "";
+                if (!usedHomeVideoIds.contains(m.getVideoId())
+                        && (chLower.isEmpty() || !familiarChannels.contains(chLower))) {
+                    fresh.add(m);
+                }
+            }
+            if (!fresh.isEmpty()) newToYouSources.add(fresh);
+        }
         List<MediaItem> newToYou = interleaveDiverseItems(newToYouSources, 1, 24);
-        if (newToYou.size() >= 4) {
+        if (newToYou.size() >= 3) {
             for (MediaItem m : newToYou) usedHomeVideoIds.add(m.getVideoId());
             personalShelves.add(new ShelfSection("New to you", newToYou));
         }
+        System.out.println("[PopTube/Home] Stage2 done in " + (System.currentTimeMillis() - startMs)
+                + "ms: shelves=" + personalShelves.size() + ", live=" + liveRecs.size() + ", newToYou=" + newToYou.size());
 
         // Rows 13+: Remaining "<Topic> and more" personal topic shelves
         while (topicCursor < builtTopicShelves.size()) {
@@ -1752,10 +1865,18 @@ public class InnerTubeClient {
                     liveOnly.add(m);
                 }
             }
-            return liveOnly.isEmpty() ? parsed : liveOnly;
+            return liveOnly;
         } catch (Exception e) {
             return new ArrayList<>();
         }
+    }
+
+    private static boolean isSpanishCountry(String countryCode) {
+        if (countryCode == null) return false;
+        String cc = countryCode.trim().toUpperCase(Locale.ROOT);
+        return "AR".equals(cc) || "ES".equals(cc) || "MX".equals(cc) || "CL".equals(cc)
+                || "CO".equals(cc) || "UY".equals(cc) || "PE".equals(cc) || "EC".equals(cc)
+                || "VE".equals(cc) || "PY".equals(cc) || "BO".equals(cc) || "CR".equals(cc);
     }
 
     public HomeFeedResult fetchChannelFeed(

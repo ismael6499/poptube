@@ -21,12 +21,32 @@
             app:cardCornerRadius="12dp"
             app:cardElevation="0dp">
 
-            <ImageView
-                android:id="@+id/cardThumbnail"
+            <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="@null"
-                android:scaleType="centerCrop" />
+                android:layout_height="match_parent">
+
+                <ImageView
+                    android:id="@+id/cardThumbnail"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:scaleType="centerCrop" />
+
+                <FrameLayout
+                    android:id="@+id/cardWatchProgressBg"
+                    android:layout_width="match_parent"
+                    android:layout_height="4dp"
+                    android:layout_gravity="bottom"
+                    android:background="#66000000"
+                    android:visibility="gone">
+
+                    <View
+                        android:id="@+id/cardWatchProgressFill"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:background="#FFFF0000" />
+                </FrameLayout>
+            </FrameLayout>
         </androidx.cardview.widget.CardView>
 
         <View

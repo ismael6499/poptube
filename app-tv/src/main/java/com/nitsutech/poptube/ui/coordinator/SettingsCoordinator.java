@@ -65,6 +65,9 @@ public class SettingsCoordinator {
                         "player_buttons", context.getString(R.string.settings_cat_player_buttons),
                         "player_buttons".equals(activeCategory)),
                 new SettingCategoryAdapter.CategoryItem(
+                        "context_menu", context.getString(R.string.settings_cat_context_menu),
+                        "context_menu".equals(activeCategory)),
+                new SettingCategoryAdapter.CategoryItem(
                         "sponsorblock", context.getString(R.string.settings_cat_sponsorblock),
                         "sponsorblock".equals(activeCategory)),
                 new SettingCategoryAdapter.CategoryItem(
@@ -219,6 +222,34 @@ public class SettingsCoordinator {
                 appendOrderedButtonRows(rows, settings, settings.getOsdRightButtons(), PlayerSettings.ZONE_RIGHT);
                 appendOrderedButtonRows(rows, settings, settings.getOsdHiddenButtons(), PlayerSettings.ZONE_HIDDEN);
                 break;
+
+            case "context_menu": {
+                rows.add(new SettingsAdapter.SettingRow(
+                        "ctx_reset_defaults",
+                        context.getString(R.string.ctx_setting_reset_title),
+                        context.getString(R.string.ctx_setting_reset_desc),
+                        ""));
+                List<String> order = settings.getContextMenuOrder();
+                int size = order.size();
+                for (int i = 0; i < size; i++) {
+                    String actionId = order.get(i);
+                    boolean visible = settings.isContextMenuActionVisible(actionId);
+                    String value = visible
+                            ? context.getString(R.string.ctx_action_pos, i + 1)
+                            : context.getString(R.string.ctx_action_hidden);
+                    boolean canUp = i > 0;
+                    boolean canDown = i < size - 1;
+                    rows.add(SettingsAdapter.SettingRow.playerButton(
+                            "ctx_action_" + actionId,
+                            getContextActionTitle(actionId),
+                            value,
+                            visible ? PlayerSettings.ZONE_LEFT : PlayerSettings.ZONE_HIDDEN,
+                            visible,
+                            canUp,
+                            canDown));
+                }
+                break;
+            }
 
             case "sponsorblock":
                 for (String cat : PlayerSettings.SPONSOR_CATEGORIES) {
@@ -402,6 +433,18 @@ public class SettingsCoordinator {
                 settings.cycleOsdButtonZone(btnId);
             }
             host.onPlayerButtonsChanged();
+            return;
+        }
+        if (row.id.startsWith("ctx_action_")) {
+            String actionId = row.id.substring("ctx_action_".length());
+            if (action == SettingsAdapter.RowAction.MOVE_UP) {
+                settings.moveContextMenuAction(actionId, -1);
+            } else if (action == SettingsAdapter.RowAction.MOVE_DOWN) {
+                settings.moveContextMenuAction(actionId, 1);
+            } else {
+                boolean cur = settings.isContextMenuActionVisible(actionId);
+                settings.setContextMenuActionVisible(actionId, !cur);
+            }
             return;
         }
         if (row.id.startsWith("sb_")) {
@@ -685,6 +728,38 @@ public class SettingsCoordinator {
                 settings.setShowCategoryChips(!settings.isShowCategoryChips());
                 host.onHomeCleanupToggled();
                 break;
+            case "ctx_reset_defaults":
+                settings.resetContextMenuDefaults();
+                break;
+        }
+    }
+
+    private String getContextActionTitle(String actionId) {
+        switch (actionId) {
+            case PlayerSettings.CTX_PLAY:
+                return context.getString(R.string.ctx_action_play);
+            case PlayerSettings.CTX_PLAY_NEXT:
+                return context.getString(R.string.ctx_action_play_next);
+            case PlayerSettings.CTX_ADD_QUEUE:
+                return context.getString(R.string.ctx_action_add_queue);
+            case PlayerSettings.CTX_WATCH_LATER:
+                return context.getString(R.string.ctx_action_save_watch_later);
+            case PlayerSettings.CTX_OPEN_CHANNEL:
+                return context.getString(R.string.ctx_action_open_channel);
+            case PlayerSettings.CTX_NOT_INTERESTED:
+                return context.getString(R.string.ctx_action_not_interested);
+            case PlayerSettings.CTX_MARK_WATCHED:
+                return context.getString(R.string.ctx_action_mark_watched);
+            case PlayerSettings.CTX_REMOVE_HISTORY:
+                return context.getString(R.string.ctx_action_remove_history);
+            case PlayerSettings.CTX_OPEN_PLAYLIST:
+                return context.getString(R.string.ctx_action_open_playlist);
+            case PlayerSettings.CTX_SEARCH_SIMILAR:
+                return context.getString(R.string.ctx_action_search_similar);
+            case PlayerSettings.CTX_SHARE_LINK:
+                return context.getString(R.string.ctx_action_share_link);
+            default:
+                return actionId;
         }
     }
 

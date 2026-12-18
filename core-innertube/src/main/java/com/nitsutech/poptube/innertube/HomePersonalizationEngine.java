@@ -65,17 +65,19 @@ final class HomePersonalizationEngine {
         final String shelfTitle;
         final String searchQuery;
         final boolean musicTopic;
+        final boolean fromStrongSignal;
         double score;
         int distinctVideos;
         final List<String> seedVideoIds = new ArrayList<>();
         final Set<String> relatedTerms = new LinkedHashSet<>();
 
-        TopicCluster(String key, String displayLabel, String shelfTitle, String searchQuery, boolean musicTopic) {
+        TopicCluster(String key, String displayLabel, String shelfTitle, String searchQuery, boolean musicTopic, boolean fromStrongSignal) {
             this.key = key;
             this.displayLabel = displayLabel;
             this.shelfTitle = shelfTitle;
             this.searchQuery = searchQuery;
             this.musicTopic = musicTopic;
+            this.fromStrongSignal = fromStrongSignal;
         }
 
         void addSeed(String videoId) {
@@ -205,9 +207,11 @@ final class HomePersonalizationEngine {
         // 5. Merge similar/overlapping buckets and convert top scored dynamic topics into TopicClusters
         List<TopicBucket> merged = mergeSimilarBuckets(new ArrayList<>(buckets.values()));
         merged.sort((a, b) -> {
-            // Boost topics corroborated across multiple distinct videos or explicit searches
-            double scoreA = a.score * (1.0 + Math.min(1.5, a.videoIds.size() * 0.28));
-            double scoreB = b.score * (1.0 + Math.min(1.5, b.videoIds.size() * 0.28));
+            // Prioritize official YouTube topicCategories, uploader tags, and explicit searches over title guesses
+            double strongBoostA = (a.fromStrongSignal || a.fromSearch) ? 1.65 : 1.0;
+            double strongBoostB = (b.fromStrongSignal || b.fromSearch) ? 1.65 : 1.0;
+            double scoreA = a.score * strongBoostA * (1.0 + Math.min(1.5, a.videoIds.size() * 0.28));
+            double scoreB = b.score * strongBoostB * (1.0 + Math.min(1.5, b.videoIds.size() * 0.28));
             return Double.compare(scoreB, scoreA);
         });
 
@@ -229,7 +233,8 @@ final class HomePersonalizationEngine {
             String shelfTitle = formatShelfTitle(display, isMusic);
             String query = buildSearchQuery(display, b.relatedTerms);
 
-            TopicCluster tc = new TopicCluster(key, display, shelfTitle, query, isMusic);
+            TopicCluster tc = new TopicCluster(key, display, shelfTitle, query, isMusic,
+                    b.fromStrongSignal || b.fromSearch);
             tc.score = b.score;
             for (String vid : b.videoIds) {
                 tc.addSeed(vid);
@@ -278,40 +283,41 @@ final class HomePersonalizationEngine {
         boolean isMusicCategory = "10".equals(categoryId) || item.isMusicItem();
         boolean addedSpecific = false;
 
-        // A. YouTube's official Wikipedia topicCategories (very clean taxonomy!)
+        // A. YouTube's official Wikipedia topicCategories (highest taxonomy signal!)
         if (topicUrls != null) {
             for (String url : topicUrls) {
                 String label = parseTopicCategoryUrl(url);
                 if (isUsefulTopicPhrase(label)) {
                     boolean topicMusic = isMusicCategory || isLikelyMusicText(label);
-                    recordCandidate(buckets, label, baseWeight * 1.35, vid, topicMusic, false, true);
+                    recordCandidate(buckets, label, baseWeight * 1.85, vid, topicMusic, false, true);
                     addedSpecific = true;
                 }
             }
         }
 
-        // B. Uploader tags (rich, specific subject signals!)
+        // B. Uploader tags (rich, specific subject signals — prioritized above title words!)
         if (tags != null && !tags.isEmpty()) {
-            int tagCap = Math.min(8, tags.size());
+            int tagCap = Math.min(10, tags.size());
             String chLower = item.getChannelName() != null ? item.getChannelName().toLowerCase(Locale.ROOT) : "";
             for (int i = 0; i < tagCap; i++) {
                 String cleanTag = normalizePhrase(tags.get(i));
                 // Earlier tags are higher signal on YouTube; avoid polluting topic rows with pure channel-self tags unless strong
                 if (!isUsefulTopicPhrase(cleanTag)) continue;
                 if (!chLower.isEmpty() && cleanTag.equalsIgnoreCase(chLower)) continue;
-                double decay = Math.max(0.45, 1.0 - (i * 0.08));
+                double decay = Math.max(0.65, 1.0 - (i * 0.05));
                 boolean topicMusic = isMusicCategory || isLikelyMusicText(cleanTag);
-                recordCandidate(buckets, cleanTag, baseWeight * decay, vid, topicMusic, false, true);
+                recordCandidate(buckets, cleanTag, baseWeight * 1.45 * decay, vid, topicMusic, false, true);
                 addedSpecific = true;
             }
         }
 
-        // C. Extracted bigrams & significant keywords from title (catches history/titles even without tags)
+        // C. Extracted bigrams & significant keywords from title (lower weight fallback / corroboration)
         List<String> phrases = extractTitlePhrases(item.getTitle());
+        double titleFactor = addedSpecific ? 0.42 : 0.72;
         for (String ph : phrases) {
             boolean topicMusic = isMusicCategory || isLikelyMusicText(ph);
             boolean isBigram = ph.indexOf(' ') > 0;
-            recordCandidate(buckets, ph, baseWeight * (isBigram ? 0.80 : 0.65), vid, topicMusic, false, false);
+            recordCandidate(buckets, ph, baseWeight * titleFactor * (isBigram ? 1.15 : 0.90), vid, topicMusic, false, false);
         }
 
         // D. Dynamically fetched YouTube videoCategory title if a video has no tags/topics

@@ -210,6 +210,8 @@ public class SettingsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
 
         holder.btnUp.setAlpha(row.canMoveUp ? 1.0f : 0.35f);
         holder.btnDown.setAlpha(row.canMoveDown ? 1.0f : 0.35f);
+        boolean showZoneBtn = row.id != null && !row.id.startsWith("ctx_action_");
+        holder.btnZone.setVisibility(showZoneBtn ? View.VISIBLE : View.GONE);
         holder.btnZone.setText("left".equals(row.buttonZone)
                 ? ctx.getString(R.string.pbtn_btn_left)
                 : ctx.getString(R.string.pbtn_btn_right));

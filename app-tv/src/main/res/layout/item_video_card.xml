@@ -89,6 +89,21 @@
                     android:textColor="@color/yt_text_primary"
                     android:textSize="11sp"
                     android:textStyle="bold" />
+
+                <FrameLayout
+                    android:id="@+id/cardWatchProgressBg"
+                    android:layout_width="match_parent"
+                    android:layout_height="4dp"
+                    android:layout_gravity="bottom"
+                    android:background="#66000000"
+                    android:visibility="gone">
+
+                    <View
+                        android:id="@+id/cardWatchProgressFill"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:background="#FFFF0000" />
+                </FrameLayout>
             </FrameLayout>
         </androidx.cardview.widget.CardView>
 

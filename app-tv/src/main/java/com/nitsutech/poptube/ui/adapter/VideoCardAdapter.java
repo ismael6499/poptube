@@ -40,10 +40,15 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
         void onMediaClick(MediaItem item);
     }
 
+    public interface OnMediaLongClickListener {
+        boolean onMediaLongClick(MediaItem item);
+    }
+
     private final List<MediaItem> items = new ArrayList<>();
     private final ShelfSection.CardStyle cardStyle;
     private boolean fillGridWidth = false;
     private final OnMediaClickListener listener;
+    private OnMediaLongClickListener longClickListener;
     private float cardScaleFactor = 1.0f;
     private float textScaleFactor = 1.0f;
 
@@ -55,6 +60,10 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
         this.cardStyle = cardStyle != null ? cardStyle : ShelfSection.CardStyle.LANDSCAPE;
         this.listener = listener;
         setHasStableIds(true);
+    }
+
+    public void setOnMediaLongClickListener(OnMediaLongClickListener longClickListener) {
+        this.longClickListener = longClickListener;
     }
 
     public ShelfSection.CardStyle getCardStyle() {
@@ -271,6 +280,15 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
                                 ? View.VISIBLE : View.GONE);
             }
 
+            if (holder.newBadge != null) {
+                boolean showNew = !isPlaylist && !item.isLive()
+                        && (item.isShortForm() || viewType == VIEW_TYPE_SHORTS_VERTICAL)
+                        && isRecentWithin24Hours(item.getPublishedTimeText());
+                holder.newBadge.setVisibility(showNew ? View.VISIBLE : View.GONE);
+            }
+
+            bindWatchProgress(holder, item, isPlaylist);
+
             if (holder.thumbnail != null) {
                 Glide.with(holder.thumbnail)
                         .load(item.getThumbnailUrl())
@@ -303,6 +321,56 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
                 listener.onMediaClick(item);
             }
         });
+
+        holder.itemView.setOnLongClickListener(v -> longClickListener != null && longClickListener.onMediaLongClick(item));
+    }
+
+    private static void bindWatchProgress(CardViewHolder holder, MediaItem item, boolean isPlaylist) {
+        if (holder.watchProgressBg == null || holder.watchProgressFill == null) {
+            return;
+        }
+        if (isPlaylist || item.isLive() || item.getVideoId() == null) {
+            holder.watchProgressBg.setVisibility(View.GONE);
+            return;
+        }
+        float fraction = com.nitsutech.poptube.storage.HistoryRepository.getCachedWatchProgressFraction(item.getVideoId());
+        if (fraction <= 0.01f) {
+            holder.watchProgressBg.setVisibility(View.GONE);
+            return;
+        }
+        holder.watchProgressBg.setVisibility(View.VISIBLE);
+        holder.watchProgressBg.post(() -> {
+            int trackW = holder.watchProgressBg.getWidth();
+            if (trackW > 0) {
+                ViewGroup.LayoutParams lp = holder.watchProgressFill.getLayoutParams();
+                int targetW = fraction >= 0.99f ? trackW : Math.max(4, Math.round(trackW * fraction));
+                if (lp.width != targetW) {
+                    lp.width = targetW;
+                    holder.watchProgressFill.setLayoutParams(lp);
+                }
+            }
+        });
+    }
+
+    private static boolean isRecentWithin24Hours(String raw) {
+        if (raw == null) return false;
+        String s = raw.trim();
+        if (s.isEmpty()) return false;
+        if (s.length() >= 19 && s.charAt(4) == '-' && s.charAt(10) == 'T') {
+            try {
+                long epochMs = Instant.parse(s).toEpochMilli();
+                long diffMs = System.currentTimeMillis() - epochMs;
+                return diffMs >= 0L && diffMs <= 86_400_000L;
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+        String lower = s.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("hour") || lower.contains("hora")
+                || lower.contains("minute") || lower.contains("minuto")
+                || lower.contains("second") || lower.contains("segundo")
+                || lower.contains("just now") || lower.contains("ahora")
+                || lower.endsWith("m ago") || lower.endsWith("h ago");
     }
 
     private static CharSequence buildSubtitle(CardViewHolder holder, MediaItem item) {
@@ -451,8 +519,11 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
         final TextView title;
         final TextView subtitle;
         final ImageView shortsBadge;
+        final TextView newBadge;
         final View playlistBadge;
         final TextView playlistCount;
+        final View watchProgressBg;
+        final View watchProgressFill;
 
         CardViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -461,8 +532,11 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
             this.title = itemView.findViewById(R.id.cardTitle);
             this.subtitle = itemView.findViewById(R.id.cardSubtitle);
             this.shortsBadge = itemView.findViewById(R.id.cardShortsBadge);
+            this.newBadge = itemView.findViewById(R.id.cardNewBadge);
             this.playlistBadge = itemView.findViewById(R.id.cardPlaylistBadge);
             this.playlistCount = itemView.findViewById(R.id.cardPlaylistCount);
+            this.watchProgressBg = itemView.findViewById(R.id.cardWatchProgressBg);
+            this.watchProgressFill = itemView.findViewById(R.id.cardWatchProgressFill);
         }
     }
 }

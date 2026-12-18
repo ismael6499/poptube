@@ -5,8 +5,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * User-configurable playback, UI, SponsorBlock, AFR, subtitles, and TV remote ergonomics preferences.
@@ -47,6 +49,36 @@ public class PlayerSettings implements Serializable {
     public static final String BUFFER_MEDIUM = "medium";
     public static final String BUFFER_HIGH = "high";
     public static final String BUFFER_VERY_HIGH = "very_high";
+
+    // Context menu action IDs (core TV actions first, then extended actions)
+    public static final String CTX_PLAY = "play";
+    public static final String CTX_PLAY_NEXT = "play_next";
+    public static final String CTX_ADD_QUEUE = "add_to_queue";
+    public static final String CTX_WATCH_LATER = "save_watch_later";
+    public static final String CTX_OPEN_CHANNEL = "open_channel";
+    public static final String CTX_NOT_INTERESTED = "not_interested";
+    public static final String CTX_MARK_WATCHED = "mark_watched";
+    public static final String CTX_REMOVE_HISTORY = "remove_from_history";
+    public static final String CTX_OPEN_PLAYLIST = "open_playlist";
+    public static final String CTX_SEARCH_SIMILAR = "search_similar";
+    public static final String CTX_SHARE_LINK = "share_link";
+
+    public static final List<String> DEFAULT_CONTEXT_MENU_ORDER = Collections.unmodifiableList(Arrays.asList(
+            CTX_PLAY,
+            CTX_PLAY_NEXT,
+            CTX_ADD_QUEUE,
+            CTX_WATCH_LATER,
+            CTX_OPEN_CHANNEL,
+            CTX_NOT_INTERESTED,
+            CTX_MARK_WATCHED,
+            CTX_REMOVE_HISTORY,
+            CTX_OPEN_PLAYLIST,
+            CTX_SEARCH_SIMILAR,
+            CTX_SHARE_LINK
+    ));
+
+    private List<String> contextMenuOrder = new ArrayList<>(DEFAULT_CONTEXT_MENU_ORDER);
+    private Set<String> hiddenContextMenuActions = new LinkedHashSet<>();
 
     public static final String DECODER_AUTO = "auto";
     public static final String DECODER_HARDWARE = "hardware";
@@ -792,5 +824,61 @@ public class PlayerSettings implements Serializable {
             return;
         }
         this.contentCountryCode = contentCountryCode.trim().toUpperCase(java.util.Locale.ROOT);
+    }
+
+    public List<String> getContextMenuOrder() {
+        List<String> normalized = new ArrayList<>();
+        if (contextMenuOrder != null) {
+            for (String id : contextMenuOrder) {
+                if (id != null && DEFAULT_CONTEXT_MENU_ORDER.contains(id) && !normalized.contains(id)) {
+                    normalized.add(id);
+                }
+            }
+        }
+        for (String defId : DEFAULT_CONTEXT_MENU_ORDER) {
+            if (!normalized.contains(defId)) {
+                normalized.add(defId);
+            }
+        }
+        return normalized;
+    }
+
+    public void setContextMenuOrder(List<String> order) {
+        this.contextMenuOrder = order != null ? new ArrayList<>(order) : new ArrayList<>(DEFAULT_CONTEXT_MENU_ORDER);
+    }
+
+    public boolean isContextMenuActionVisible(String actionId) {
+        if (actionId == null) return false;
+        return hiddenContextMenuActions == null || !hiddenContextMenuActions.contains(actionId);
+    }
+
+    public void setContextMenuActionVisible(String actionId, boolean visible) {
+        if (actionId == null) return;
+        if (hiddenContextMenuActions == null) {
+            hiddenContextMenuActions = new LinkedHashSet<>();
+        }
+        if (visible) {
+            hiddenContextMenuActions.remove(actionId);
+        } else {
+            hiddenContextMenuActions.add(actionId);
+        }
+    }
+
+    public boolean moveContextMenuAction(String actionId, int delta) {
+        List<String> order = getContextMenuOrder();
+        int idx = order.indexOf(actionId);
+        if (idx < 0) return false;
+        int nextIdx = idx + delta;
+        if (nextIdx < 0 || nextIdx >= order.size()) return false;
+        Collections.swap(order, idx, nextIdx);
+        this.contextMenuOrder = order;
+        return true;
+    }
+
+    public void resetContextMenuDefaults() {
+        this.contextMenuOrder = new ArrayList<>(DEFAULT_CONTEXT_MENU_ORDER);
+        if (this.hiddenContextMenuActions != null) {
+            this.hiddenContextMenuActions.clear();
+        }
     }
 }

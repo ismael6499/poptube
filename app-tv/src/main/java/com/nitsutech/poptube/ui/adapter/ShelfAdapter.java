@@ -24,6 +24,7 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
 
     private final List<ShelfSection> shelves = new ArrayList<>();
     private final VideoCardAdapter.OnMediaClickListener mediaClickListener;
+    private VideoCardAdapter.OnMediaLongClickListener mediaLongClickListener;
     private final RecyclerView.RecycledViewPool sharedCardPool = new RecyclerView.RecycledViewPool();
     private float cardScaleFactor = 1.0f;
     private float textScaleFactor = 1.0f;
@@ -36,6 +37,10 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
         this.sharedCardPool.setMaxRecycledViews(VideoCardAdapter.VIEW_TYPE_CHANNEL_CIRCLE, 16);
         this.sharedCardPool.setMaxRecycledViews(VideoCardAdapter.VIEW_TYPE_TOPIC_CHIP, 12);
         this.sharedCardPool.setMaxRecycledViews(VideoCardAdapter.VIEW_TYPE_REFRESH_FOOTER, 4);
+    }
+
+    public void setOnMediaLongClickListener(VideoCardAdapter.OnMediaLongClickListener listener) {
+        this.mediaLongClickListener = listener;
     }
 
     public void setScaleFactors(float cardScaleFactor, float textScaleFactor) {
@@ -163,12 +168,14 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
                 && ((VideoCardAdapter) existing).getCardStyle() == targetStyle;
         if (reuse) {
             cardAdapter = (VideoCardAdapter) existing;
+            cardAdapter.setOnMediaLongClickListener(mediaLongClickListener);
             cardAdapter.setScaleFactors(cardScaleFactor, textScaleFactor);
             if (!hasSameItems(cardAdapter.getItemsSnapshot(), section.getItems())) {
                 cardAdapter.submitList(section.getItems());
             }
         } else {
             cardAdapter = new VideoCardAdapter(targetStyle, mediaClickListener);
+            cardAdapter.setOnMediaLongClickListener(mediaLongClickListener);
             cardAdapter.setScaleFactors(cardScaleFactor, textScaleFactor);
             cardAdapter.submitList(section.getItems());
             holder.recyclerView.setAdapter(cardAdapter);

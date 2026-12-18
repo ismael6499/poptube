@@ -162,6 +162,14 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout railNowPlaying;
     private LinearLayout railSettings;
     private FrameLayout railActionDialogOverlay;
+    private FrameLayout videoContextMenuOverlay;
+    private ImageView videoContextThumb;
+    private TextView videoContextTitle;
+    private TextView videoContextSubtitle;
+    private RecyclerView videoContextOptionsRecycler;
+    private DrawerOptionAdapter videoContextAdapter;
+    private MediaItem activeContextItem;
+    private View lastContextAnchorView;
     private TextView railActionDialogTitle;
     private Button btnRailActionRefresh;
     private Button btnRailActionMoveUp;
@@ -608,6 +616,26 @@ public class MainActivity extends AppCompatActivity {
         railSettings = findViewById(R.id.railSettings);
 
         railActionDialogOverlay = findViewById(R.id.railActionDialogOverlay);
+        videoContextMenuOverlay = findViewById(R.id.videoContextMenuOverlay);
+        videoContextThumb = findViewById(R.id.videoContextThumb);
+        videoContextTitle = findViewById(R.id.videoContextTitle);
+        videoContextSubtitle = findViewById(R.id.videoContextSubtitle);
+        videoContextOptionsRecycler = findViewById(R.id.videoContextOptionsRecycler);
+        if (videoContextOptionsRecycler != null) {
+            videoContextOptionsRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
+            videoContextAdapter = new DrawerOptionAdapter(option -> {
+                MediaItem targetItem = activeContextItem;
+                closeVideoContextMenu();
+                if (targetItem != null && option != null && option.payload instanceof String) {
+                    executeContextMenuAction((String) option.payload, targetItem);
+                }
+            });
+            videoContextOptionsRecycler.setAdapter(videoContextAdapter);
+            disableChangeAnimations(videoContextOptionsRecycler);
+        }
+        if (videoContextMenuOverlay != null) {
+            videoContextMenuOverlay.setOnClickListener(v -> closeVideoContextMenu());
+        }
         railActionDialogTitle = findViewById(R.id.railActionDialogTitle);
         btnRailActionRefresh = findViewById(R.id.btnRailActionRefresh);
         btnRailActionMoveUp = findViewById(R.id.btnRailActionMoveUp);
@@ -784,6 +812,10 @@ public class MainActivity extends AppCompatActivity {
         disableChangeAnimations(chipsRecyclerView);
 
         shelfAdapter = new ShelfAdapter(this::playMediaItem);
+        shelfAdapter.setOnMediaLongClickListener(item -> {
+            showVideoContextMenu(item);
+            return true;
+        });
         shelvesRecyclerView.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
         shelvesRecyclerView.setAdapter(shelfAdapter);
         disableChangeAnimations(shelvesRecyclerView);
@@ -798,6 +830,10 @@ public class MainActivity extends AppCompatActivity {
         disableChangeAnimations(searchSuggestionsRecycler);
 
         searchResultAdapter = new VideoCardAdapter(false, this::playMediaItem);
+        searchResultAdapter.setOnMediaLongClickListener(item -> {
+            showVideoContextMenu(item);
+            return true;
+        });
         searchResultsRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
         searchResultsRecycler.setAdapter(searchResultAdapter);
         disableChangeAnimations(searchResultsRecycler);
@@ -812,11 +848,19 @@ public class MainActivity extends AppCompatActivity {
         });
 
         searchWatchedAdapter = new VideoCardAdapter(false, this::playMediaItem);
+        searchWatchedAdapter.setOnMediaLongClickListener(item -> {
+            showVideoContextMenu(item);
+            return true;
+        });
         searchWatchedRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
         searchWatchedRecycler.setAdapter(searchWatchedAdapter);
         disableChangeAnimations(searchWatchedRecycler);
 
         searchShortsAdapter = new VideoCardAdapter(false, this::playMediaItem);
+        searchShortsAdapter.setOnMediaLongClickListener(item -> {
+            showVideoContextMenu(item);
+            return true;
+        });
         searchShortsRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
         searchShortsRecycler.setAdapter(searchShortsAdapter);
         disableChangeAnimations(searchShortsRecycler);
@@ -833,7 +877,15 @@ public class MainActivity extends AppCompatActivity {
             playMediaItem(item);
         };
         osdShelfAdapter = new ShelfAdapter(osdMediaClick);
+        osdShelfAdapter.setOnMediaLongClickListener(item -> {
+            showVideoContextMenu(item);
+            return true;
+        });
         osdRelatedGridAdapter = new VideoCardAdapter(false, osdMediaClick);
+        osdRelatedGridAdapter.setOnMediaLongClickListener(item -> {
+            showVideoContextMenu(item);
+            return true;
+        });
         osdRelatedGridAdapter.setFillGridWidth(true);
         disableChangeAnimations(osdShelvesRecycler);
         applyOsdRelatedLayoutMode();
@@ -1374,6 +1426,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onMediaEnded() {
                 mainHandler.post(() -> {
+                    persistCurrentWatchProgress(true);
                     if (!settings.isAutoPlayNext()) {
                         return;
                     }
@@ -1508,6 +1561,10 @@ public class MainActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (videoContextMenuOverlay != null && videoContextMenuOverlay.getVisibility() == View.VISIBLE) {
+                    closeVideoContextMenu();
+                    return;
+                }
                 if (accountOverlay.getVisibility() == View.VISIBLE) {
                     closeAccountOverlay();
                     return;
@@ -2603,6 +2660,7 @@ public class MainActivity extends AppCompatActivity {
         if (item == null || item.getVideoId() == null || item.getVideoId().isEmpty()) {
             return;
         }
+        persistCurrentWatchProgress(false);
         currentPlayingMedia = item;
         final long playToken = ++activePlayRequestToken;
         isMusicSongMode = songMode;
@@ -2830,6 +2888,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void closePlayerCompletely() {
+        persistCurrentWatchProgress(false);
         activePlayRequestToken++;
         currentPlayingMedia = null;
         playerLoadingSpinner.setVisibility(View.GONE);
@@ -2848,6 +2907,7 @@ public class MainActivity extends AppCompatActivity {
         sponsorBlockCoordinator.clear();
         afrCoordinator.restoreOriginalMode();
         syncOverlayFocusContainment();
+        refreshVisibleWatchProgress();
         if (wasShorts && browseContainer.getVisibility() == View.VISIBLE && shelvesRecyclerView != null) {
             shelvesRecyclerView.requestFocus();
         } else if (wasShorts && searchContainer.getVisibility() == View.VISIBLE && searchShortsRecycler != null
@@ -2860,6 +2920,19 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (videoContextMenuOverlay != null && videoContextMenuOverlay.getVisibility() == View.VISIBLE
+                && event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+                closeVideoContextMenu();
+                return true;
+            }
+            boolean handled = super.dispatchKeyEvent(event);
+            View focus = getCurrentFocus();
+            if (focus == null || !isDescendantOf(focus, videoContextMenuOverlay)) {
+                focusFirstRecyclerItem(videoContextOptionsRecycler);
+            }
+            return handled;
+        }
         if (accountOverlay.getVisibility() == View.VISIBLE && event.getAction() == KeyEvent.ACTION_DOWN) {
             boolean handled = super.dispatchKeyEvent(event);
             View focus = getCurrentFocus();
@@ -3306,7 +3379,7 @@ public class MainActivity extends AppCompatActivity {
         ShelfSection activeSection = (shelfIdx >= 0 && shelfIdx < allShelves.size()) ? allShelves.get(shelfIdx) : null;
 
         if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            if ((activeSection == null || activeSection.isExtendable()) && count - pos <= 12) {
+            if ((activeSection == null || activeSection.isExtendable()) && (count - pos <= 18 || count < 24)) {
                 maybeLoadMoreShelfRow(row);
             }
             if (pos >= count - 1) {
@@ -3335,6 +3408,11 @@ public class MainActivity extends AppCompatActivity {
 
         int currentScrollPx = computeExactRowScrollPx(row, lm, stride);
         int dx = desiredScrollPx - currentScrollPx;
+        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && dx > stride) {
+            dx = stride;
+        } else if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && dx < -stride) {
+            dx = -stride;
+        }
 
         SmoothShelfLayoutManager smoothLm = (lm instanceof SmoothShelfLayoutManager)
                 ? (SmoothShelfLayoutManager) lm : null;
@@ -4050,6 +4128,50 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private String lastSavedProgressVideoId = "";
+    private long lastSavedProgressElapsedMs = 0L;
+
+    private void persistCurrentWatchProgress(boolean forceCompleted) {
+        if (historyRepository == null || currentPlayingMedia == null || playerController == null) {
+            return;
+        }
+        String vid = currentPlayingMedia.getVideoId();
+        if (vid == null || vid.isEmpty() || currentPlayingMedia.isLive()) {
+            return;
+        }
+        long dur = Math.max(0L, playerController.getExoPlayer().getDuration());
+        if (dur <= 0L && currentPlayingMedia.getDurationSeconds() > 0L) {
+            dur = currentPlayingMedia.getDurationSeconds() * 1000L;
+        }
+        long pos = forceCompleted && dur > 0L ? dur : Math.max(0L, playerController.getExoPlayer().getCurrentPosition());
+        if (forceCompleted && dur <= 0L) {
+            dur = Math.max(pos, 60_000L);
+            pos = dur;
+        }
+        historyRepository.saveWatchProgress(vid, pos, dur);
+    }
+
+    private void refreshVisibleWatchProgress() {
+        if (shelfAdapter != null) {
+            shelfAdapter.notifyDataSetChanged();
+        }
+        if (searchResultAdapter != null) {
+            searchResultAdapter.notifyDataSetChanged();
+        }
+        if (searchWatchedAdapter != null) {
+            searchWatchedAdapter.notifyDataSetChanged();
+        }
+        if (searchShortsAdapter != null) {
+            searchShortsAdapter.notifyDataSetChanged();
+        }
+        if (osdShelfAdapter != null) {
+            osdShelfAdapter.notifyDataSetChanged();
+        }
+        if (osdRelatedGridAdapter != null) {
+            osdRelatedGridAdapter.notifyDataSetChanged();
+        }
+    }
+
     private void updatePlayerProgressUi() {
         if (playerOverlay.getVisibility() != View.VISIBLE || isSeekingFromBar) {
             return;
@@ -4096,6 +4218,13 @@ public class MainActivity extends AppCompatActivity {
                 long bufferedPos = Math.max(pos, playerController.getExoPlayer().getBufferedPosition());
                 int bufferedProgress = (int) ((bufferedPos * 1000L) / dur);
                 osdSeekBar.setSecondaryProgress(Math.max(0, Math.min(1000, bufferedProgress)));
+                long nowMs = System.currentTimeMillis();
+                String curVid = currentPlayingMedia != null ? currentPlayingMedia.getVideoId() : "";
+                if (!curVid.equals(lastSavedProgressVideoId) || (nowMs - lastSavedProgressElapsedMs) >= 5000L) {
+                    lastSavedProgressVideoId = curVid;
+                    lastSavedProgressElapsedMs = nowMs;
+                    persistCurrentWatchProgress(false);
+                }
             } else {
                 osdSeekBar.setProgress(0);
                 osdSeekBar.setSecondaryProgress(0);
@@ -4183,6 +4312,304 @@ public class MainActivity extends AppCompatActivity {
         }
         String sys = Locale.getDefault().getCountry();
         return (sys != null && !sys.isEmpty()) ? sys.toUpperCase(Locale.ROOT) : PlayerSettings.COUNTRY_DEFAULT;
+    }
+
+    private void showVideoContextMenu(MediaItem item) {
+        if (item == null) {
+            return;
+        }
+        MediaItem.CardKind kind = item.getCardKind();
+        if (kind == MediaItem.CardKind.REFRESH_HOME || kind == MediaItem.CardKind.TOPIC_SEARCH) {
+            return;
+        }
+        List<String> actionIds = new ArrayList<>();
+        List<String> actionLabels = new ArrayList<>();
+        for (String actionId : settings.getContextMenuOrder()) {
+            if (!settings.isContextMenuActionVisible(actionId)) {
+                continue;
+            }
+            if (!isContextActionApplicable(actionId, item)) {
+                continue;
+            }
+            actionIds.add(actionId);
+            actionLabels.add(getContextActionLabel(actionId, item));
+        }
+        if (actionIds.isEmpty()) {
+            return;
+        }
+        System.out.println("[PopTube/ContextMenu] Open for videoId=" + item.getVideoId()
+                + ", kind=" + kind + ", actions=" + actionIds);
+        String title = item.getTitle() != null && !item.getTitle().trim().isEmpty()
+                ? item.getTitle().trim()
+                : getString(R.string.ctx_menu_title);
+        List<DrawerOptionAdapter.OptionItem> options = new ArrayList<>();
+        for (int i = 0; i < actionIds.size(); i++) {
+            options.add(new DrawerOptionAdapter.OptionItem(actionLabels.get(i), false, actionIds.get(i)));
+        }
+        activeContextItem = item;
+        lastContextAnchorView = getCurrentFocus();
+        if (videoContextTitle != null) {
+            videoContextTitle.setText(title);
+        }
+        if (videoContextSubtitle != null) {
+            String ch = item.getChannelName() != null ? item.getChannelName().trim() : "";
+            String dur = item.getDurationText() != null ? item.getDurationText().trim() : "";
+            String sub = (!ch.isEmpty() && !dur.isEmpty()) ? (ch + " \u00B7 " + dur) : (!ch.isEmpty() ? ch : dur);
+            videoContextSubtitle.setText(sub);
+            videoContextSubtitle.setVisibility(sub.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+        if (videoContextThumb != null) {
+            String thumb = item.getThumbnailUrl();
+            if (thumb != null && !thumb.isEmpty()) {
+                Glide.with(this).load(thumb).centerCrop().into(videoContextThumb);
+            } else {
+                videoContextThumb.setImageDrawable(null);
+            }
+        }
+        if (videoContextAdapter != null) {
+            videoContextAdapter.submitList(options);
+        }
+        if (videoContextMenuOverlay != null) {
+            videoContextMenuOverlay.setVisibility(View.VISIBLE);
+            syncOverlayFocusContainment();
+            videoContextOptionsRecycler.post(() -> focusFirstRecyclerItem(videoContextOptionsRecycler));
+        }
+    }
+
+    private void closeVideoContextMenu() {
+        activeContextItem = null;
+        if (videoContextMenuOverlay != null && videoContextMenuOverlay.getVisibility() == View.VISIBLE) {
+            videoContextMenuOverlay.setVisibility(View.GONE);
+            syncOverlayFocusContainment();
+            if (lastContextAnchorView != null && lastContextAnchorView.isAttachedToWindow()) {
+                lastContextAnchorView.requestFocus();
+            }
+            lastContextAnchorView = null;
+        }
+    }
+
+    private boolean isContextActionApplicable(String actionId, MediaItem item) {
+        MediaItem.CardKind kind = item.getCardKind();
+        boolean isChannel = kind == MediaItem.CardKind.CHANNEL;
+        boolean isPlaylist = kind == MediaItem.CardKind.PLAYLIST;
+        boolean isPlayableVideo = !isChannel && !isPlaylist
+                && item.getVideoId() != null && !item.getVideoId().isEmpty();
+        switch (actionId) {
+            case PlayerSettings.CTX_PLAY:
+                return true;
+            case PlayerSettings.CTX_PLAY_NEXT:
+            case PlayerSettings.CTX_ADD_QUEUE:
+            case PlayerSettings.CTX_WATCH_LATER:
+            case PlayerSettings.CTX_MARK_WATCHED:
+            case PlayerSettings.CTX_SHARE_LINK:
+                return isPlayableVideo;
+            case PlayerSettings.CTX_OPEN_CHANNEL:
+                return !isChannel && ((item.getChannelId() != null && !item.getChannelId().trim().isEmpty())
+                        || (item.getChannelName() != null && !item.getChannelName().trim().isEmpty()));
+            case PlayerSettings.CTX_NOT_INTERESTED:
+                return isPlayableVideo;
+            case PlayerSettings.CTX_REMOVE_HISTORY:
+                return isPlayableVideo && isInLocalWatchHistory(item.getVideoId());
+            case PlayerSettings.CTX_OPEN_PLAYLIST:
+                return !isPlaylist && item.getPlaylistId() != null && !item.getPlaylistId().trim().isEmpty();
+            case PlayerSettings.CTX_SEARCH_SIMILAR:
+                return item.getTitle() != null && !item.getTitle().trim().isEmpty();
+            default:
+                return false;
+        }
+    }
+
+    private String getContextActionLabel(String actionId, MediaItem item) {
+        MediaItem.CardKind kind = item.getCardKind();
+        switch (actionId) {
+            case PlayerSettings.CTX_PLAY:
+                if (kind == MediaItem.CardKind.PLAYLIST) return getString(R.string.ctx_action_open_playlist_item);
+                if (kind == MediaItem.CardKind.CHANNEL) return getString(R.string.ctx_action_open_channel_item);
+                return getString(R.string.ctx_action_play);
+            case PlayerSettings.CTX_PLAY_NEXT:
+                return getString(R.string.ctx_action_play_next);
+            case PlayerSettings.CTX_ADD_QUEUE:
+                return getString(R.string.ctx_action_add_queue);
+            case PlayerSettings.CTX_WATCH_LATER:
+                return isInLocalWatchLater(item.getVideoId())
+                        ? getString(R.string.ctx_action_remove_watch_later)
+                        : getString(R.string.ctx_action_save_watch_later);
+            case PlayerSettings.CTX_OPEN_CHANNEL:
+                return getString(R.string.ctx_action_open_channel);
+            case PlayerSettings.CTX_NOT_INTERESTED:
+                return getString(R.string.ctx_action_not_interested);
+            case PlayerSettings.CTX_MARK_WATCHED:
+                return (historyRepository != null && historyRepository.isWatchedOrStarted(item.getVideoId()))
+                        ? getString(R.string.ctx_action_mark_unwatched)
+                        : getString(R.string.ctx_action_mark_watched);
+            case PlayerSettings.CTX_REMOVE_HISTORY:
+                return getString(R.string.ctx_action_remove_history);
+            case PlayerSettings.CTX_OPEN_PLAYLIST:
+                return getString(R.string.ctx_action_open_playlist);
+            case PlayerSettings.CTX_SEARCH_SIMILAR:
+                return getString(R.string.ctx_action_search_similar);
+            case PlayerSettings.CTX_SHARE_LINK:
+                return getString(R.string.ctx_action_share_link);
+            default:
+                return actionId;
+        }
+    }
+
+    private void executeContextMenuAction(String actionId, MediaItem item) {
+        System.out.println("[PopTube/ContextMenu] Execute action=" + actionId + ", videoId=" + item.getVideoId());
+        switch (actionId) {
+            case PlayerSettings.CTX_PLAY:
+                playMediaItem(item);
+                break;
+            case PlayerSettings.CTX_PLAY_NEXT:
+                if (mixQueueManager.getQueueSnapshot().isEmpty() && currentPlayingMedia == null) {
+                    playMediaItem(item);
+                } else {
+                    mixQueueManager.playNext(item);
+                    String titleNext = item.getTitle() != null ? item.getTitle() : "";
+                    Toast.makeText(this, getString(R.string.ctx_toast_added_next, titleNext), Toast.LENGTH_SHORT).show();
+                }
+                break;
+            case PlayerSettings.CTX_ADD_QUEUE:
+                if (mixQueueManager.getQueueSnapshot().isEmpty() && currentPlayingMedia == null) {
+                    playMediaItem(item);
+                } else {
+                    mixQueueManager.addToQueue(item);
+                    String titleQueue = item.getTitle() != null ? item.getTitle() : "";
+                    Toast.makeText(this, getString(R.string.ctx_toast_added_queue, titleQueue), Toast.LENGTH_SHORT).show();
+                }
+                break;
+            case PlayerSettings.CTX_WATCH_LATER:
+                if (accountRepository != null) {
+                    boolean added = accountRepository.toggleLocalWatchLater(item);
+                    Toast.makeText(this,
+                            added ? R.string.ctx_action_save_watch_later : R.string.ctx_action_remove_watch_later,
+                            Toast.LENGTH_SHORT).show();
+                }
+                break;
+            case PlayerSettings.CTX_OPEN_CHANNEL:
+                openChannelBrowseView(item);
+                break;
+            case PlayerSettings.CTX_NOT_INTERESTED:
+                hideVideoFromVisibleShelves(item.getVideoId());
+                Toast.makeText(this, R.string.ctx_toast_not_interested, Toast.LENGTH_SHORT).show();
+                break;
+            case PlayerSettings.CTX_MARK_WATCHED:
+                if (historyRepository != null) {
+                    boolean currentlyWatched = historyRepository.isWatchedOrStarted(item.getVideoId());
+                    historyRepository.markAsWatched(item, !currentlyWatched);
+                    refreshVisibleWatchProgress();
+                    Toast.makeText(this,
+                            !currentlyWatched ? R.string.ctx_toast_marked_watched : R.string.ctx_toast_marked_unwatched,
+                            Toast.LENGTH_SHORT).show();
+                }
+                break;
+            case PlayerSettings.CTX_REMOVE_HISTORY:
+                if (historyRepository != null && item.getVideoId() != null) {
+                    historyRepository.removeFromWatchHistory(item.getVideoId());
+                    historyRepository.markAsWatched(item, false);
+                    refreshVisibleWatchProgress();
+                    if (navigationStack.getCurrent() == NavigationStack.Section.LIBRARY) {
+                        reloadCurrentSection();
+                    }
+                    Toast.makeText(this, R.string.ctx_toast_removed_history, Toast.LENGTH_SHORT).show();
+                }
+                break;
+            case PlayerSettings.CTX_OPEN_PLAYLIST:
+                openPlaylistBrowseView(item);
+                break;
+            case PlayerSettings.CTX_SEARCH_SIMILAR:
+                if (item.getTitle() != null && !item.getTitle().trim().isEmpty()) {
+                    selectSection(NavigationStack.Section.SEARCH, true);
+                    if (searchInput != null) {
+                        searchInput.setText(item.getTitle().trim());
+                    }
+                    executeSearch(item.getTitle().trim());
+                }
+                break;
+            case PlayerSettings.CTX_SHARE_LINK:
+                showShareVideoDialog(item);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private boolean isInLocalWatchLater(String videoId) {
+        if (accountRepository == null || videoId == null || videoId.isEmpty()) {
+            return false;
+        }
+        for (MediaItem m : accountRepository.getLocalWatchLater()) {
+            if (videoId.equals(m.getVideoId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isInLocalWatchHistory(String videoId) {
+        if (historyRepository == null || videoId == null || videoId.isEmpty()) {
+            return false;
+        }
+        for (MediaItem m : historyRepository.getWatchHistory()) {
+            if (videoId.equals(m.getVideoId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void hideVideoFromVisibleShelves(String videoId) {
+        if (videoId == null || videoId.isEmpty() || shelfAdapter == null) {
+            return;
+        }
+        List<ShelfSection> updated = new ArrayList<>();
+        for (ShelfSection sec : shelfAdapter.getShelvesSnapshot()) {
+            List<MediaItem> filtered = new ArrayList<>();
+            for (MediaItem m : sec.getItems()) {
+                if (!videoId.equals(m.getVideoId())) {
+                    filtered.add(m);
+                }
+            }
+            if (!filtered.isEmpty()) {
+                ShelfSection copy = new ShelfSection(sec.getTitle(), filtered);
+                copy.setCardStyle(sec.getCardStyle());
+                copy.setShowMusicLogo(sec.isShowMusicLogo());
+                copy.setExtendable(sec.isExtendable());
+                updated.add(copy);
+            }
+        }
+        shelfAdapter.submitList(updated);
+    }
+
+    private void showShareVideoDialog(MediaItem item) {
+        String watchUrl = item.getWatchUrl();
+        if (watchUrl == null || watchUrl.isEmpty()) {
+            return;
+        }
+        android.graphics.Bitmap qr = QrCodeGenerator.generate(watchUrl, 360);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad, pad, pad);
+        if (qr != null) {
+            ImageView iv = new ImageView(this);
+            iv.setImageBitmap(qr);
+            int size = Math.round(180 * getResources().getDisplayMetrics().density);
+            box.addView(iv, new LinearLayout.LayoutParams(size, size));
+        }
+        TextView tv = new TextView(this);
+        tv.setText(watchUrl);
+        tv.setTextColor(ContextCompat.getColor(this, R.color.yt_text_primary));
+        tv.setPadding(0, pad / 2, 0, 0);
+        tv.setTextIsSelectable(true);
+        box.addView(tv);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.ctx_share_title)
+                .setView(box)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
     }
 
     private void showContentCountryPicker() {
@@ -5668,7 +6095,7 @@ public class MainActivity extends AppCompatActivity {
         final String clickedRowId = row.id;
         settingsRepository.save(settings);
         refreshSettingsRows();
-        if (clickedRowId.startsWith("pbtn_")) {
+        if (clickedRowId.startsWith("pbtn_") || clickedRowId.startsWith("ctx_action_")) {
             focusSettingsRowChildById(clickedRowId, clickedChildId);
         }
     }
@@ -5772,19 +6199,25 @@ public class MainActivity extends AppCompatActivity {
         boolean acctOpen = accountOverlay.getVisibility() == View.VISIBLE;
         boolean railDialogOpen = railActionDialogOverlay != null
                 && railActionDialogOverlay.getVisibility() == View.VISIBLE;
+        boolean ctxMenuOpen = videoContextMenuOverlay != null
+                && videoContextMenuOverlay.getVisibility() == View.VISIBLE;
         boolean playerOpen = playerOverlay.getVisibility() == View.VISIBLE;
         boolean drawerOpen = playerRightDrawer.getVisibility() == View.VISIBLE;
         boolean osdOpen = osdContainer.getVisibility() == View.VISIBLE;
 
         mainShell.setDescendantFocusability(
-                (acctOpen || playerOpen || railDialogOpen)
+                (acctOpen || playerOpen || railDialogOpen || ctxMenuOpen)
                         ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS);
         miniPlayerContainer.setDescendantFocusability(
-                (acctOpen || playerOpen || railDialogOpen)
+                (acctOpen || playerOpen || railDialogOpen || ctxMenuOpen)
                         ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS);
         if (railActionDialogOverlay != null) {
             railActionDialogOverlay.setDescendantFocusability(
                     railDialogOpen ? ViewGroup.FOCUS_AFTER_DESCENDANTS : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        }
+        if (videoContextMenuOverlay != null) {
+            videoContextMenuOverlay.setDescendantFocusability(
+                    ctxMenuOpen ? ViewGroup.FOCUS_AFTER_DESCENDANTS : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         }
 
         if (acctOpen) {
