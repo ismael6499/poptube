@@ -233,6 +233,8 @@
     <string name="setting_hide_mixes_desc">Quita las listas Mix automáticas de las filas del Inicio.</string>
     <string name="setting_hide_news_title">Ocultar Noticias en el Inicio</string>
     <string name="setting_hide_news_desc">Oculta los estantes de Últimas Noticias del Inicio.</string>
+    <string name="setting_show_chips_title">Mostrar chips de categoría</string>
+    <string name="setting_show_chips_desc">Muestra los filtros rápidos debajo de la barra de búsqueda (Inicio y Música).</string>
     <string name="sb_setting_desc">Desactivado por defecto. Alterná entre Desactivado, Botón saltar, Auto-saltar o Resaltar.</string>
     <string name="sb_action_button">Botón saltar</string>
     <string name="sb_action_auto">Auto-saltar</string>

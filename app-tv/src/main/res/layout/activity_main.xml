@@ -367,8 +367,6 @@
                 android:id="@+id/browseContainer"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:clipChildren="false"
-                android:clipToPadding="false"
                 android:orientation="vertical"
                 android:paddingTop="20dp">
 
@@ -427,9 +425,7 @@
                 <FrameLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:clipChildren="false"
-                    android:clipToPadding="false">
+                    android:layout_weight="1">
 
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/shelvesRecyclerView"
@@ -437,7 +433,7 @@
                         android:layout_height="match_parent"
                         android:clipChildren="false"
                         android:clipToPadding="false"
-                        android:paddingTop="8dp"
+                        android:paddingTop="12dp"
                         android:paddingBottom="32dp" />
 
                     <include

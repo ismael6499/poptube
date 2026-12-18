@@ -1553,21 +1553,35 @@ public class MainActivity extends AppCompatActivity {
                     keyboardGrid.requestFocus();
                 }
                 break;
-            case HOME:
+            case HOME: {
                 browseContainer.setVisibility(View.VISIBLE);
-                chipsRecyclerView.setVisibility(View.VISIBLE);
-                if (chipAdapter.getItemCount() == 0) {
-                    chipAdapter.submitList(InnerTubeClient.defaultHomeChips(currentChipParams));
-                }
-                railHome.setNextFocusRightId(R.id.chipsRecyclerView);
-                if (btnTopBrowseSearch != null) {
-                    btnTopBrowseSearch.setNextFocusDownId(R.id.chipsRecyclerView);
+                boolean showChips = settings.isShowCategoryChips();
+                if (showChips) {
+                    chipsRecyclerView.setVisibility(View.VISIBLE);
+                    if (chipAdapter.getItemCount() == 0) {
+                        chipAdapter.submitList(InnerTubeClient.defaultHomeChips(currentChipParams));
+                    }
+                    railHome.setNextFocusRightId(R.id.chipsRecyclerView);
+                    if (btnTopBrowseSearch != null) {
+                        btnTopBrowseSearch.setNextFocusDownId(R.id.chipsRecyclerView);
+                    }
+                } else {
+                    currentChipParams = "";
+                    railHome.setNextFocusRightId(R.id.shelvesRecyclerView);
+                    if (btnTopBrowseSearch != null) {
+                        btnTopBrowseSearch.setNextFocusDownId(R.id.shelvesRecyclerView);
+                    }
                 }
                 loadHomeFeed(currentChipParams);
-                if (focusContent && chipsRecyclerView.getChildCount() > 0) {
-                    chipsRecyclerView.requestFocus();
+                if (focusContent) {
+                    if (showChips && chipsRecyclerView.getChildCount() > 0) {
+                        chipsRecyclerView.requestFocus();
+                    } else if (!showChips) {
+                        shelvesRecyclerView.requestFocus();
+                    }
                 }
                 break;
+            }
             case SHORTS:
                 browseContainer.setVisibility(View.VISIBLE);
                 railShorts.setNextFocusRightId(R.id.shelvesRecyclerView);
@@ -1576,19 +1590,33 @@ public class MainActivity extends AppCompatActivity {
                 }
                 loadShortsFeed();
                 break;
-            case MUSIC:
+            case MUSIC: {
                 browseContainer.setVisibility(View.VISIBLE);
-                chipsRecyclerView.setVisibility(View.VISIBLE);
-                chipAdapter.submitList(YouTubeMusicClient.defaultMoodChips(currentMusicMoodParams));
-                railMusic.setNextFocusRightId(R.id.chipsRecyclerView);
-                if (btnTopBrowseSearch != null) {
-                    btnTopBrowseSearch.setNextFocusDownId(R.id.chipsRecyclerView);
+                boolean showChips = settings.isShowCategoryChips();
+                if (showChips) {
+                    chipsRecyclerView.setVisibility(View.VISIBLE);
+                    chipAdapter.submitList(YouTubeMusicClient.defaultMoodChips(currentMusicMoodParams));
+                    railMusic.setNextFocusRightId(R.id.chipsRecyclerView);
+                    if (btnTopBrowseSearch != null) {
+                        btnTopBrowseSearch.setNextFocusDownId(R.id.chipsRecyclerView);
+                    }
+                } else {
+                    currentMusicMoodParams = YouTubeMusicClient.MOOD_ALL;
+                    railMusic.setNextFocusRightId(R.id.shelvesRecyclerView);
+                    if (btnTopBrowseSearch != null) {
+                        btnTopBrowseSearch.setNextFocusDownId(R.id.shelvesRecyclerView);
+                    }
                 }
                 loadMusicHome(currentMusicMoodParams);
-                if (focusContent && chipsRecyclerView.getChildCount() > 0) {
-                    chipsRecyclerView.requestFocus();
+                if (focusContent) {
+                    if (showChips && chipsRecyclerView.getChildCount() > 0) {
+                        chipsRecyclerView.requestFocus();
+                    } else if (!showChips) {
+                        shelvesRecyclerView.requestFocus();
+                    }
                 }
                 break;
+            }
             case SUBSCRIPTIONS:
                 browseContainer.setVisibility(View.VISIBLE);
                 railSubscriptions.setNextFocusRightId(R.id.shelvesRecyclerView);
@@ -3149,6 +3177,12 @@ public class MainActivity extends AppCompatActivity {
                     if (chipsRecyclerView.getVisibility() != View.VISIBLE && next != null
                             && isDescendantOf(next, btnTopBrowseSearch)) {
                         return false;
+                    }
+                }
+                if (enclosing == shelvesRecyclerView && rowPos == 1 && next != null && isDescendantOf(next, enclosing)) {
+                    RecyclerView.ViewHolder row0Vh = enclosing.findViewHolderForAdapterPosition(0);
+                    if (row0Vh != null && row0Vh.itemView.getTop() < enclosing.getPaddingTop()) {
+                        enclosing.post(() -> enclosing.smoothScrollToPosition(0));
                     }
                 }
                 if (rowPos > 0 && (next == null || !isDescendantOf(next, enclosing) || isDescendantOf(next, navRail))) {
@@ -5074,6 +5108,10 @@ public class MainActivity extends AppCompatActivity {
         browseStatusContainer.setVisibility(View.GONE);
         browseSkeletonView.setVisibility(View.VISIBLE);
         btnRetryBrowse.setVisibility(View.GONE);
+        boolean chipsVisible = chipsRecyclerView.getVisibility() == View.VISIBLE;
+        if (btnTopBrowseSearch != null) {
+            btnTopBrowseSearch.setNextFocusDownId(chipsVisible ? R.id.chipsRecyclerView : R.id.btnTopBrowseSearch);
+        }
         chipsRecyclerView.setNextFocusDownId(R.id.chipsRecyclerView);
         chipAdapter.setNavigationTargets(chipsRecyclerView, R.id.chipsRecyclerView, R.id.chipsRecyclerView);
     }
@@ -5086,10 +5124,15 @@ public class MainActivity extends AppCompatActivity {
         browseProgress.setVisibility(View.GONE);
         browseStatusText.setText(message);
         btnRetryBrowse.setVisibility(showRetry ? View.VISIBLE : View.GONE);
+        boolean chipsVisible = chipsRecyclerView.getVisibility() == View.VISIBLE;
+        if (btnTopBrowseSearch != null) {
+            btnTopBrowseSearch.setNextFocusDownId(
+                    chipsVisible ? R.id.chipsRecyclerView : (showRetry ? R.id.btnRetryBrowse : R.id.shelvesRecyclerView));
+        }
         if (showRetry) {
             chipsRecyclerView.setNextFocusDownId(R.id.btnRetryBrowse);
             chipAdapter.setNavigationTargets(chipsRecyclerView, R.id.chipsRecyclerView, R.id.btnRetryBrowse);
-            btnRetryBrowse.setNextFocusUpId(R.id.chipsRecyclerView);
+            btnRetryBrowse.setNextFocusUpId(chipsVisible ? R.id.chipsRecyclerView : R.id.btnTopBrowseSearch);
         }
     }
 
@@ -5097,6 +5140,10 @@ public class MainActivity extends AppCompatActivity {
         browseSkeletonView.setVisibility(View.GONE);
         browseStatusContainer.setVisibility(View.GONE);
         shelvesRecyclerView.setVisibility(View.VISIBLE);
+        boolean chipsVisible = chipsRecyclerView.getVisibility() == View.VISIBLE;
+        if (btnTopBrowseSearch != null) {
+            btnTopBrowseSearch.setNextFocusDownId(chipsVisible ? R.id.chipsRecyclerView : R.id.shelvesRecyclerView);
+        }
         chipsRecyclerView.setNextFocusDownId(R.id.shelvesRecyclerView);
         chipAdapter.setNavigationTargets(chipsRecyclerView, R.id.chipsRecyclerView, R.id.shelvesRecyclerView);
     }

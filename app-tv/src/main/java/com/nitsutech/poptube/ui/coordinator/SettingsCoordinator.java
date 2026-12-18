@@ -314,6 +314,11 @@ public class SettingsCoordinator {
                         context.getString(R.string.setting_hide_news_desc),
                         settings.isHideBreakingNews() ? on : off));
                 rows.add(new SettingsAdapter.SettingRow(
+                        "show_category_chips",
+                        context.getString(R.string.setting_show_chips_title),
+                        context.getString(R.string.setting_show_chips_desc),
+                        settings.isShowCategoryChips() ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
                         "osd_tooltip_mode",
                         context.getString(R.string.setting_osd_tooltip_title),
                         context.getString(R.string.setting_osd_tooltip_desc),
@@ -625,6 +630,10 @@ public class SettingsCoordinator {
                 break;
             case "hide_news":
                 settings.setHideBreakingNews(!settings.isHideBreakingNews());
+                host.onHomeCleanupToggled();
+                break;
+            case "show_category_chips":
+                settings.setShowCategoryChips(!settings.isShowCategoryChips());
                 host.onHomeCleanupToggled();
                 break;
         }

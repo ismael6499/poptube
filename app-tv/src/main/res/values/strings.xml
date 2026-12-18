@@ -233,6 +233,8 @@
     <string name="setting_hide_mixes_desc">Remove auto-generated Mix playlists from Home shelves.</string>
     <string name="setting_hide_news_title">Hide Breaking News on Home</string>
     <string name="setting_hide_news_desc">Hide Breaking News and Top News shelves from Home.</string>
+    <string name="setting_show_chips_title">Show Category Chips</string>
+    <string name="setting_show_chips_desc">Show quick topic and mood filter chips below the search bar (Home &amp; Music).</string>
     <string name="sb_setting_desc">Disabled by default. Cycle between Off, Skip button, Auto-skip, or Highlight.</string>
     <string name="sb_action_button">Skip button</string>
     <string name="sb_action_auto">Auto-skip</string>

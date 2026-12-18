@@ -158,6 +158,7 @@ public class PlayerSettings implements Serializable {
     private String subtitleAutoTranslateLang = "";
     private boolean hideMixesOnHome = false;
     private boolean hideBreakingNews = false;
+    private boolean showCategoryChips = false;
     private int seekBackKeyAction = 0; // 0 = seek step, 1 = prev/restart
     private boolean loungeCastEnabled = false;
     private String preferredAudioLanguage = AUDIO_LANG_ORIGINAL;
@@ -415,6 +416,14 @@ public class PlayerSettings implements Serializable {
 
     public void setHideBreakingNews(boolean hideBreakingNews) {
         this.hideBreakingNews = hideBreakingNews;
+    }
+
+    public boolean isShowCategoryChips() {
+        return showCategoryChips;
+    }
+
+    public void setShowCategoryChips(boolean showCategoryChips) {
+        this.showCategoryChips = showCategoryChips;
     }
 
     public int getSeekBackKeyAction() {
