@@ -3138,6 +3138,9 @@ public class MainActivity extends AppCompatActivity {
             if (shouldBlockVerticalListBoundary(event.getKeyCode())) {
                 return true;
             }
+            if (handleBrowseVerticalShelfDpad(event.getKeyCode())) {
+                return true;
+            }
         }
         View prevFocus = getCurrentFocus();
         boolean handled = super.dispatchKeyEvent(event);
@@ -3330,6 +3333,66 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    private boolean handleBrowseVerticalShelfDpad(int keyCode) {
+        if (browseContainer == null || browseContainer.getVisibility() != View.VISIBLE
+                || shelvesRecyclerView == null || shelfAdapter == null) {
+            return false;
+        }
+        View focused = getCurrentFocus();
+        if (focused == null || !isDescendantOf(focused, shelvesRecyclerView)) {
+            return false;
+        }
+        RecyclerView rowCards = findEnclosingHorizontalCardsRecycler(focused);
+        if (rowCards == null) {
+            return false;
+        }
+        View rowHost = shelvesRecyclerView.findContainingItemView(rowCards);
+        int shelfPos = rowHost != null ? shelvesRecyclerView.getChildAdapterPosition(rowHost) : -1;
+        if (shelfPos < 0) {
+            return false;
+        }
+        int targetShelfPos = keyCode == KeyEvent.KEYCODE_DPAD_UP ? shelfPos - 1 : shelfPos + 1;
+        if (targetShelfPos < 0 || targetShelfPos >= shelfAdapter.getItemCount()) {
+            return false;
+        }
+        shelvesRecyclerView.scrollToPosition(targetShelfPos);
+        shelvesRecyclerView.post(() -> {
+            RecyclerView.ViewHolder targetShelfVh = shelvesRecyclerView.findViewHolderForAdapterPosition(targetShelfPos);
+            if (targetShelfVh == null) {
+                return;
+            }
+            RecyclerView targetRow = targetShelfVh.itemView.findViewById(R.id.shelfCardsRecycler);
+            if (targetRow == null) {
+                return;
+            }
+            int cardPos = 0;
+            if (targetRow.getLayoutManager() instanceof LinearLayoutManager) {
+                LinearLayoutManager tlm = (LinearLayoutManager) targetRow.getLayoutManager();
+                int firstComp = tlm.findFirstCompletelyVisibleItemPosition();
+                int firstVis = tlm.findFirstVisibleItemPosition();
+                if (firstComp >= 0) {
+                    cardPos = firstComp;
+                } else if (firstVis >= 0) {
+                    cardPos = firstVis;
+                }
+            }
+            final int focusPos = cardPos;
+            RecyclerView.ViewHolder cardVh = targetRow.findViewHolderForAdapterPosition(focusPos);
+            if (cardVh != null && cardVh.itemView.isFocusable()) {
+                cardVh.itemView.requestFocus();
+            } else {
+                targetRow.scrollToPosition(focusPos);
+                targetRow.post(() -> {
+                    RecyclerView.ViewHolder retryVh = targetRow.findViewHolderForAdapterPosition(focusPos);
+                    if (retryVh != null) {
+                        retryVh.itemView.requestFocus();
+                    }
+                });
+            }
+        });
+        return true;
+    }
+
     private boolean handleBrowseHorizontalDpad(int keyCode, int repeatCount) {
         if (keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) {
             return false;
@@ -3379,7 +3442,7 @@ public class MainActivity extends AppCompatActivity {
         ShelfSection activeSection = (shelfIdx >= 0 && shelfIdx < allShelves.size()) ? allShelves.get(shelfIdx) : null;
 
         if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            if ((activeSection == null || activeSection.isExtendable()) && (count - pos <= 18 || count < 24)) {
+            if ((activeSection == null || activeSection.isExtendable()) && count - pos <= 12) {
                 maybeLoadMoreShelfRow(row);
             }
             if (pos >= count - 1) {
@@ -3408,11 +3471,6 @@ public class MainActivity extends AppCompatActivity {
 
         int currentScrollPx = computeExactRowScrollPx(row, lm, stride);
         int dx = desiredScrollPx - currentScrollPx;
-        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && dx > stride) {
-            dx = stride;
-        } else if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && dx < -stride) {
-            dx = -stride;
-        }
 
         SmoothShelfLayoutManager smoothLm = (lm instanceof SmoothShelfLayoutManager)
                 ? (SmoothShelfLayoutManager) lm : null;
@@ -3531,10 +3589,20 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
                 section.getItems().addAll(result);
-                RecyclerView.Adapter<?> ad = row.getAdapter();
-                if (ad instanceof com.nitsutech.poptube.ui.adapter.VideoCardAdapter) {
-                    ((com.nitsutech.poptube.ui.adapter.VideoCardAdapter) ad).appendItems(result);
-                }
+                Runnable applyAppend = new Runnable() {
+                    @Override
+                    public void run() {
+                        if (row.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) {
+                            row.postDelayed(this, 80L);
+                            return;
+                        }
+                        RecyclerView.Adapter<?> ad = row.getAdapter();
+                        if (ad instanceof com.nitsutech.poptube.ui.adapter.VideoCardAdapter) {
+                            ((com.nitsutech.poptube.ui.adapter.VideoCardAdapter) ad).appendItems(result);
+                        }
+                    }
+                };
+                applyAppend.run();
             });
         });
     }

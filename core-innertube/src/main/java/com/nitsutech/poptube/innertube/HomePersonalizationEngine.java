@@ -69,6 +69,7 @@ final class HomePersonalizationEngine {
         double score;
         int distinctVideos;
         final List<String> seedVideoIds = new ArrayList<>();
+        final List<String> seedQueries = new ArrayList<>();
         final Set<String> relatedTerms = new LinkedHashSet<>();
 
         TopicCluster(String key, String displayLabel, String shelfTitle, String searchQuery, boolean musicTopic, boolean fromStrongSignal) {
@@ -92,6 +93,15 @@ final class HomePersonalizationEngine {
                 String clean = term.trim();
                 if (!clean.isEmpty() && relatedTerms.size() < 6) {
                     relatedTerms.add(clean);
+                }
+            }
+        }
+
+        void addSeedQuery(String query) {
+            if (query != null) {
+                String clean = query.trim();
+                if (!clean.isEmpty() && !seedQueries.contains(clean) && seedQueries.size() < 4) {
+                    seedQueries.add(clean);
                 }
             }
         }
@@ -242,6 +252,11 @@ final class HomePersonalizationEngine {
             for (String rt : b.relatedTerms) {
                 tc.addRelatedTerm(rt);
             }
+            for (String sc : b.seedContexts) {
+                if (!sc.equalsIgnoreCase(display)) {
+                    tc.addSeedQuery(sc + " " + display);
+                }
+            }
             out.add(tc);
             if (out.size() >= 18) {
                 break;
@@ -284,12 +299,13 @@ final class HomePersonalizationEngine {
         boolean addedSpecific = false;
 
         // A. YouTube's official Wikipedia topicCategories (highest taxonomy signal!)
+        String seedContext = item.getChannelName() != null ? item.getChannelName().trim() : "";
         if (topicUrls != null) {
             for (String url : topicUrls) {
                 String label = parseTopicCategoryUrl(url);
                 if (isUsefulTopicPhrase(label)) {
                     boolean topicMusic = isMusicCategory || isLikelyMusicText(label);
-                    recordCandidate(buckets, label, baseWeight * 1.85, vid, topicMusic, false, true);
+                    recordCandidate(buckets, label, baseWeight * 1.85, vid, topicMusic, false, true, seedContext);
                     addedSpecific = true;
                 }
             }
@@ -336,11 +352,27 @@ final class HomePersonalizationEngine {
             boolean fromSearch,
             boolean fromStrongSignal
     ) {
+        recordCandidate(buckets, rawPhrase, weight, videoId, isMusic, fromSearch, fromStrongSignal, null);
+    }
+
+    private void recordCandidate(
+            Map<String, TopicBucket> buckets,
+            String rawPhrase,
+            double weight,
+            String videoId,
+            boolean isMusic,
+            boolean fromSearch,
+            boolean fromStrongSignal,
+            String seedContext
+    ) {
         String key = canonicalKey(rawPhrase);
         if (key.isEmpty() || STOP_TERMS.contains(key)) {
             return;
         }
         TopicBucket b = buckets.computeIfAbsent(key, k -> new TopicBucket(rawPhrase, key));
+        if (seedContext != null && !seedContext.trim().isEmpty() && b.seedContexts.size() < 4) {
+            b.seedContexts.add(seedContext.trim());
+        }
         b.score += weight;
         if (fromSearch) {
             b.fromSearch = true;
@@ -381,6 +413,9 @@ final class HomePersonalizationEngine {
                     parent.nonMusicVotes += candidate.nonMusicVotes;
                     parent.fromSearch |= candidate.fromSearch;
                     parent.fromStrongSignal |= candidate.fromStrongSignal;
+                    for (String sc : candidate.seedContexts) {
+                        if (parent.seedContexts.size() < 4) parent.seedContexts.add(sc);
+                    }
                     if (!parentKey.equals(candKey)) {
                         parent.addRelatedTerm(candidate.bestLabel);
                     }
@@ -674,6 +709,7 @@ final class HomePersonalizationEngine {
         boolean fromStrongSignal;
         final Set<String> videoIds = new LinkedHashSet<>();
         final Set<String> relatedTerms = new LinkedHashSet<>();
+        final Set<String> seedContexts = new LinkedHashSet<>();
 
         TopicBucket(String label, String canonicalKey) {
             this.bestLabel = label != null ? label : "";

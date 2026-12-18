@@ -51,6 +51,7 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
     private OnMediaLongClickListener longClickListener;
     private float cardScaleFactor = 1.0f;
     private float textScaleFactor = 1.0f;
+    private int highestPreloadedIndex = -1;
 
     public VideoCardAdapter(boolean squareCards, OnMediaClickListener listener) {
         this(squareCards ? ShelfSection.CardStyle.SQUARE : ShelfSection.CardStyle.LANDSCAPE, listener);
@@ -120,6 +121,7 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
         if (newItems != null) {
             items.addAll(newItems);
         }
+        highestPreloadedIndex = -1;
         notifyDataSetChanged();
     }
 
@@ -445,7 +447,13 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
     }
 
     public void preloadRange(Context context, int startIndex, int count) {
-        preloadThumbnails(context, items, cardStyle, cardScaleFactor, startIndex, count);
+        int effectiveStart = Math.max(startIndex, highestPreloadedIndex + 1);
+        int targetEnd = Math.min(items.size(), startIndex + count);
+        if (effectiveStart >= targetEnd) {
+            return;
+        }
+        highestPreloadedIndex = targetEnd - 1;
+        preloadThumbnails(context, items, cardStyle, cardScaleFactor, effectiveStart, targetEnd - effectiveStart);
     }
 
     public static void preloadThumbnails(
