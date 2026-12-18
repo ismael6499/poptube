@@ -26,7 +26,6 @@ public class GoogleDeviceAuthClient {
     private static final String CHANNELS_URL = "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true";
     private static final String SCOPES =
             "https://www.googleapis.com/auth/youtube "
-                    + "https://www.googleapis.com/auth/youtube.force-ssl "
                     + "https://www.googleapis.com/auth/userinfo.profile "
                     + "https://www.googleapis.com/auth/userinfo.email";
 
