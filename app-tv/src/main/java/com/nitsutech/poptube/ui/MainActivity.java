@@ -250,6 +250,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView osdTimeCurrent;
     private TextView osdTimeTotal;
     private TextView osdTimeRemaining;
+    private TextView osdMetaSeparator;
     private TextView osdQualityBitrate;
     private SeekBar osdSeekBar;
     private TextView osdActionHint;
@@ -698,6 +699,7 @@ public class MainActivity extends AppCompatActivity {
         osdTimeCurrent = findViewById(R.id.osdTimeCurrent);
         osdTimeTotal = findViewById(R.id.osdTimeTotal);
         osdTimeRemaining = findViewById(R.id.osdTimeRemaining);
+        osdMetaSeparator = findViewById(R.id.osdMetaSeparator);
         osdQualityBitrate = findViewById(R.id.osdQualityBitrate);
         sponsorBarOverlay = findViewById(R.id.sponsorBarOverlay);
         osdSeekBar = findViewById(R.id.osdSeekBar);
@@ -1727,7 +1729,7 @@ public class MainActivity extends AppCompatActivity {
                 };
                 HomeFeedResult result = innerTubeClient.fetchHomeFeed(
                         accessToken, getRecentHistoryVideoIds(20), recentHistory, recentSearches,
-                        chipParams, locale.getLanguage(), locale.getCountry(),
+                        chipParams, locale.getLanguage(), getEffectiveCountryCode(),
                         settings.isHideShorts(), homeRefreshSeed, partialListener);
                 List<ShelfSection> filtered = filterShelves(result.getShelves());
                 mainHandler.post(() -> {
@@ -1811,7 +1813,7 @@ public class MainActivity extends AppCompatActivity {
                     }
                 }
                 HomeFeedResult result = musicClient.fetchMusicHome(
-                        accessToken, moodParams, locale.getLanguage(), locale.getCountry(),
+                        accessToken, moodParams, locale.getLanguage(), getEffectiveCountryCode(),
                         musicHistory, musicRefreshSeed);
                 List<ShelfSection> filtered = filterShelves(result.getShelves());
                 mainHandler.post(() -> {
@@ -1850,7 +1852,7 @@ public class MainActivity extends AppCompatActivity {
                     ? historyRepository.getSearchHistory() : new ArrayList<>();
             HomeFeedResult result = innerTubeClient.fetchShortsFeed(
                     accessToken, getRecentHistoryVideoIds(12), recentHistory, recentSearches,
-                    locale.getLanguage(), locale.getCountry(), shortsRefreshSeed);
+                    locale.getLanguage(), getEffectiveCountryCode(), shortsRefreshSeed);
             List<ShelfSection> shelves = result.getShelves();
             mainHandler.post(() -> {
                 if (token != activeLoadToken || navigationStack.getCurrent() != NavigationStack.Section.SHORTS) {
@@ -1873,7 +1875,7 @@ public class MainActivity extends AppCompatActivity {
         executor.execute(() -> {
             String accessToken = getValidAccessToken();
             HomeFeedResult result = innerTubeClient.fetchPlaylistsFeed(
-                    accessToken, locale.getLanguage(), locale.getCountry(), playlistsRefreshSeed);
+                    accessToken, locale.getLanguage(), getEffectiveCountryCode(), playlistsRefreshSeed);
             List<ShelfSection> shelves = new ArrayList<>(result.getShelves());
             if (accessToken == null) {
                 List<MediaItem> wl = accountRepository.getLocalWatchLater();
@@ -1909,7 +1911,7 @@ public class MainActivity extends AppCompatActivity {
             try {
                 String accessToken = getValidAccessToken();
                 HomeFeedResult result = innerTubeClient.fetchSubscriptionsFeed(
-                        accessToken, locale.getLanguage(), locale.getCountry());
+                        accessToken, locale.getLanguage(), getEffectiveCountryCode());
                 List<ShelfSection> filtered = filterShelves(result.getShelves());
                 mainHandler.post(() -> {
                     if (token != activeLoadToken || navigationStack.getCurrent() != NavigationStack.Section.SUBSCRIPTIONS) {
@@ -1950,7 +1952,7 @@ public class MainActivity extends AppCompatActivity {
             try {
                 String accessToken = getValidAccessToken();
                 HomeFeedResult remote = innerTubeClient.fetchAccountLibrary(
-                        accessToken, locale.getLanguage(), locale.getCountry());
+                        accessToken, locale.getLanguage(), getEffectiveCountryCode());
                 remoteShelves.addAll(filterShelves(remote.getShelves()));
             } catch (Exception e) {
                 Log.w("PopTube", "loadAccountLibrary remote failed", e);
@@ -2142,7 +2144,7 @@ public class MainActivity extends AppCompatActivity {
         executor.execute(() -> {
             try {
                 InnerTubeClient.SearchPageResult firstPage = innerTubeClient.searchFirstPage(
-                        query, locale.getLanguage(), locale.getCountry());
+                        query, locale.getLanguage(), getEffectiveCountryCode());
                 List<MediaItem> results = new ArrayList<>(firstPage.getItems());
                 String contToken = firstPage.getContinuationToken();
                 if (results.isEmpty()) {
@@ -2160,7 +2162,7 @@ public class MainActivity extends AppCompatActivity {
                     if (shortResults.size() < 5) {
                         try {
                             List<MediaItem> extraShorts = innerTubeClient.search(
-                                    query + " #shorts", locale.getLanguage(), locale.getCountry());
+                                    query + " #shorts", locale.getLanguage(), getEffectiveCountryCode());
                             for (MediaItem s : extraShorts) {
                                 if (s.getDurationSeconds() <= 90 && !containsVideoId(shortResults, s.getVideoId())) {
                                     shortResults.add(s);
@@ -2225,7 +2227,7 @@ public class MainActivity extends AppCompatActivity {
         executor.execute(() -> {
             try {
                 InnerTubeClient.SearchPageResult nextPage = innerTubeClient.searchMore(
-                        tokenSnapshot, locale.getLanguage(), locale.getCountry());
+                        tokenSnapshot, locale.getLanguage(), getEffectiveCountryCode());
                 List<MediaItem> existing = new ArrayList<>(searchResultAdapter.getItemsSnapshot());
                 List<MediaItem> additions = new ArrayList<>();
                 for (MediaItem item : filterItems(nextPage.getItems())) {
@@ -2388,7 +2390,7 @@ public class MainActivity extends AppCompatActivity {
             String accessToken = getValidAccessToken();
             HomeFeedResult chFeed = innerTubeClient.fetchChannelFeed(
                     accessToken, channelCard.getChannelId(), name,
-                    locale.getLanguage(), locale.getCountry());
+                    locale.getLanguage(), getEffectiveCountryCode());
             List<ShelfSection> filtered = filterShelves(chFeed.getShelves());
             mainHandler.post(() -> {
                 if (token != activeLoadToken) {
@@ -2424,7 +2426,7 @@ public class MainActivity extends AppCompatActivity {
         executor.execute(() -> {
             String accessToken = getValidAccessToken();
             List<MediaItem> tracks = innerTubeClient.fetchPlaylistVideosWithFallback(
-                    accessToken, pid, 36, locale.getLanguage(), locale.getCountry());
+                    accessToken, pid, 36, locale.getLanguage(), getEffectiveCountryCode());
             mainHandler.post(() -> {
                 if (token != activeLoadToken) {
                     return;
@@ -2556,7 +2558,7 @@ public class MainActivity extends AppCompatActivity {
         Locale locale = Locale.getDefault();
         executor.execute(() -> {
             try {
-                List<MediaItem> more = innerTubeClient.search("#shorts", locale.getLanguage(), locale.getCountry());
+                List<MediaItem> more = innerTubeClient.search("#shorts", locale.getLanguage(), getEffectiveCountryCode());
                 mainHandler.post(() -> {
                     for (MediaItem m : filterItems(more)) {
                         if (m.getDurationSeconds() <= 120 && !containsVideoId(shortsQueue, m.getVideoId())) {
@@ -2670,7 +2672,7 @@ public class MainActivity extends AppCompatActivity {
                             item.getPlaylistId(),
                             null,
                             locale.getLanguage(),
-                            locale.getCountry());
+                            getEffectiveCountryCode());
                     mainHandler.post(() -> {
                         if (currentPlayingMedia != null
                                 && targetVideoId.equals(currentPlayingMedia.getVideoId())
@@ -3439,7 +3441,7 @@ public class MainActivity extends AppCompatActivity {
             List<MediaItem> more = new ArrayList<>();
             try {
                 more = innerTubeClient.fetchMoreRelated(
-                        seeds, existing, shortsOnly, locale.getLanguage(), locale.getCountry(), 24);
+                        seeds, existing, shortsOnly, locale.getLanguage(), getEffectiveCountryCode(), 24);
             } catch (Exception e) {
                 Log.e("PopTube", "loadMoreShelfRow failed", e);
             }
@@ -4023,6 +4025,7 @@ public class MainActivity extends AppCompatActivity {
         } else {
             osdTimeRemaining.setVisibility(View.GONE);
         }
+        syncOsdMetaSeparator();
         if (osdActionHint != null) {
             osdActionHint.setText(getString(R.string.seek_preview_hint, targetFormatted, deltaText));
             osdActionHint.setVisibility(View.VISIBLE);
@@ -4071,6 +4074,7 @@ public class MainActivity extends AppCompatActivity {
             osdTimeTotal.setText("");
             osdTimeRemaining.setVisibility(View.GONE);
             osdQualityBitrate.setVisibility(View.GONE);
+            syncOsdMetaSeparator();
             osdSeekBar.setProgress(1000);
             osdSeekBar.setSecondaryProgress(1000);
         } else {
@@ -4097,23 +4101,18 @@ public class MainActivity extends AppCompatActivity {
                 osdSeekBar.setSecondaryProgress(0);
                 osdTimeRemaining.setVisibility(View.GONE);
             }
-            
+
             // Update quality and bitrate
             androidx.media3.common.Format videoFormat = playerController.getExoPlayer().getVideoFormat();
             if (videoFormat != null && playerOverlay.getVisibility() == View.VISIBLE) {
                 osdQualityBitrate.setVisibility(View.VISIBLE);
                 String resolution = videoFormat.height > 0 ? videoFormat.height + "p" : "Auto";
-                String bitrateStr = "";
-                if (videoFormat.bitrate > 0) {
-                    float mbps = videoFormat.bitrate / 1000000f;
-                    bitrateStr = String.format(java.util.Locale.US, " \u00B7 %.1f Mbps", mbps);
-                } else {
-                    // Try to get bitrate from current track selection
-                }
-                osdQualityBitrate.setText(resolution + bitrateStr);
+                String bitrateLabel = formatBitrateLabel(resolveActiveVideoBitrateBps(videoFormat));
+                osdQualityBitrate.setText(bitrateLabel.isEmpty() ? resolution : (resolution + " \u00B7 " + bitrateLabel));
             } else {
                 osdQualityBitrate.setVisibility(View.GONE);
             }
+            syncOsdMetaSeparator();
         }
         sponsorBlockCoordinator.onPlaybackTick(pos, dur, settings);
         if (isLyricsVisible && musicLyricsPanel.getVisibility() == View.VISIBLE && lyricsAdapter.getItemCount() > 0) {
@@ -4122,6 +4121,120 @@ public class MainActivity extends AppCompatActivity {
                 musicLyricsRecycler.smoothScrollToPosition(lineIdx);
             }
         }
+    }
+
+    private void syncOsdMetaSeparator() {
+        if (osdMetaSeparator == null) {
+            return;
+        }
+        boolean bothVisible = osdTimeRemaining != null && osdTimeRemaining.getVisibility() == View.VISIBLE
+                && osdQualityBitrate != null && osdQualityBitrate.getVisibility() == View.VISIBLE;
+        osdMetaSeparator.setVisibility(bothVisible ? View.VISIBLE : View.GONE);
+    }
+
+    private int resolveActiveVideoBitrateBps(androidx.media3.common.Format videoFormat) {
+        if (videoFormat != null && videoFormat.bitrate > 0) {
+            return videoFormat.bitrate;
+        }
+        androidx.media3.common.Tracks tracks = playerController.getExoPlayer().getCurrentTracks();
+        if (tracks != null) {
+            for (androidx.media3.common.Tracks.Group group : tracks.getGroups()) {
+                if (group.getType() == androidx.media3.common.C.TRACK_TYPE_VIDEO && group.isSelected()) {
+                    for (int i = 0; i < group.length; i++) {
+                        if (group.isTrackSelected(i)) {
+                            androidx.media3.common.Format tf = group.getTrackFormat(i);
+                            if (tf.bitrate > 0) {
+                                return tf.bitrate;
+                            }
+                            if (tf.averageBitrate > 0) {
+                                return tf.averageBitrate;
+                            }
+                            if (tf.peakBitrate > 0) {
+                                return tf.peakBitrate;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        com.nitsutech.poptube.extractor.StreamSelector.SelectedStreams sel = playerController.getCurrentSelection();
+        if (sel != null && sel.video != null && sel.video.getBitrate() > 0) {
+            return sel.video.getBitrate();
+        }
+        return 0;
+    }
+
+    private static String formatBitrateLabel(int bitrateBps) {
+        if (bitrateBps <= 0) {
+            return "";
+        }
+        if (bitrateBps >= 1_000_000) {
+            return String.format(Locale.US, "%.1f Mbps", bitrateBps / 1_000_000f);
+        }
+        return Math.max(1, bitrateBps / 1000) + " kbps";
+    }
+
+    private String getEffectiveCountryCode() {
+        if (settings != null) {
+            String configured = settings.getContentCountryCode();
+            if (!PlayerSettings.COUNTRY_AUTO.equalsIgnoreCase(configured) && !configured.isEmpty()) {
+                return configured;
+            }
+        }
+        String sys = Locale.getDefault().getCountry();
+        return (sys != null && !sys.isEmpty()) ? sys.toUpperCase(Locale.ROOT) : PlayerSettings.COUNTRY_DEFAULT;
+    }
+
+    private void showContentCountryPicker() {
+        List<String> codes = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+
+        codes.add(PlayerSettings.COUNTRY_AUTO);
+        labels.add(getString(R.string.setting_content_country_auto));
+
+        String[] pinned = {"AR", "US", "ES", "MX", "BR", "CL", "CO", "UY", "PE", "GB", "CA", "KR", "JP", "DE", "FR", "IT", "PT"};
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String p : pinned) {
+            if (seen.add(p)) {
+                codes.add(p);
+                labels.add(SettingsCoordinator.formatCountryLabel(this, p));
+            }
+        }
+
+        List<String> rest = new ArrayList<>();
+        for (String iso : Locale.getISOCountries()) {
+            String upper = iso.toUpperCase(Locale.ROOT);
+            if (seen.add(upper)) {
+                rest.add(upper);
+            }
+        }
+        java.text.Collator collator = java.text.Collator.getInstance(Locale.getDefault());
+        collator.setStrength(java.text.Collator.PRIMARY);
+        rest.sort((a, b) -> collator.compare(
+                SettingsCoordinator.formatCountryLabel(this, a),
+                SettingsCoordinator.formatCountryLabel(this, b)));
+        for (String code : rest) {
+            codes.add(code);
+            labels.add(SettingsCoordinator.formatCountryLabel(this, code));
+        }
+
+        String current = settings.getContentCountryCode();
+        int checkedIndex = Math.max(0, codes.indexOf(current));
+
+        String[] items = labels.toArray(new String[0]);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.country_picker_title)
+                .setSingleChoiceItems(items, checkedIndex, (dialog, which) -> {
+                    String chosenCode = codes.get(which);
+                    settings.setContentCountryCode(chosenCode);
+                    settingsRepository.save(settings);
+                    refreshSettingsRows();
+                    String chosenLabel = labels.get(which);
+                    Toast.makeText(this, getString(R.string.country_changed_toast, chosenLabel), Toast.LENGTH_SHORT).show();
+                    dialog.dismiss();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private enum DrawerMode {
@@ -4746,7 +4859,7 @@ public class MainActivity extends AppCompatActivity {
         executor.execute(() -> {
             try {
                 MixQueueResult more = musicClient.fetchMixQueue(
-                        null, plId, cont, locale.getLanguage(), locale.getCountry());
+                        null, plId, cont, locale.getLanguage(), getEffectiveCountryCode());
                 mainHandler.post(() -> {
                     mixQueueManager.appendContinuationTracks(more.getTracks(), more.getContinuationToken());
                     rebuildOsdShelves(playerController.getCurrentPlaybackInfo());
@@ -4802,7 +4915,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void fetchLyricsAsync(String targetVideoId, Locale locale) {
         executor.execute(() -> {
-            List<LyricLine> lines = musicClient.fetchLyrics(targetVideoId, locale.getLanguage(), locale.getCountry());
+            List<LyricLine> lines = musicClient.fetchLyrics(targetVideoId, locale.getLanguage(), getEffectiveCountryCode());
             mainHandler.post(() -> {
                 if (currentPlayingMedia == null || !targetVideoId.equals(currentPlayingMedia.getVideoId())) {
                     return;
@@ -4869,7 +4982,7 @@ public class MainActivity extends AppCompatActivity {
         executor.execute(() -> {
             try {
                 List<MediaItem> extra = innerTubeClient.search(
-                        channelName.trim(), locale.getLanguage(), locale.getCountry());
+                        channelName.trim(), locale.getLanguage(), getEffectiveCountryCode());
                 if (extra.isEmpty()) {
                     return;
                 }
@@ -4918,7 +5031,7 @@ public class MainActivity extends AppCompatActivity {
         Locale locale = Locale.getDefault();
         executor.execute(() -> {
             SongVideoPair pair = musicClient.resolveSongVideoPair(
-                    snapshot, locale.getLanguage(), locale.getCountry());
+                    snapshot, locale.getLanguage(), getEffectiveCountryCode());
             String counterpartId = targetSongMode ? pair.getSongVideoId() : pair.getMusicVideoId();
             mainHandler.post(() -> {
                 if (counterpartId != null && !counterpartId.isEmpty()
@@ -5142,7 +5255,7 @@ public class MainActivity extends AppCompatActivity {
         Locale locale = Locale.getDefault();
         executor.execute(() -> {
             List<VideoComment> comments = innerTubeClient.fetchVideoComments(
-                    videoId, locale.getLanguage(), locale.getCountry());
+                    videoId, locale.getLanguage(), getEffectiveCountryCode());
             mainHandler.post(() -> {
                 if (activeDrawerMode != DrawerMode.COMMENTS
                         || playerRightDrawer.getVisibility() != View.VISIBLE) {
@@ -5545,6 +5658,11 @@ public class MainActivity extends AppCompatActivity {
                         fullPlayerView.setPlayer(playerController.getExoPlayer());
                     }
                 }
+            }
+
+            @Override
+            public void onContentCountryPickerRequested() {
+                showContentCountryPicker();
             }
         });
         final String clickedRowId = row.id;

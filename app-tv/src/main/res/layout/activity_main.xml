@@ -1465,41 +1465,14 @@
                         android:textStyle="bold"
                         tools:text="0:00" />
 
-                    <LinearLayout
+                    <TextView
+                        android:id="@+id/osdTimeTotal"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:gravity="end"
-                        android:layout_alignParentEnd="true">
-
-                        <TextView
-                            android:id="@+id/osdTimeTotal"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textColor="@color/yt_text_secondary"
-                            android:textSize="13sp"
-                            tools:text="0:00" />
-
-                        <TextView
-                            android:id="@+id/osdTimeRemaining"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textColor="@color/yt_text_secondary"
-                            android:textSize="11sp"
-                            android:visibility="gone"
-                            tools:visibility="visible"
-                            tools:text="-3:45" />
-
-                        <TextView
-                            android:id="@+id/osdQualityBitrate"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textColor="#999999"
-                            android:textSize="10sp"
-                            android:visibility="gone"
-                            tools:visibility="visible"
-                            tools:text="1080p · 2.5 Mbps" />
-                    </LinearLayout>
+                        android:layout_alignParentEnd="true"
+                        android:textColor="@color/yt_text_secondary"
+                        android:textSize="13sp"
+                        tools:text="30:00" />
                 </RelativeLayout>
 
                 <FrameLayout
@@ -1525,23 +1498,69 @@
                         android:thumbOffset="7dp" />
                 </FrameLayout>
 
-                <!-- Focused action label above transport row -->
-                <TextView
-                    android:id="@+id/osdActionHint"
-                    android:layout_width="wrap_content"
+                <!-- Focused action label & single-row remaining time / quality / bitrate below SeekBar -->
+                <RelativeLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal"
-                    android:layout_marginTop="4dp"
-                    android:background="@drawable/bg_tooltip_subtle"
-                    android:paddingStart="12dp"
-                    android:paddingTop="3dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="3dp"
-                    android:textColor="@color/yt_text_primary"
-                    android:textSize="11sp"
-                    android:textStyle="bold"
-                    android:visibility="invisible"
-                    tools:text="Quality" />
+                    android:layout_marginTop="4dp">
+
+                    <TextView
+                        android:id="@+id/osdActionHint"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_centerHorizontal="true"
+                        android:layout_centerVertical="true"
+                        android:background="@drawable/bg_tooltip_subtle"
+                        android:paddingStart="12dp"
+                        android:paddingTop="3dp"
+                        android:paddingEnd="12dp"
+                        android:paddingBottom="3dp"
+                        android:textColor="@color/yt_text_primary"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:visibility="invisible"
+                        tools:text="Quality" />
+
+                    <LinearLayout
+                        android:id="@+id/osdMetaBelowBar"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_alignParentEnd="true"
+                        android:layout_centerVertical="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/osdTimeRemaining"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/yt_text_secondary"
+                            android:textSize="11sp"
+                            android:visibility="gone"
+                            tools:visibility="visible"
+                            tools:text="-29:50" />
+
+                        <TextView
+                            android:id="@+id/osdMetaSeparator"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/osd_meta_separator"
+                            android:textColor="@color/yt_text_secondary"
+                            android:textSize="11sp"
+                            android:visibility="gone"
+                            tools:visibility="visible" />
+
+                        <TextView
+                            android:id="@+id/osdQualityBitrate"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/yt_text_secondary"
+                            android:textSize="11sp"
+                            android:visibility="gone"
+                            tools:visibility="visible"
+                            tools:text="1080p \u00B7 2.5 Mbps" />
+                    </LinearLayout>
+                </RelativeLayout>
 
                 <!-- YouTube TV 3-Column Configurable Controls Row -->
                 <LinearLayout

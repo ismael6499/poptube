@@ -52,6 +52,9 @@ public class PlayerSettings implements Serializable {
     public static final String DECODER_HARDWARE = "hardware";
     public static final String DECODER_SOFTWARE = "software";
 
+    public static final String COUNTRY_AUTO = "AUTO";
+    public static final String COUNTRY_DEFAULT = "AR";
+
     public static class ChannelSubtitlePref implements Serializable {
         public boolean enabled;
         public String languageCode;
@@ -116,6 +119,7 @@ public class PlayerSettings implements Serializable {
     private String osdButtonTooltipMode = TOOLTIP_OFF;
     private boolean osdShelvesGridMode = true;
     private String voiceSearchLanguage = VOICE_LANG_ES;
+    private String contentCountryCode = COUNTRY_DEFAULT;
     private int osdAutoHideMs = 4000;
     private int seekStepSeconds = 10;
     private boolean seekPreviewConfirmEnabled = false;
@@ -773,5 +777,20 @@ public class PlayerSettings implements Serializable {
     public void setVoiceSearchLanguage(String voiceSearchLanguage) {
         this.voiceSearchLanguage = VOICE_LANG_EN.equals(voiceSearchLanguage)
                 ? VOICE_LANG_EN : VOICE_LANG_ES;
+    }
+
+    public String getContentCountryCode() {
+        if (contentCountryCode == null || contentCountryCode.trim().isEmpty()) {
+            return COUNTRY_DEFAULT;
+        }
+        return contentCountryCode.trim().toUpperCase(java.util.Locale.ROOT);
+    }
+
+    public void setContentCountryCode(String contentCountryCode) {
+        if (contentCountryCode == null || contentCountryCode.trim().isEmpty()) {
+            this.contentCountryCode = COUNTRY_DEFAULT;
+            return;
+        }
+        this.contentCountryCode = contentCountryCode.trim().toUpperCase(java.util.Locale.ROOT);
     }
 }

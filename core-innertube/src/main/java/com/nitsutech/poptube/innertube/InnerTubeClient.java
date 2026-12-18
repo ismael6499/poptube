@@ -28,6 +28,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import okhttp3.Dispatcher;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -50,6 +51,7 @@ public class InnerTubeClient {
     private static final String BROWSE_URL = "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false";
     private static final String SEARCH_URL = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false";
     private static final String NEXT_URL = "https://www.youtube.com/youtubei/v1/next?prettyPrint=false";
+    private static final String VISITOR_ID_URL = "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false";
     private static final String SUGGEST_URL = "https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&q=";
     private static final String LIVE_HUB_BROWSE_ID = "UC4R8DWoMoI7CAwX8_LjQHig";
     private static final String SEARCH_PARAMS_PLAYLISTS = "EgIQAw==";
@@ -63,6 +65,7 @@ public class InnerTubeClient {
     private final HomePersonalizationEngine personalization = new HomePersonalizationEngine();
     private final Map<String, String> cachedVideoCategories = new HashMap<>();
     private volatile String cachedCategoryLocale = "";
+    private volatile String cachedVisitorData = "";
 
     private static final long ACCOUNT_SIGNAL_CACHE_TTL_MS = 5 * 60 * 1000L;
     private final Object accountSignalLock = new Object();
@@ -74,7 +77,11 @@ public class InnerTubeClient {
     private final Map<String, String> cachedChannelAvatars = new HashMap<>();
 
     public InnerTubeClient() {
+        Dispatcher dispatcher = new Dispatcher();
+        dispatcher.setMaxRequests(64);
+        dispatcher.setMaxRequestsPerHost(24);
         this.httpClient = new OkHttpClient.Builder()
+                .dispatcher(dispatcher)
                 .connectTimeout(8, TimeUnit.SECONDS)
                 .readTimeout(10, TimeUnit.SECONDS)
                 .build();
@@ -532,6 +539,9 @@ public class InnerTubeClient {
     ) {
         boolean hasToken = accessToken != null && !accessToken.isEmpty();
         long startMs = System.currentTimeMillis();
+        if (cachedVisitorData.isEmpty()) {
+            ensureVisitorData(languageCode, countryCode);
+        }
 
         // Batch 1 (t = 0): Fire Data API signals (cached across Home/Shorts/Music navigations)
         // AND early /next recommendations from local watch history simultaneously!
@@ -608,12 +618,13 @@ public class InnerTubeClient {
                 }
             }
             int stage1SubCap = Math.min(5, subFutures.size());
+            long stage1SubDeadlineMs = Math.max(stage1DeadlineMs, System.currentTimeMillis() + 1100L);
             for (int i = 0; i < subFutures.size(); i++) {
                 CompletableFuture<List<MediaItem>> sf = subFutures.get(i);
                 if (sf.isDone()) {
                     subResults.set(i, joinWithTimeoutOrNull(sf, 50L));
                 } else if (i < stage1SubCap) {
-                    long rem = stage1DeadlineMs - System.currentTimeMillis();
+                    long rem = stage1SubDeadlineMs - System.currentTimeMillis();
                     if (rem > 140L) {
                         subResults.set(i, joinWithTimeoutOrNull(sf, rem));
                     }
@@ -632,6 +643,21 @@ public class InnerTubeClient {
                 if (!vids.isEmpty()) stage1RecLists.add(vids);
             }
             List<MediaItem> stage1Recommended = interleaveDiverseItems(stage1RecLists, 2, 36);
+            if (stage1Recommended.isEmpty() && historyItems != null && !historyItems.isEmpty()) {
+                try {
+                    String q = historyItems.get(0).getChannelName();
+                    if (q == null || q.trim().isEmpty()) {
+                        q = historyItems.get(0).getTitle();
+                    }
+                    if (q != null && !q.trim().isEmpty()) {
+                        List<MediaItem> fb = filterNonShorts(searchSinglePage(q.trim(), languageCode, countryCode));
+                        if (!fb.isEmpty()) {
+                            stage1Recommended = applyPerChannelCap(fb, 2, 24);
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
 
             List<MediaItem> stage1SubVideos = new ArrayList<>();
             Set<String> stage1SeenSubIds = new LinkedHashSet<>();
@@ -831,8 +857,9 @@ public class InnerTubeClient {
                 }, PARALLEL_POOL)
                 : CompletableFuture.completedFuture(new ArrayList<>());
 
-        // Stage 2: Finish remaining shelves under a bounded deadline so slow endpoints never stall Home
-        long batchDeadlineMs = Math.max(System.currentTimeMillis() + 1800L, startMs + 4500L);
+        // Stage 2: Finish remaining shelves under a bounded deadline so slow endpoints never stall Home,
+        // while giving topicShelfFutures (2600ms internal timeout) enough room on cold start.
+        long batchDeadlineMs = Math.max(System.currentTimeMillis() + 3400L, startMs + 6000L);
 
         List<MediaItem> subVideos = new ArrayList<>();
         List<MediaItem> subShorts = new ArrayList<>();
@@ -897,6 +924,16 @@ public class InnerTubeClient {
 
         // Row 1: Recommended (always first in YouTube TV Home; NO Liked Videos shelf in Home)
         List<MediaItem> recommended = interleaveDiverseItems(recVideoLists, 2, 36);
+        if (recommended.isEmpty() && !nonMusicTopics.isEmpty()) {
+            try {
+                List<MediaItem> fallbackRec = filterNonShorts(
+                        searchSinglePage(nonMusicTopics.get(0).searchQuery, languageCode, countryCode));
+                if (!fallbackRec.isEmpty()) {
+                    recommended = applyPerChannelCap(fallbackRec, 2, 28);
+                }
+            } catch (Exception ignored) {
+            }
+        }
         if (!recommended.isEmpty()) {
             for (MediaItem m : recommended) usedHomeVideoIds.add(m.getVideoId());
             personalShelves.add(new ShelfSection("Recommended", recommended));
@@ -2756,7 +2793,13 @@ public class InnerTubeClient {
                 .header("Content-Type", "application/json")
                 .header("Origin", "https://www.youtube.com")
                 .header("Referer", "https://www.youtube.com/")
+                .header("X-YouTube-Client-Name", "1")
+                .header("X-YouTube-Client-Version", "2.20260101.00.00")
                 .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36");
+        String visitor = cachedVisitorData;
+        if (visitor != null && !visitor.isEmpty()) {
+            builder.header("X-Goog-Visitor-Id", visitor);
+        }
         if (accessToken != null && !accessToken.isEmpty()) {
             builder.header("Authorization", "Bearer " + accessToken);
         }
@@ -2770,12 +2813,38 @@ public class InnerTubeClient {
         }
     }
 
+    private void ensureVisitorData(String languageCode, String countryCode) {
+        if (!cachedVisitorData.isEmpty()) {
+            return;
+        }
+        try {
+            JsonObject payload = buildWebContextPayload(languageCode, countryCode);
+            String json = postJson(VISITOR_ID_URL, gson.toJson(payload), null);
+            if (!json.isEmpty()) {
+                JsonObject root = gson.fromJson(json, JsonObject.class);
+                if (root != null && root.has("responseContext") && root.get("responseContext").isJsonObject()) {
+                    JsonObject rc = root.getAsJsonObject("responseContext");
+                    String vd = rc.has("visitorData") && !rc.get("visitorData").isJsonNull()
+                            ? rc.get("visitorData").getAsString() : "";
+                    if (!vd.isEmpty()) {
+                        cachedVisitorData = vd;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     private JsonObject buildWebContextPayload(String languageCode, String countryCode) {
         JsonObject client = new JsonObject();
         client.addProperty("clientName", "WEB");
         client.addProperty("clientVersion", "2.20260101.00.00");
         client.addProperty("hl", languageCode != null && !languageCode.isEmpty() ? languageCode : "en");
         client.addProperty("gl", countryCode != null && !countryCode.isEmpty() ? countryCode : "US");
+        String visitor = cachedVisitorData;
+        if (visitor != null && !visitor.isEmpty()) {
+            client.addProperty("visitorData", visitor);
+        }
 
         JsonObject context = new JsonObject();
         context.add("client", client);

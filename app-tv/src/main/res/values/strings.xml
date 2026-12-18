@@ -356,4 +356,10 @@
     <string name="channel_empty_toast">Could not load videos from %1$s</string>
     <string name="playlist_loading_toast">Loading playlist…</string>
     <string name="playlist_empty_toast">Could not load videos from this playlist</string>
+    <string name="setting_content_country_title">Content Country / Region</string>
+    <string name="setting_content_country_desc">Country used for Trending, Home, and regional recommendations.</string>
+    <string name="setting_content_country_auto">Auto (System)</string>
+    <string name="country_picker_title">Select Content Country</string>
+    <string name="country_changed_toast">Content country set to %1$s</string>
+    <string name="osd_meta_separator">" · "</string>
 </resources>

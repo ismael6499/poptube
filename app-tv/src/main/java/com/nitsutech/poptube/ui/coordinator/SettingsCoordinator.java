@@ -27,6 +27,7 @@ public class SettingsCoordinator {
         void onPlayerButtonsChanged();
         void onUiScaleChanged();
         void onBufferPresetChanged();
+        void onContentCountryPickerRequested();
     }
 
     private static final int MODE_CHANGE_ZONE = 0;
@@ -313,6 +314,11 @@ public class SettingsCoordinator {
                 break;
 
             case "interface":
+                rows.add(new SettingsAdapter.SettingRow(
+                        "content_country",
+                        context.getString(R.string.setting_content_country_title),
+                        context.getString(R.string.setting_content_country_desc),
+                        formatCountryLabel(context, settings.getContentCountryCode())));
                 rows.add(new SettingsAdapter.SettingRow(
                         "hide_shorts",
                         context.getString(R.string.setting_hide_shorts_title),
@@ -660,6 +666,9 @@ public class SettingsCoordinator {
                 settings.setLoungeCastEnabled(true);
                 host.onLinkTvCodeRequested();
                 break;
+            case "content_country":
+                host.onContentCountryPickerRequested();
+                break;
             case "hide_shorts":
                 settings.setHideShorts(!settings.isHideShorts());
                 host.onHomeCleanupToggled();
@@ -957,5 +966,20 @@ public class SettingsCoordinator {
             return context.getString(R.string.sub_font_casual);
         }
         return context.getString(R.string.sub_font_sans_bold);
+    }
+
+    public static String formatCountryLabel(@NonNull Context context, String code) {
+        if (PlayerSettings.COUNTRY_AUTO.equalsIgnoreCase(code)) {
+            return context.getString(R.string.setting_content_country_auto);
+        }
+        String normalized = (code == null || code.trim().isEmpty())
+                ? PlayerSettings.COUNTRY_DEFAULT
+                : code.trim().toUpperCase(Locale.ROOT);
+        Locale countryLocale = new Locale("", normalized);
+        String display = countryLocale.getDisplayCountry(Locale.getDefault());
+        if (display == null || display.trim().isEmpty() || display.equalsIgnoreCase(normalized)) {
+            return normalized;
+        }
+        return display + " (" + normalized + ")";
     }
 }
