@@ -67,6 +67,107 @@ public class YouTubeMusicClient {
             String languageCode,
             String countryCode
     ) throws IOException {
+        return fetchMusicHome(accessToken, chipParams, languageCode, countryCode, null, 0);
+    }
+
+    public HomeFeedResult fetchMusicHome(
+            String accessToken,
+            String chipParams,
+            String languageCode,
+            String countryCode,
+            List<MediaItem> localMusicHistory,
+            int refreshSeed
+    ) throws IOException {
+        HomeFeedResult base = fetchGenericMusicHome(accessToken, chipParams, languageCode, countryCode);
+        String mood = chipParams == null ? MOOD_ALL : chipParams;
+        if (!mood.isEmpty()) {
+            return base;
+        }
+        List<ShelfSection> personal = buildPersonalMusicShelves(
+                accessToken, localMusicHistory, refreshSeed, languageCode, countryCode);
+        if (!personal.isEmpty()) {
+            List<ShelfSection> merged = new ArrayList<>(personal);
+            merged.addAll(base.getShelves());
+            base.setShelves(merged);
+        }
+        return base;
+    }
+
+    private List<ShelfSection> buildPersonalMusicShelves(
+            String accessToken,
+            List<MediaItem> localMusicHistory,
+            int refreshSeed,
+            String languageCode,
+            String countryCode
+    ) {
+        List<ShelfSection> out = new ArrayList<>();
+        List<MediaItem> liked = standardClient.fetchLikedMusicVideos(accessToken, 30);
+        List<MediaItem> history = localMusicHistory == null ? new ArrayList<>() : localMusicHistory;
+        List<MediaItem> seeds = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        for (MediaItem m : history) {
+            if (m.getVideoId() != null && seen.add(m.getVideoId()) && seeds.size() < 3) {
+                seeds.add(m);
+            }
+        }
+        for (int i = 0; i < liked.size() && seeds.size() < 5; i++) {
+            MediaItem m = liked.get((i + Math.abs(refreshSeed)) % liked.size());
+            if (m.getVideoId() != null && seen.add(m.getVideoId())) {
+                seeds.add(m);
+            }
+        }
+        if (!history.isEmpty()) {
+            out.add(musicShelf("Recently played", history));
+        }
+        if (!liked.isEmpty()) {
+            out.add(musicShelf("Your liked music", liked));
+        }
+        List<CompletableFuture<ShelfSection>> futures = new ArrayList<>();
+        for (MediaItem seed : seeds) {
+            futures.add(CompletableFuture.supplyAsync(() -> {
+                try {
+                    MixQueueResult mix = fetchMixQueue(seed.getVideoId(), null, null, languageCode, countryCode);
+                    List<MediaItem> tracks = new ArrayList<>();
+                    for (MediaItem t : mix.getTracks()) {
+                        if (!seed.getVideoId().equals(t.getVideoId())) {
+                            tracks.add(t);
+                        }
+                    }
+                    return tracks.isEmpty() ? null : musicShelf("More like " + seed.getTitle(), tracks);
+                } catch (Exception e) {
+                    return null;
+                }
+            }));
+        }
+        for (CompletableFuture<ShelfSection> f : futures) {
+            ShelfSection s = f.join();
+            if (s != null) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    private ShelfSection musicShelf(String title, List<MediaItem> items) {
+        List<MediaItem> copy = new ArrayList<>();
+        for (MediaItem m : items) {
+            m.setMusicItem(true);
+            if (m.getPlaylistId() == null || m.getPlaylistId().isEmpty()) {
+                m.setPlaylistId("RD" + m.getVideoId());
+            }
+            copy.add(m);
+        }
+        ShelfSection s = new ShelfSection(title, copy);
+        s.setSquareCards(true);
+        return s;
+    }
+
+    private HomeFeedResult fetchGenericMusicHome(
+            String accessToken,
+            String chipParams,
+            String languageCode,
+            String countryCode
+    ) throws IOException {
         String activeMood = chipParams == null ? MOOD_ALL : chipParams;
         if (!isSyntheticMood(activeMood)) {
             try {

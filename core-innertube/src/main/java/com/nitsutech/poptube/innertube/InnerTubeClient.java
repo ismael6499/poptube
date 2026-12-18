@@ -704,6 +704,35 @@ public class InnerTubeClient {
         return out;
     }
 
+    public List<MediaItem> fetchLikedMusicVideos(String accessToken, int maxResults) {
+        if (accessToken == null || accessToken.isEmpty()) {
+            return new ArrayList<>();
+        }
+        try {
+            String url = "https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,statistics"
+                    + "&myRating=like&maxResults=50";
+            String json = getJson(url, accessToken);
+            if (json.isEmpty()) {
+                return new ArrayList<>();
+            }
+            JsonObject root = gson.fromJson(json, JsonObject.class);
+            JsonArray items = root.has("items") ? root.getAsJsonArray("items") : new JsonArray();
+            JsonArray kept = new JsonArray();
+            for (JsonElement el : items) {
+                JsonObject snip = el.getAsJsonObject().has("snippet")
+                        ? el.getAsJsonObject().getAsJsonObject("snippet") : null;
+                if (snip != null && snip.has("categoryId") && "10".equals(snip.get("categoryId").getAsString())) {
+                    kept.add(el);
+                }
+            }
+            root.add("items", kept);
+            List<MediaItem> all = parseDataApiVideosList(gson.toJson(root));
+            return all.size() > maxResults ? new ArrayList<>(all.subList(0, maxResults)) : all;
+        } catch (Exception e) {
+            return new ArrayList<>();
+        }
+    }
+
     private List<MediaItem> fetchLikedVideos(String accessToken, int maxResults) {
         String url = "https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,statistics"
                 + "&myRating=like&maxResults=" + Math.min(50, Math.max(1, maxResults));

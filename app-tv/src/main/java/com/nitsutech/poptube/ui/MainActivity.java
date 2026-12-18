@@ -1718,8 +1718,17 @@ public class MainActivity extends AppCompatActivity {
         executor.execute(() -> {
             try {
                 String accessToken = getValidAccessToken();
+                List<MediaItem> musicHistory = new ArrayList<>();
+                if (historyRepository != null) {
+                    for (MediaItem h : historyRepository.getWatchHistory()) {
+                        if (h.isMusicItem() && h.getVideoId() != null && musicHistory.size() < 10) {
+                            musicHistory.add(h);
+                        }
+                    }
+                }
                 HomeFeedResult result = musicClient.fetchMusicHome(
-                        accessToken, moodParams, locale.getLanguage(), locale.getCountry());
+                        accessToken, moodParams, locale.getLanguage(), locale.getCountry(),
+                        musicHistory, musicRefreshSeed);
                 List<ShelfSection> filtered = filterShelves(result.getShelves());
                 mainHandler.post(() -> {
                     if (token != activeLoadToken || navigationStack.getCurrent() != NavigationStack.Section.MUSIC) {
