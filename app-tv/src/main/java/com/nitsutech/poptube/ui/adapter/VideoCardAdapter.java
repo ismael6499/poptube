@@ -403,6 +403,9 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
             return item.getPlaylistCountText() != null ? item.getPlaylistCountText().trim() : "";
         }
         String views = item.getViewCountText() != null ? item.getViewCountText().trim() : "";
+        if ("0 views".equalsIgnoreCase(views) || "0 vistas".equalsIgnoreCase(views)) {
+            views = "";
+        }
         String age = formatRelativePublished(item.getPublishedTimeText());
         if (!views.isEmpty() && !age.isEmpty() && !views.contains("\u00B7")) {
             return views + " \u00B7 " + age;

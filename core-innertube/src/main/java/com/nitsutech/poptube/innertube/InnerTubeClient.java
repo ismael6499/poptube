@@ -2342,6 +2342,9 @@ public class InnerTubeClient {
     private static String formatCompactViews(String raw) {
         try {
             long count = Long.parseLong(raw);
+            if (count <= 0L) {
+                return "";
+            }
             if (count >= 1_000_000L) {
                 return String.format(Locale.US, "%.1fM views", count / 1_000_000.0);
             }
