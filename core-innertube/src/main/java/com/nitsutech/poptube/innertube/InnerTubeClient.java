@@ -51,6 +51,7 @@ public class InnerTubeClient {
     private static final String BROWSE_URL = "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false";
     private static final String SEARCH_URL = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false";
     private static final String NEXT_URL = "https://www.youtube.com/youtubei/v1/next?prettyPrint=false";
+    private static final String PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
     private static final String VISITOR_ID_URL = "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false";
     private static final String SUGGEST_URL = "https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&q=";
     private static final String LIVE_HUB_BROWSE_ID = "UC4R8DWoMoI7CAwX8_LjQHig";
@@ -3045,6 +3046,170 @@ public class InnerTubeClient {
             }
         } catch (Exception ignored) {
         }
+    }
+
+    public static final class PlaybackTrackingSession {
+        public final String videoId;
+        public final String cpn;
+        public final String playbackUrl;
+        public final String watchtimeUrl;
+        public final long durationSeconds;
+        public final String languageCode;
+        public final String countryCode;
+        public volatile long lastWatchtimeSec;
+
+        PlaybackTrackingSession(String videoId, String cpn, String playbackUrl, String watchtimeUrl,
+                long durationSeconds, String languageCode, String countryCode) {
+            this.videoId = videoId;
+            this.cpn = cpn;
+            this.playbackUrl = playbackUrl;
+            this.watchtimeUrl = watchtimeUrl;
+            this.durationSeconds = durationSeconds;
+            this.languageCode = languageCode;
+            this.countryCode = countryCode;
+        }
+    }
+
+    public PlaybackTrackingSession startPlaybackTracking(
+            String accessToken,
+            String videoId,
+            long durationSeconds,
+            String languageCode,
+            String countryCode) {
+        if (accessToken == null || accessToken.trim().isEmpty()
+                || videoId == null || videoId.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            String hl = languageCode != null && !languageCode.isEmpty() ? languageCode : "en";
+            String gl = countryCode != null && !countryCode.isEmpty() ? countryCode : "US";
+            JsonObject payload = buildTvContextPayload(hl, gl);
+            payload.addProperty("videoId", videoId);
+            String json = postJson(PLAYER_URL, gson.toJson(payload), accessToken);
+            JsonObject root = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+            JsonObject tracking = root.has("playbackTracking") && root.get("playbackTracking").isJsonObject()
+                    ? root.getAsJsonObject("playbackTracking") : null;
+            if (tracking == null) {
+                return null;
+            }
+            String playbackUrl = extractTrackingBaseUrl(tracking, "videostatsPlaybackUrl");
+            String watchtimeUrl = extractTrackingBaseUrl(tracking, "videostatsWatchtimeUrl");
+            if (playbackUrl.isEmpty() && watchtimeUrl.isEmpty()) {
+                return null;
+            }
+            String cpn = generateCpn();
+            PlaybackTrackingSession session = new PlaybackTrackingSession(
+                    videoId, cpn, playbackUrl, watchtimeUrl, Math.max(0L, durationSeconds), hl, gl);
+            if (!playbackUrl.isEmpty()) {
+                sendStatsPing(accessToken, playbackUrl, session, 0L, 0L, false, true);
+            }
+            if (!watchtimeUrl.isEmpty()) {
+                sendStatsPing(accessToken, watchtimeUrl, session, 0L, 1L, false, false);
+                session.lastWatchtimeSec = 1L;
+            }
+            return session;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public void pingWatchtime(
+            String accessToken,
+            PlaybackTrackingSession session,
+            long currentPosSec,
+            boolean isFinal) {
+        if (accessToken == null || accessToken.trim().isEmpty()
+                || session == null || session.watchtimeUrl == null || session.watchtimeUrl.isEmpty()) {
+            return;
+        }
+        long st = Math.max(0L, session.lastWatchtimeSec);
+        long et = Math.max(st, currentPosSec);
+        if (!isFinal && (et - st) < 10L) {
+            return;
+        }
+        try {
+            sendStatsPing(accessToken, session.watchtimeUrl, session, st, et, isFinal, false);
+            session.lastWatchtimeSec = et;
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void sendStatsPing(
+            String accessToken,
+            String baseUrl,
+            PlaybackTrackingSession session,
+            long stSec,
+            long etSec,
+            boolean isFinal,
+            boolean isPlaybackStart) throws IOException {
+        okhttp3.HttpUrl parsed = okhttp3.HttpUrl.parse(baseUrl);
+        if (parsed == null) {
+            return;
+        }
+        okhttp3.HttpUrl.Builder url = parsed.newBuilder()
+                .setQueryParameter("ver", "2")
+                .setQueryParameter("c", "TVHTML5")
+                .setQueryParameter("cpn", session.cpn)
+                .setQueryParameter("cmt", String.valueOf(etSec))
+                .setQueryParameter("hl", session.languageCode)
+                .setQueryParameter("gl", session.countryCode)
+                .setQueryParameter("state", "playing")
+                .setQueryParameter("final", isFinal ? "1" : "0");
+        if (session.durationSeconds > 0L) {
+            url.setQueryParameter("len", String.valueOf(session.durationSeconds));
+        }
+        if (isPlaybackStart) {
+            url.setQueryParameter("rtn", "1");
+            url.setQueryParameter("lact", "1000");
+        } else {
+            url.setQueryParameter("st", String.valueOf(stSec));
+            url.setQueryParameter("et", String.valueOf(etSec));
+        }
+        Request req = new Request.Builder()
+                .url(url.build())
+                .get()
+                .header("Authorization", "Bearer " + accessToken)
+                .header("User-Agent", "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36")
+                .build();
+        try (Response resp = httpClient.newCall(req).execute()) {
+            // Consumed via try-with-resources
+        }
+    }
+
+    private static String extractTrackingBaseUrl(JsonObject tracking, String key) {
+        if (tracking == null || !tracking.has(key) || !tracking.get(key).isJsonObject()) {
+            return "";
+        }
+        JsonObject obj = tracking.getAsJsonObject(key);
+        return obj.has("baseUrl") && !obj.get("baseUrl").isJsonNull()
+                ? obj.get("baseUrl").getAsString() : "";
+    }
+
+    private static String generateCpn() {
+        String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        java.security.SecureRandom rnd = new java.security.SecureRandom();
+        StringBuilder sb = new StringBuilder(16);
+        for (int i = 0; i < 16; i++) {
+            sb.append(chars.charAt(rnd.nextInt(chars.length())));
+        }
+        return sb.toString();
+    }
+
+    private JsonObject buildTvContextPayload(String languageCode, String countryCode) {
+        JsonObject client = new JsonObject();
+        client.addProperty("clientName", "TVHTML5");
+        client.addProperty("clientVersion", "7.20260101.00.00");
+        client.addProperty("hl", languageCode != null && !languageCode.isEmpty() ? languageCode : "en");
+        client.addProperty("gl", countryCode != null && !countryCode.isEmpty() ? countryCode : "US");
+        String visitor = cachedVisitorData;
+        if (visitor != null && !visitor.isEmpty()) {
+            client.addProperty("visitorData", visitor);
+        }
+        JsonObject context = new JsonObject();
+        context.add("client", client);
+        JsonObject payload = new JsonObject();
+        payload.add("context", context);
+        return payload;
     }
 
     private JsonObject buildWebContextPayload(String languageCode, String countryCode) {
