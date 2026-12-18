@@ -146,6 +146,9 @@ public class PlayerSettings implements Serializable {
     public static final String SUB_FONT_MONO = "monospace";
     public static final String SUB_FONT_CASUAL = "casual";
 
+    public static final String SUB_LANG_OFF = "off";
+    public static final String SUB_LANG_ORIGINAL = "original";
+
     private float subtitleFontSizeSp = 22f;
     private float subtitleBottomPaddingFraction = 0.08f;
     private int subtitleTextColor = 0xFFFFFFFF;
@@ -156,6 +159,9 @@ public class PlayerSettings implements Serializable {
     private int subtitleEdgeColor = 0xFF000000;
     private String subtitleFontFamily = SUB_FONT_SANS_BOLD;
     private String subtitleAutoTranslateLang = "";
+    private String primarySubtitleLanguage = SUB_LANG_ORIGINAL;
+    private boolean secondarySubtitlesEnabled = false;
+    private String secondarySubtitleLanguage = "es";
     private boolean hideMixesOnHome = false;
     private boolean hideBreakingNews = false;
     private boolean showCategoryChips = false;
@@ -400,6 +406,36 @@ public class PlayerSettings implements Serializable {
 
     public void setSubtitleAutoTranslateLang(String lang) {
         this.subtitleAutoTranslateLang = lang == null ? "" : lang;
+    }
+
+    public String getPrimarySubtitleLanguage() {
+        if (primarySubtitleLanguage == null || primarySubtitleLanguage.isEmpty()) {
+            return SUB_LANG_ORIGINAL;
+        }
+        return primarySubtitleLanguage;
+    }
+
+    public void setPrimarySubtitleLanguage(String lang) {
+        this.primarySubtitleLanguage = (lang == null || lang.isEmpty()) ? SUB_LANG_ORIGINAL : lang;
+    }
+
+    public boolean isSecondarySubtitlesEnabled() {
+        return secondarySubtitlesEnabled;
+    }
+
+    public void setSecondarySubtitlesEnabled(boolean secondarySubtitlesEnabled) {
+        this.secondarySubtitlesEnabled = secondarySubtitlesEnabled;
+    }
+
+    public String getSecondarySubtitleLanguage() {
+        if (secondarySubtitleLanguage == null || secondarySubtitleLanguage.isEmpty()) {
+            return "es";
+        }
+        return secondarySubtitleLanguage;
+    }
+
+    public void setSecondarySubtitleLanguage(String lang) {
+        this.secondarySubtitleLanguage = (lang == null || lang.isEmpty()) ? "es" : lang;
     }
 
     public boolean isHideMixesOnHome() {

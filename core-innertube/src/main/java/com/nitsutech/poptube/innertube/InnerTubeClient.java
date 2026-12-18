@@ -53,7 +53,7 @@ public class InnerTubeClient {
     private static final String SUGGEST_URL = "https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&q=";
     private static final String LIVE_HUB_BROWSE_ID = "UC4R8DWoMoI7CAwX8_LjQHig";
     private static final MediaType JSON_MEDIA_TYPE = MediaType.parse("application/json; charset=utf-8");
-    private static final ExecutorService PARALLEL_POOL = Executors.newFixedThreadPool(8);
+    private static final ExecutorService PARALLEL_POOL = Executors.newCachedThreadPool();
 
     private final OkHttpClient httpClient;
     private final Gson gson = new Gson();
@@ -87,11 +87,24 @@ public class InnerTubeClient {
             boolean hideShorts,
             int refreshSeed
     ) throws IOException {
+        return fetchHomeFeed(accessToken, null, chipParams, languageCode, countryCode, hideShorts, refreshSeed);
+    }
+
+    public HomeFeedResult fetchHomeFeed(
+            String accessToken,
+            List<String> historyVideoIds,
+            String chipParams,
+            String languageCode,
+            String countryCode,
+            boolean hideShorts,
+            int refreshSeed
+    ) throws IOException {
         String activeChip = chipParams == null ? CHIP_ALL : chipParams;
 
         if (accessToken != null && !accessToken.isEmpty() && !isSyntheticChip(activeChip)) {
             HomeFeedResult authHome = buildAuthenticatedHomeFeed(
-                    accessToken, defaultHomeChips(activeChip), languageCode, countryCode, hideShorts, refreshSeed);
+                    accessToken, historyVideoIds, defaultHomeChips(activeChip),
+                    languageCode, countryCode, hideShorts, refreshSeed);
             if (!authHome.getShelves().isEmpty()) {
                 return authHome;
             }
@@ -106,11 +119,71 @@ public class InnerTubeClient {
     }
 
     public HomeFeedResult fetchShortsFeed(String languageCode, String countryCode, int refreshSeed) {
+        return fetchShortsFeed(null, null, languageCode, countryCode, refreshSeed);
+    }
+
+    public HomeFeedResult fetchShortsFeed(
+            String accessToken,
+            List<String> seedVideoIds,
+            String languageCode,
+            String countryCode,
+            int refreshSeed
+    ) {
         HomeFeedResult res = new HomeFeedResult();
-        String[] queriesA = {"#shorts trending", "#shorts funny viral", "#shorts music dance"};
-        String[] queriesB = {"#shorts gaming", "#shorts tech gadgets", "#shorts sports skills"};
+        String[] queriesA = {
+                "#shorts trending",
+                "#shorts humor comedia",
+                "#shorts music dance",
+                "#shorts curiosidades ciencia"
+        };
+        String[] queriesB = {
+                "#shorts gaming highlights",
+                "#shorts tech gadgets",
+                "#shorts sports skills",
+                "#shorts cine series"
+        };
         String q1 = queriesA[Math.abs(refreshSeed) % queriesA.length];
         String q2 = queriesB[Math.abs(refreshSeed) % queriesB.length];
+
+        CompletableFuture<List<MediaItem>> fPersonal = CompletableFuture.supplyAsync(() -> {
+            List<MediaItem> pool = new ArrayList<>();
+            List<String> seeds = seedVideoIds != null ? seedVideoIds : new ArrayList<>();
+            if ((seeds.isEmpty()) && accessToken != null && !accessToken.isEmpty()) {
+                List<MediaItem> liked = fetchLikedVideos(accessToken, 8);
+                seeds = new ArrayList<>();
+                for (MediaItem m : liked) {
+                    if (m.getVideoId() != null) {
+                        seeds.add(m.getVideoId());
+                    }
+                }
+            }
+            List<CompletableFuture<List<MediaItem>>> recFutures = new ArrayList<>();
+            int maxSeeds = Math.min(3, seeds.size());
+            for (int i = 0; i < maxSeeds; i++) {
+                String sid = seeds.get((i + Math.abs(refreshSeed)) % seeds.size());
+                recFutures.add(CompletableFuture.supplyAsync(
+                        () -> filterStrictShorts(fetchRelatedNextItems(sid, languageCode, countryCode)),
+                        PARALLEL_POOL));
+            }
+            if (accessToken != null && !accessToken.isEmpty()) {
+                List<ChannelSubscription> subs = fetchSubscribedChannels(accessToken, 12);
+                int subCap = Math.min(8, subs.size());
+                for (int i = 0; i < subCap; i++) {
+                    String up = toUploadsPlaylistId(subs.get(i).channelId);
+                    if (!up.isEmpty()) {
+                        recFutures.add(CompletableFuture.supplyAsync(
+                                () -> filterStrictShorts(fetchPlaylistVideos(accessToken, up, 8)),
+                                PARALLEL_POOL));
+                    }
+                }
+            }
+            List<List<MediaItem>> lists = new ArrayList<>();
+            for (CompletableFuture<List<MediaItem>> rf : recFutures) {
+                lists.add(rf.join());
+            }
+            return interleaveDiverseItems(lists, 2, 30);
+        }, PARALLEL_POOL);
+
         CompletableFuture<ShelfSection> f1 = CompletableFuture.supplyAsync(() -> {
             try {
                 List<MediaItem> items = filterStrictShorts(search(q1, languageCode, countryCode));
@@ -127,7 +200,12 @@ public class InnerTubeClient {
                 return null;
             }
         }, PARALLEL_POOL);
+
         List<ShelfSection> shelves = new ArrayList<>();
+        List<MediaItem> forYou = fPersonal.join();
+        if (!forYou.isEmpty()) {
+            shelves.add(new ShelfSection("Shorts \u00B7 For You", forYou));
+        }
         ShelfSection s1 = f1.join();
         ShelfSection s2 = f2.join();
         if (s1 != null) shelves.add(s1);
@@ -199,10 +277,10 @@ public class InnerTubeClient {
         if (accessToken == null || accessToken.isEmpty()) {
             return result;
         }
-        List<ChannelSubscription> subs = fetchSubscribedChannels(accessToken, 25);
+        List<ChannelSubscription> subs = fetchSubscribedChannels(accessToken, 40);
         List<ShelfSection> shelves = new ArrayList<>();
         if (!subs.isEmpty()) {
-            int maxChannels = Math.min(12, subs.size());
+            int maxChannels = Math.min(24, subs.size());
             List<CompletableFuture<ShelfSection>> channelFutures = new ArrayList<>();
             for (int i = 0; i < maxChannels; i++) {
                 ChannelSubscription sub = subs.get(i);
@@ -211,12 +289,13 @@ public class InnerTubeClient {
                     continue;
                 }
                 channelFutures.add(CompletableFuture.supplyAsync(() -> {
-                    List<MediaItem> uploads = fetchPlaylistVideos(accessToken, uploadsId, 10);
+                    List<MediaItem> uploads = fetchPlaylistVideos(accessToken, uploadsId, 6);
                     return uploads.isEmpty() ? null : new ShelfSection(sub.title, uploads);
                 }, PARALLEL_POOL));
             }
             List<ShelfSection> perChannelShelves = new ArrayList<>();
-            List<MediaItem> mergedLatest = new ArrayList<>();
+            List<MediaItem> mergedVideos = new ArrayList<>();
+            List<MediaItem> mergedShorts = new ArrayList<>();
             Set<String> seen = new LinkedHashSet<>();
             for (CompletableFuture<ShelfSection> cf : channelFutures) {
                 ShelfSection sec = cf.join();
@@ -224,17 +303,26 @@ public class InnerTubeClient {
                     perChannelShelves.add(sec);
                     for (MediaItem item : sec.getItems()) {
                         if (item.getVideoId() != null && seen.add(item.getVideoId())) {
-                            mergedLatest.add(item);
+                            if (item.isShortForm()) {
+                                mergedShorts.add(item);
+                            } else {
+                                mergedVideos.add(item);
+                            }
                         }
                     }
                 }
             }
-            sortNewestFirst(mergedLatest);
-            if (!mergedLatest.isEmpty()) {
-                int cap = Math.min(36, mergedLatest.size());
-                shelves.add(new ShelfSection("Latest from Subscriptions", new ArrayList<>(mergedLatest.subList(0, cap))));
+            sortNewestFirst(mergedVideos);
+            sortNewestFirst(mergedShorts);
+            List<MediaItem> diverseLatest = applyPerChannelCap(mergedVideos, 3, 36);
+            if (!diverseLatest.isEmpty()) {
+                shelves.add(new ShelfSection("Latest from Subscriptions", diverseLatest));
             }
-            int channelRowCap = Math.min(6, perChannelShelves.size());
+            if (!mergedShorts.isEmpty()) {
+                shelves.add(new ShelfSection("Shorts from Subscriptions",
+                        new ArrayList<>(mergedShorts.subList(0, Math.min(24, mergedShorts.size())))));
+            }
+            int channelRowCap = Math.min(10, perChannelShelves.size());
             for (int i = 0; i < channelRowCap; i++) {
                 shelves.add(perChannelShelves.get(i));
             }
@@ -342,6 +430,7 @@ public class InnerTubeClient {
 
     private HomeFeedResult buildAuthenticatedHomeFeed(
             String accessToken,
+            List<String> historyVideoIds,
             List<CategoryChip> chips,
             String languageCode,
             String countryCode,
@@ -349,7 +438,7 @@ public class InnerTubeClient {
             int refreshSeed
     ) {
         CompletableFuture<List<ChannelSubscription>> fSubs = CompletableFuture.supplyAsync(
-                () -> fetchSubscribedChannels(accessToken, 25), PARALLEL_POOL);
+                () -> fetchSubscribedChannels(accessToken, 40), PARALLEL_POOL);
         CompletableFuture<List<MediaItem>> fLiked = CompletableFuture.supplyAsync(
                 () -> fetchLikedVideos(accessToken, 20), PARALLEL_POOL);
         CompletableFuture<HomeFeedResult> fDiscovery = CompletableFuture.supplyAsync(
@@ -357,59 +446,115 @@ public class InnerTubeClient {
                 PARALLEL_POOL);
 
         List<ChannelSubscription> subs = fSubs.join();
+        List<MediaItem> liked = fLiked.join();
         List<ShelfSection> personalShelves = new ArrayList<>();
         Set<String> usedTitles = new LinkedHashSet<>();
 
+        List<MediaItem> subVideos = new ArrayList<>();
+        List<MediaItem> subShorts = new ArrayList<>();
         if (!subs.isEmpty()) {
             int maxChannels = Math.min(10, subs.size());
-            int offset = subs.size() > maxChannels ? Math.abs(refreshSeed) % subs.size() : 0;
-            List<CompletableFuture<ShelfSection>> subFutures = new ArrayList<>();
+            int offset = subs.size() > maxChannels ? Math.abs(refreshSeed * 3) % subs.size() : 0;
+            List<CompletableFuture<List<MediaItem>>> subFutures = new ArrayList<>();
             for (int i = 0; i < maxChannels; i++) {
                 ChannelSubscription sub = subs.get((i + offset) % subs.size());
                 String uploadsId = toUploadsPlaylistId(sub.channelId);
-                if (uploadsId.isEmpty()) {
-                    continue;
+                if (!uploadsId.isEmpty()) {
+                    subFutures.add(CompletableFuture.supplyAsync(
+                            () -> fetchPlaylistVideos(accessToken, uploadsId, 6), PARALLEL_POOL));
                 }
-                subFutures.add(CompletableFuture.supplyAsync(() -> {
-                    List<MediaItem> uploads = fetchPlaylistVideos(accessToken, uploadsId, 8);
-                    return uploads.isEmpty() ? null : new ShelfSection(sub.title, uploads);
-                }, PARALLEL_POOL));
             }
-            List<ShelfSection> perChannel = new ArrayList<>();
-            List<MediaItem> mergedSubs = new ArrayList<>();
             Set<String> seenIds = new LinkedHashSet<>();
-            for (CompletableFuture<ShelfSection> sf : subFutures) {
-                ShelfSection sec = sf.join();
-                if (sec != null && !sec.getItems().isEmpty()) {
-                    perChannel.add(sec);
-                    for (MediaItem item : sec.getItems()) {
-                        if (!item.isShortForm() && item.getVideoId() != null && seenIds.add(item.getVideoId())) {
-                            mergedSubs.add(item);
+            for (CompletableFuture<List<MediaItem>> sf : subFutures) {
+                for (MediaItem item : sf.join()) {
+                    if (item.getVideoId() != null && seenIds.add(item.getVideoId())) {
+                        if (item.isShortForm()) {
+                            subShorts.add(item);
+                        } else {
+                            subVideos.add(item);
                         }
                     }
                 }
             }
-            sortNewestFirst(mergedSubs);
-            if (!mergedSubs.isEmpty()) {
-                int cap = Math.min(30, mergedSubs.size());
-                String title = "From Your Subscriptions";
-                personalShelves.add(new ShelfSection(title, new ArrayList<>(mergedSubs.subList(0, cap))));
-                usedTitles.add(title.toLowerCase(Locale.ROOT));
-            }
-            int spotlights = Math.min(2, perChannel.size());
-            for (int i = 0; i < spotlights; i++) {
-                ShelfSection chSec = perChannel.get(i);
-                if (chSec.getTitle() != null && usedTitles.add(chSec.getTitle().toLowerCase(Locale.ROOT))) {
-                    personalShelves.add(chSec);
+            sortNewestFirst(subVideos);
+            sortNewestFirst(subShorts);
+        }
+
+        // Seed YouTube's /next recommender from History + Likes + Subscribed uploads for true variety
+        List<String> seeds = new ArrayList<>();
+        Set<String> seedSet = new LinkedHashSet<>();
+        if (historyVideoIds != null) {
+            for (String hid : historyVideoIds) {
+                if (hid != null && !hid.isEmpty() && seedSet.add(hid) && seeds.size() < 2) {
+                    seeds.add(hid);
                 }
             }
         }
+        for (int i = 0; i < liked.size() && seeds.size() < 4; i++) {
+            String lid = liked.get((i + Math.abs(refreshSeed)) % liked.size()).getVideoId();
+            if (lid != null && !lid.isEmpty() && seedSet.add(lid)) {
+                seeds.add(lid);
+            }
+        }
+        for (int i = 0; i < subVideos.size() && seeds.size() < 3; i++) {
+            String sid = subVideos.get(i).getVideoId();
+            if (sid != null && !sid.isEmpty() && seedSet.add(sid)) {
+                seeds.add(sid);
+            }
+        }
 
-        List<MediaItem> liked = fLiked.join();
+        List<CompletableFuture<List<MediaItem>>> nextFutures = new ArrayList<>();
+        for (String sid : seeds) {
+            nextFutures.add(CompletableFuture.supplyAsync(
+                    () -> fetchRelatedNextItems(sid, languageCode, countryCode), PARALLEL_POOL));
+        }
+        List<List<MediaItem>> recVideoLists = new ArrayList<>();
+        List<List<MediaItem>> recShortLists = new ArrayList<>();
+        for (CompletableFuture<List<MediaItem>> nf : nextFutures) {
+            List<MediaItem> raw = nf.join();
+            List<MediaItem> vids = new ArrayList<>();
+            List<MediaItem> shs = new ArrayList<>();
+            for (MediaItem m : raw) {
+                if (m.isShortForm()) {
+                    shs.add(m);
+                } else if (!seedSet.contains(m.getVideoId())) {
+                    vids.add(m);
+                }
+            }
+            if (!vids.isEmpty()) {
+                recVideoLists.add(vids);
+            }
+            if (!shs.isEmpty()) {
+                recShortLists.add(shs);
+            }
+        }
+
+        List<MediaItem> recommended = interleaveDiverseItems(recVideoLists, 2, 32);
+        if (!recommended.isEmpty()) {
+            personalShelves.add(new ShelfSection("Recommended For You", recommended));
+            usedTitles.add("recommended for you");
+        }
+
+        List<MediaItem> diverseSubs = applyPerChannelCap(subVideos, 3, 30);
+        if (!diverseSubs.isEmpty()) {
+            personalShelves.add(new ShelfSection("From Your Subscriptions", diverseSubs));
+            usedTitles.add("from your subscriptions");
+        }
+
+        if (!hideShorts) {
+            if (!subShorts.isEmpty()) {
+                recShortLists.add(0, subShorts);
+            }
+            List<MediaItem> personalShorts = filterStrictShorts(interleaveDiverseItems(recShortLists, 2, 24));
+            if (!personalShorts.isEmpty()) {
+                personalShelves.add(new ShelfSection("Shorts", personalShorts));
+                usedTitles.add("shorts");
+            }
+        }
+
         if (!liked.isEmpty()) {
-            String likedTitle = "Liked Videos";
-            personalShelves.add(new ShelfSection(likedTitle, liked));
-            usedTitles.add(likedTitle.toLowerCase(Locale.ROOT));
+            personalShelves.add(new ShelfSection("Liked Videos", liked));
+            usedTitles.add("liked videos");
         }
 
         HomeFeedResult discovery = fDiscovery.join();
@@ -426,38 +571,135 @@ public class InnerTubeClient {
         return out;
     }
 
-    private List<ChannelSubscription> fetchSubscribedChannels(String accessToken, int maxResults) {
-        List<ChannelSubscription> out = new ArrayList<>();
-        String baseUrl = "https://www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true&maxResults="
-                + Math.min(50, Math.max(1, maxResults));
-        String json = getJson(baseUrl + "&order=relevance", accessToken);
-        if (json.isEmpty()) {
-            json = getJson(baseUrl + "&order=alphabetical", accessToken);
-        }
-        if (json.isEmpty()) {
-            return out;
+    private List<MediaItem> fetchRelatedNextItems(String videoId, String languageCode, String countryCode) {
+        if (videoId == null || videoId.isEmpty()) {
+            return new ArrayList<>();
         }
         try {
-            JsonObject root = gson.fromJson(json, JsonObject.class);
-            if (root != null && root.has("items") && root.get("items").isJsonArray()) {
-                for (JsonElement el : root.getAsJsonArray("items")) {
-                    JsonObject obj = el.getAsJsonObject();
-                    if (!obj.has("snippet") || !obj.get("snippet").isJsonObject()) {
-                        continue;
-                    }
-                    JsonObject snip = obj.getAsJsonObject("snippet");
-                    String title = snip.has("title") ? snip.get("title").getAsString() : "";
-                    String channelId = "";
-                    if (snip.has("resourceId") && snip.get("resourceId").isJsonObject()) {
-                        JsonObject resId = snip.getAsJsonObject("resourceId");
-                        channelId = resId.has("channelId") ? resId.get("channelId").getAsString() : "";
-                    }
-                    if (!channelId.isEmpty() && !title.isEmpty()) {
-                        out.add(new ChannelSubscription(channelId, title));
+            JsonObject payload = buildWebContextPayload(languageCode, countryCode);
+            payload.addProperty("videoId", videoId);
+            String json = postJson(NEXT_URL, gson.toJson(payload), null);
+            return parser.parseSearchResponse(json);
+        } catch (Exception e) {
+            return new ArrayList<>();
+        }
+    }
+
+    private static List<MediaItem> applyPerChannelCap(List<MediaItem> source, int maxPerChannel, int totalCap) {
+        List<MediaItem> out = new ArrayList<>();
+        if (source == null) {
+            return out;
+        }
+        Map<String, Integer> perChannelCounts = new HashMap<>();
+        for (MediaItem item : source) {
+            if (out.size() >= totalCap) {
+                break;
+            }
+            String chKey = item.getChannelName() != null ? item.getChannelName().toLowerCase(Locale.ROOT) : "";
+            int cur = chKey.isEmpty() ? 0 : perChannelCounts.getOrDefault(chKey, 0);
+            if (!chKey.isEmpty() && cur >= maxPerChannel) {
+                continue;
+            }
+            if (!chKey.isEmpty()) {
+                perChannelCounts.put(chKey, cur + 1);
+            }
+            out.add(item);
+        }
+        return out;
+    }
+
+    private static List<MediaItem> interleaveDiverseItems(
+            List<List<MediaItem>> sources,
+            int maxPerChannel,
+            int totalCap
+    ) {
+        List<MediaItem> out = new ArrayList<>();
+        if (sources == null || sources.isEmpty()) {
+            return out;
+        }
+        Set<String> seenIds = new LinkedHashSet<>();
+        Map<String, Integer> channelCounts = new HashMap<>();
+        int maxLen = 0;
+        for (List<MediaItem> s : sources) {
+            if (s != null && s.size() > maxLen) {
+                maxLen = s.size();
+            }
+        }
+        for (int idx = 0; idx < maxLen && out.size() < totalCap; idx++) {
+            for (List<MediaItem> list : sources) {
+                if (out.size() >= totalCap) {
+                    break;
+                }
+                if (list == null || idx >= list.size()) {
+                    continue;
+                }
+                MediaItem item = list.get(idx);
+                if (item == null || item.getVideoId() == null || !seenIds.add(item.getVideoId())) {
+                    continue;
+                }
+                String chKey = item.getChannelName() != null ? item.getChannelName().toLowerCase(Locale.ROOT) : "";
+                int cur = chKey.isEmpty() ? 0 : channelCounts.getOrDefault(chKey, 0);
+                if (!chKey.isEmpty() && cur >= maxPerChannel) {
+                    continue;
+                }
+                if (!chKey.isEmpty()) {
+                    channelCounts.put(chKey, cur + 1);
+                }
+                out.add(item);
+            }
+        }
+        return out;
+    }
+
+    private List<ChannelSubscription> fetchSubscribedChannels(String accessToken, int maxResults) {
+        List<ChannelSubscription> out = new ArrayList<>();
+        Set<String> seenChannels = new LinkedHashSet<>();
+        int remaining = Math.min(80, Math.max(1, maxResults));
+        String pageToken = "";
+        String activeOrder = "unread";
+        for (int page = 0; page < 2 && remaining > 0; page++) {
+            String url = "https://www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true&maxResults="
+                    + Math.min(50, remaining) + "&order=" + activeOrder
+                    + (pageToken.isEmpty() ? "" : "&pageToken=" + pageToken);
+            String json = getJson(url, accessToken);
+            if (json.isEmpty() && page == 0 && "unread".equals(activeOrder)) {
+                activeOrder = "relevance";
+                url = "https://www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true&maxResults="
+                        + Math.min(50, remaining) + "&order=" + activeOrder;
+                json = getJson(url, accessToken);
+            }
+            if (json.isEmpty()) {
+                break;
+            }
+            try {
+                JsonObject root = gson.fromJson(json, JsonObject.class);
+                if (root != null && root.has("items") && root.get("items").isJsonArray()) {
+                    for (JsonElement el : root.getAsJsonArray("items")) {
+                        JsonObject obj = el.getAsJsonObject();
+                        if (!obj.has("snippet") || !obj.get("snippet").isJsonObject()) {
+                            continue;
+                        }
+                        JsonObject snip = obj.getAsJsonObject("snippet");
+                        String title = snip.has("title") ? snip.get("title").getAsString() : "";
+                        String channelId = "";
+                        if (snip.has("resourceId") && snip.get("resourceId").isJsonObject()) {
+                            JsonObject resId = snip.getAsJsonObject("resourceId");
+                            channelId = resId.has("channelId") ? resId.get("channelId").getAsString() : "";
+                        }
+                        if (!channelId.isEmpty() && !title.isEmpty() && seenChannels.add(channelId)) {
+                            out.add(new ChannelSubscription(channelId, title));
+                            remaining--;
+                        }
                     }
                 }
+                pageToken = root != null && root.has("nextPageToken")
+                        ? root.get("nextPageToken").getAsString() : "";
+                if (pageToken.isEmpty()) {
+                    break;
+                }
+            } catch (Exception ignored) {
+                break;
             }
-        } catch (Exception ignored) {
         }
         return out;
     }

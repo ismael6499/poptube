@@ -1,5 +1,6 @@
 package com.nitsutech.poptube.ui.adapter;
 
+import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -10,6 +11,7 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.nitsutech.poptube.R;
 import com.nitsutech.poptube.model.MediaItem;
 
@@ -147,6 +149,8 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
 
         Glide.with(holder.thumbnail)
                 .load(item.getThumbnailUrl())
+                .diskCacheStrategy(DiskCacheStrategy.ALL)
+                .dontAnimate()
                 .centerCrop()
                 .into(holder.thumbnail);
 
@@ -158,6 +162,10 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
             // Highlight text slightly more if needed
             if (hasFocus) {
                 holder.title.setTextColor(v.getContext().getResources().getColor(R.color.yt_focus_border));
+                int boundPos = holder.getBindingAdapterPosition();
+                if (boundPos >= 0) {
+                    preloadRange(v.getContext(), boundPos + 1, 10);
+                }
             } else {
                 holder.title.setTextColor(v.getContext().getResources().getColor(R.color.yt_text_primary));
             }
@@ -182,6 +190,37 @@ public class VideoCardAdapter extends RecyclerView.Adapter<VideoCardAdapter.Card
             sb.append(item.getViewCountText());
         }
         return sb.toString();
+    }
+
+    public void preloadRange(Context context, int startIndex, int count) {
+        preloadThumbnails(context, items, squareCards, cardScaleFactor, startIndex, count);
+    }
+
+    public static void preloadThumbnails(
+            Context context,
+            List<MediaItem> sourceItems,
+            boolean squareCards,
+            float scaleFactor,
+            int startIndex,
+            int count
+    ) {
+        if (context == null || sourceItems == null || sourceItems.isEmpty() || count <= 0) {
+            return;
+        }
+        float density = context.getResources().getDisplayMetrics().density;
+        int wPx = Math.round((squareCards ? 168f : 236f) * scaleFactor * density);
+        int hPx = Math.round((squareCards ? 168f : 132f) * scaleFactor * density);
+        int end = Math.min(sourceItems.size(), Math.max(0, startIndex) + count);
+        for (int i = Math.max(0, startIndex); i < end; i++) {
+            String url = sourceItems.get(i).getThumbnailUrl();
+            if (url != null && !url.isEmpty()) {
+                Glide.with(context.getApplicationContext())
+                        .load(url)
+                        .diskCacheStrategy(DiskCacheStrategy.ALL)
+                        .centerCrop()
+                        .preload(wPx, hPx);
+            }
+        }
     }
 
     @Override

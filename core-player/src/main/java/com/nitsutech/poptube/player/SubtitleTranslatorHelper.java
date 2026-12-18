@@ -48,6 +48,18 @@ public final class SubtitleTranslatorHelper {
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                     + "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
+    public static final class TimedCue {
+        public final long startMs;
+        public final long endMs;
+        public final String text;
+
+        public TimedCue(long startMs, long endMs, String text) {
+            this.startMs = startMs;
+            this.endMs = endMs;
+            this.text = text;
+        }
+    }
+
     private static final class Cue {
         final String timingLine;
         final String cleanText;
@@ -315,6 +327,104 @@ public final class SubtitleTranslatorHelper {
             }
         }
         return cues;
+    }
+
+    @NonNull
+    public static List<TimedCue> loadTimedCues(
+            @NonNull Context context,
+            @Nullable SubtitleTrack track
+    ) {
+        if (track == null || track.getUrl() == null || track.getUrl().isEmpty()) {
+            return new ArrayList<>();
+        }
+        if ((track.getCachedLocalUri() == null || track.getCachedLocalUri().isEmpty())
+                && !SubtitleCacheHelper.validateAndCache(context, track)) {
+            return new ArrayList<>();
+        }
+        String rawSub = readLocalUri(track.getCachedLocalUri());
+        return parseTimedCues(rawSub);
+    }
+
+    @NonNull
+    public static List<TimedCue> parseTimedCues(@Nullable String rawSub) {
+        if (rawSub == null || rawSub.trim().isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<Cue> rawCues = rawSub.trim().startsWith("WEBVTT")
+                ? parseVttCues(rawSub)
+                : parseTtmlCues(rawSub);
+        List<TimedCue> timed = new ArrayList<>(rawCues.size());
+        for (Cue c : rawCues) {
+            int arrow = c.timingLine.indexOf("-->");
+            if (arrow < 0) {
+                continue;
+            }
+            String left = c.timingLine.substring(0, arrow).trim();
+            String right = c.timingLine.substring(arrow + 3).trim();
+            int spaceAfterEnd = right.indexOf(' ');
+            if (spaceAfterEnd > 0) {
+                right = right.substring(0, spaceAfterEnd);
+            }
+            long startMs = parseTimestampMs(left);
+            long endMs = parseTimestampMs(right);
+            if (startMs >= 0L && endMs > startMs && c.cleanText != null && !c.cleanText.isEmpty()) {
+                timed.add(new TimedCue(startMs, endMs, c.cleanText));
+            }
+        }
+        timed.sort((a, b) -> Long.compare(a.startMs, b.startMs));
+        return timed;
+    }
+
+    @NonNull
+    public static String findCueTextAtPosition(@Nullable List<TimedCue> cues, long positionMs) {
+        if (cues == null || cues.isEmpty() || positionMs < 0L) {
+            return "";
+        }
+        int lo = 0;
+        int hi = cues.size() - 1;
+        int lastStartIdx = -1;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            if (cues.get(mid).startMs <= positionMs) {
+                lastStartIdx = mid;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        if (lastStartIdx < 0) {
+            return "";
+        }
+        for (int i = lastStartIdx; i >= Math.max(0, lastStartIdx - 6); i--) {
+            TimedCue cue = cues.get(i);
+            if (positionMs >= cue.startMs && positionMs <= cue.endMs) {
+                return cue.text;
+            }
+        }
+        return "";
+    }
+
+    static long parseTimestampMs(@Nullable String ts) {
+        if (ts == null || ts.trim().isEmpty()) {
+            return -1L;
+        }
+        String norm = ts.trim().replace(',', '.');
+        String[] parts = norm.split(":");
+        try {
+            if (parts.length == 3) {
+                long h = Long.parseLong(parts[0].trim());
+                long m = Long.parseLong(parts[1].trim());
+                double s = Double.parseDouble(parts[2].trim());
+                return Math.round((h * 3600.0 + m * 60.0 + s) * 1000.0);
+            }
+            if (parts.length == 2) {
+                long m = Long.parseLong(parts[0].trim());
+                double s = Double.parseDouble(parts[1].trim());
+                return Math.round((m * 60.0 + s) * 1000.0);
+            }
+        } catch (NumberFormatException ignored) {
+        }
+        return -1L;
     }
 
     private static String normalizeTtmlTime(String raw) {

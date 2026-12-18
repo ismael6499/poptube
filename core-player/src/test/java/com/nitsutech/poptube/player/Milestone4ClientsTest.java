@@ -55,4 +55,23 @@ public class Milestone4ClientsTest {
         assertEquals("1.3K", ReturnYouTubeDislikeClient.formatCompactCount(stats.getDislikes()));
         assertEquals("980", ReturnYouTubeDislikeClient.formatCompactCount(980L));
     }
+
+    @Test
+    public void testDualSubtitleSettingsAndCueSyncParser() {
+        PlayerSettings settings = new PlayerSettings();
+        assertEquals(PlayerSettings.SUB_LANG_ORIGINAL, settings.getPrimarySubtitleLanguage());
+        assertFalse(settings.isSecondarySubtitlesEnabled());
+        assertEquals("es", settings.getSecondarySubtitleLanguage());
+
+        String vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:04.500\n<c>Hello</c> &amp; welcome\n\n00:00:06.000 --> 00:00:09.000\nSecond cue\n";
+        List<SubtitleTranslatorHelper.TimedCue> cues = SubtitleTranslatorHelper.parseTimedCues(vtt);
+        assertEquals(2, cues.size());
+        assertEquals(1000L, cues.get(0).startMs);
+        assertEquals(4500L, cues.get(0).endMs);
+        assertEquals("Hello & welcome", cues.get(0).text);
+        assertEquals("", SubtitleTranslatorHelper.findCueTextAtPosition(cues, 500L));
+        assertEquals("Hello & welcome", SubtitleTranslatorHelper.findCueTextAtPosition(cues, 2500L));
+        assertEquals("", SubtitleTranslatorHelper.findCueTextAtPosition(cues, 5000L));
+        assertEquals("Second cue", SubtitleTranslatorHelper.findCueTextAtPosition(cues, 7500L));
+    }
 }

@@ -71,4 +71,20 @@ public class InnerTubeBrowseParserTest {
         assertEquals(1, strictShorts.size());
         assertEquals("Nb-LqCfKjp8", strictShorts.get(0).getVideoId());
     }
+
+    @Test
+    public void parsesLockupViewModelWithDurationBadge() {
+        String nextJson = "{\"contents\":{\"items\":[{\"lockupViewModel\":{"
+                + "\"contentId\":\"Ko9n30s-3I0\","
+                + "\"contentImage\":{\"thumbnailViewModel\":{\"image\":{\"sources\":[{\"url\":\"https://i.ytimg.com/vi/Ko9n30s-3I0/hqdefault.jpg\"}]},\"overlays\":[{\"thumbnailBottomOverlayViewModel\":{\"badges\":[{\"thumbnailBadgeViewModel\":{\"text\":\"43:18\"}}]}}]}},"
+                + "\"metadata\":{\"lockupMetadataViewModel\":{\"title\":{\"content\":\"Retro Mix 80s\"},\"metadata\":{\"contentMetadataViewModel\":{\"metadataRows\":[{\"metadataParts\":[{\"text\":{\"content\":\"DJ Test\"}}]}]}}}}"
+                + "}}]}}";
+        InnerTubeBrowseParser parser = new InnerTubeBrowseParser();
+        List<MediaItem> items = parser.parseSearchResponse(nextJson);
+        assertEquals(1, items.size());
+        assertEquals("Ko9n30s-3I0", items.get(0).getVideoId());
+        assertEquals("43:18", items.get(0).getDurationText());
+        assertEquals(2598L, items.get(0).getDurationSeconds());
+        assertEquals("DJ Test", items.get(0).getChannelName());
+    }
 }

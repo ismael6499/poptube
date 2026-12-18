@@ -193,6 +193,14 @@
     <string name="setting_sub_bg_title">Subtitle Background Opacity</string>
     <string name="setting_sub_translate_title">Auto-Translate Subtitles</string>
     <string name="setting_sub_translate_desc">Automatically translate available captions if your language is missing.</string>
+    <string name="setting_sub_primary_lang_title">Primary Caption Language</string>
+    <string name="setting_sub_primary_lang_desc">Choose Off, video Original language, or a specific language for the main/top subtitle.</string>
+    <string name="setting_sub_secondary_toggle_title">Dual Subtitles (Secondary)</string>
+    <string name="setting_sub_secondary_toggle_desc">Display a second translated or original subtitle line underneath for language learning.</string>
+    <string name="setting_sub_secondary_lang_title">Secondary Caption Language</string>
+    <string name="setting_sub_secondary_lang_desc">Choose the video Original language or a specific language for the bottom subtitle.</string>
+    <string name="sub_lang_original">Original (Video)</string>
+    <string name="drawer_dual_subtitles_toggle">Dual Subtitles (Top + Bottom): %1$s</string>
     <string name="setting_sub_bottom_title">Subtitle Bottom Height</string>
     <string name="setting_sub_text_color_title">Subtitle Text Color</string>
     <string name="setting_sub_text_alpha_title">Subtitle Text Opacity</string>

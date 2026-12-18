@@ -231,6 +231,21 @@ public class SettingsCoordinator {
 
             case "subtitles":
                 rows.add(new SettingsAdapter.SettingRow(
+                        "sub_primary_lang",
+                        context.getString(R.string.setting_sub_primary_lang_title),
+                        context.getString(R.string.setting_sub_primary_lang_desc),
+                        getDualSubLangLabel(settings.getPrimarySubtitleLanguage())));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "sub_secondary_toggle",
+                        context.getString(R.string.setting_sub_secondary_toggle_title),
+                        context.getString(R.string.setting_sub_secondary_toggle_desc),
+                        settings.isSecondarySubtitlesEnabled() ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "sub_secondary_lang",
+                        context.getString(R.string.setting_sub_secondary_lang_title),
+                        context.getString(R.string.setting_sub_secondary_lang_desc),
+                        getDualSubLangLabel(settings.getSecondarySubtitleLanguage())));
+                rows.add(new SettingsAdapter.SettingRow(
                         "sub_auto_translate",
                         context.getString(R.string.setting_sub_translate_title),
                         context.getString(R.string.setting_sub_translate_desc),
@@ -533,6 +548,31 @@ public class SettingsCoordinator {
             case "save_search":
                 settings.setSaveSearchHistoryLocally(!settings.isSaveSearchHistoryLocally());
                 break;
+            case "sub_primary_lang": {
+                String[] primaryCycle = {
+                        PlayerSettings.SUB_LANG_ORIGINAL, "es", "en", "pt", "fr", "ko", "ja", "de", "it",
+                        PlayerSettings.SUB_LANG_OFF
+                };
+                int idx = Arrays.asList(primaryCycle).indexOf(settings.getPrimarySubtitleLanguage());
+                String nextLang = primaryCycle[(idx + 1) % primaryCycle.length];
+                settings.setPrimarySubtitleLanguage(nextLang);
+                settings.setSubtitleAutoTranslateLang("");
+                host.onSubtitlesStyleChanged();
+                break;
+            }
+            case "sub_secondary_toggle":
+                settings.setSecondarySubtitlesEnabled(!settings.isSecondarySubtitlesEnabled());
+                host.onSubtitlesStyleChanged();
+                break;
+            case "sub_secondary_lang": {
+                String[] secondaryCycle = {
+                        PlayerSettings.SUB_LANG_ORIGINAL, "es", "en", "pt", "fr", "ko", "ja", "de", "it"
+                };
+                int idx = Arrays.asList(secondaryCycle).indexOf(settings.getSecondarySubtitleLanguage());
+                settings.setSecondarySubtitleLanguage(secondaryCycle[(idx + 1) % secondaryCycle.length]);
+                host.onSubtitlesStyleChanged();
+                break;
+            }
             case "sub_auto_translate": {
                 String[] langs = {"", "es", "en", "pt"};
                 int idx = Arrays.asList(langs).indexOf(settings.getSubtitleAutoTranslateLang());
@@ -817,6 +857,35 @@ public class SettingsCoordinator {
             return context.getString(R.string.tooltip_on_focus);
         }
         return context.getString(R.string.tooltip_off);
+    }
+
+    private String getDualSubLangLabel(String lang) {
+        if (PlayerSettings.SUB_LANG_OFF.equals(lang)) {
+            return context.getString(R.string.state_off);
+        }
+        if (PlayerSettings.SUB_LANG_ORIGINAL.equals(lang)) {
+            return context.getString(R.string.sub_lang_original);
+        }
+        switch (lang) {
+            case "es":
+                return "Español";
+            case "en":
+                return "English";
+            case "pt":
+                return "Português";
+            case "fr":
+                return "Français";
+            case "ko":
+                return "한국어 (Korean)";
+            case "ja":
+                return "日本語 (Japanese)";
+            case "de":
+                return "Deutsch";
+            case "it":
+                return "Italiano";
+            default:
+                return lang != null ? lang.toUpperCase(java.util.Locale.ROOT) : context.getString(R.string.state_off);
+        }
     }
 
     private String getSubTranslateLabel(String lang) {

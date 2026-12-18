@@ -1319,6 +1319,49 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <!-- Dual Simultaneous Subtitles Overlay (Primary on Top, Secondary on Bottom) -->
+        <LinearLayout
+            android:id="@+id/dualSubtitleContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginStart="72dp"
+            android:layout_marginEnd="72dp"
+            android:layout_marginBottom="48dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/dualSubPrimaryText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:paddingStart="10dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="4dp"
+                android:textColor="@color/yt_text_primary"
+                android:textSize="22sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/dualSubSecondaryText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:paddingStart="10dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="4dp"
+                android:textColor="#FFFFEB3B"
+                android:textSize="20sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
         <!-- Floating Skip Segment Pill (SponsorBlock SKIP_BUTTON mode) -->
         <Button
             android:id="@+id/btnSkipSegment"

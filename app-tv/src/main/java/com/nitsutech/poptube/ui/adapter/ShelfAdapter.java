@@ -96,6 +96,13 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
             cardAdapter.submitList(section.getItems());
             holder.recyclerView.setAdapter(cardAdapter);
         }
+        VideoCardAdapter.preloadThumbnails(
+                holder.itemView.getContext(),
+                section.getItems(),
+                section.isSquareCards(),
+                cardScaleFactor,
+                0,
+                10);
     }
 
     private static boolean hasSameItems(

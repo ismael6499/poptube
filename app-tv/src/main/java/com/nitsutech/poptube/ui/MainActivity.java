@@ -3,6 +3,9 @@ package com.nitsutech.poptube.ui;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
 import android.os.Build;
@@ -13,6 +16,7 @@ import android.speech.RecognizerIntent;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.Log;
+import android.util.TypedValue;
 import android.view.FocusFinder;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -271,6 +275,14 @@ public class MainActivity extends AppCompatActivity {
     private Button btnPromptVideo;
     private Button btnPromptSong;
     private Button btnPromptLyrics;
+    private LinearLayout dualSubtitleContainer;
+    private TextView dualSubPrimaryText;
+    private TextView dualSubSecondaryText;
+    private List<SubtitleTranslatorHelper.TimedCue> activePrimaryCues = new ArrayList<>();
+    private List<SubtitleTranslatorHelper.TimedCue> activeSecondaryCues = new ArrayList<>();
+    @Nullable
+    private SubtitleTrack activePrimarySubtitleTrack;
+    private long activeSubtitleLoadToken = 0L;
 
     // Dedicated YouTube TV Shorts Player
     private FrameLayout shortsPlayerContainer;
@@ -704,6 +716,9 @@ public class MainActivity extends AppCompatActivity {
         pillChapters = findViewById(R.id.pillChapters);
         pillPip = findViewById(R.id.pillPip);
         osdShelvesRecycler = findViewById(R.id.osdShelvesRecycler);
+        dualSubtitleContainer = findViewById(R.id.dualSubtitleContainer);
+        dualSubPrimaryText = findViewById(R.id.dualSubPrimaryText);
+        dualSubSecondaryText = findViewById(R.id.dualSubSecondaryText);
 
         musicStageOverlay = findViewById(R.id.musicStageOverlay);
         musicBackdropArt = findViewById(R.id.musicBackdropArt);
@@ -1666,7 +1681,8 @@ public class MainActivity extends AppCompatActivity {
             try {
                 String accessToken = getValidAccessToken();
                 HomeFeedResult result = innerTubeClient.fetchHomeFeed(
-                        accessToken, chipParams, locale.getLanguage(), locale.getCountry(),
+                        accessToken, getRecentHistoryVideoIds(5), chipParams,
+                        locale.getLanguage(), locale.getCountry(),
                         settings.isHideShorts(), homeRefreshSeed);
                 List<ShelfSection> filtered = filterShelves(result.getShelves());
                 mainHandler.post(() -> {
@@ -1732,7 +1748,9 @@ public class MainActivity extends AppCompatActivity {
         showBrowseLoading();
         Locale locale = Locale.getDefault();
         executor.execute(() -> {
+            String accessToken = getValidAccessToken();
             HomeFeedResult result = innerTubeClient.fetchShortsFeed(
+                    accessToken, getRecentHistoryVideoIds(5),
                     locale.getLanguage(), locale.getCountry(), shortsRefreshSeed);
             List<ShelfSection> shelves = result.getShelves();
             mainHandler.post(() -> {
@@ -1879,6 +1897,21 @@ public class MainActivity extends AppCompatActivity {
             hideBrowseStatus();
             shelfAdapter.submitList(sections);
         }
+    }
+
+    private List<String> getRecentHistoryVideoIds(int limit) {
+        List<String> out = new ArrayList<>();
+        if (historyRepository == null) {
+            return out;
+        }
+        List<MediaItem> hist = historyRepository.getWatchHistory();
+        for (int i = 0; i < hist.size() && out.size() < limit; i++) {
+            String vid = hist.get(i).getVideoId();
+            if (vid != null && !vid.isEmpty()) {
+                out.add(vid);
+            }
+        }
+        return out;
     }
 
     private void appendLocalLibraryShelves(List<ShelfSection> sections) {
@@ -2348,6 +2381,8 @@ public class MainActivity extends AppCompatActivity {
         isAsmrBlackMode = false;
         hasLyricsAvailable = false;
         isLyricsVisible = false;
+        activePrimarySubtitleTrack = null;
+        stopDualSubtitlesOverlay();
         currentChannelExtraShelves = new ArrayList<>();
         mainHandler.removeCallbacks(hideMediaModePromptRunnable);
         if (mediaModePromptGroup != null) {
@@ -2456,7 +2491,7 @@ public class MainActivity extends AppCompatActivity {
                     SubtitleTrack channelSub = findChannelSubtitleTrack(info);
                     boolean started = playerController.play(
                             info, settings, null, null, channelSub, startPosMs, isMusicSongMode);
-                    maybeAutoTranslateSubtitleAsync(item.getVideoId(), info, channelSub);
+                    configurePlaybackSubtitlesAsync(info, channelSub);
                     if (isShortsPlayerActive && shortsPlayerView != null) {
                         if (playerController.getExoPlayer() != shortsPlayerView.getPlayer()) {
                             shortsPlayerView.setPlayer(playerController.getExoPlayer());
@@ -2499,6 +2534,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void enterMiniPlayerMode() {
+        stopDualSubtitlesOverlay();
         playerRightDrawer.setVisibility(View.GONE);
         updatePlayerSplitLayout(false);
         hideOsd();
@@ -2565,6 +2601,7 @@ public class MainActivity extends AppCompatActivity {
         isMiniPlayerActive = false;
         isAsmrBlackMode = false;
         boolean wasShorts = isShortsPlayerActive;
+        stopDualSubtitlesOverlay();
         exitShortsPlayerState();
         miniPlayerContainer.setVisibility(View.GONE);
         railNowPlaying.setVisibility(View.GONE);
@@ -2997,7 +3034,8 @@ public class MainActivity extends AppCompatActivity {
         if (rowCards == null) {
             return false;
         }
-        return stepHorizontalRecyclerFocus(rowCards, focused, keyCode, repeatCount, this::restoreSectionRailFocus);
+        return stepHorizontalRecyclerFocus(rowCards, focused, keyCode, repeatCount, 185L, true,
+                this::restoreSectionRailFocus);
     }
 
     /**
@@ -3009,6 +3047,8 @@ public class MainActivity extends AppCompatActivity {
             View focused,
             int keyCode,
             int repeatCount,
+            long cooldownMs,
+            boolean throttleAllPresses,
             Runnable onLeftEdge
     ) {
         int pos = findChildAdapterPositionContaining(horizontalRow, focused);
@@ -3021,7 +3061,7 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             }
             long now = System.currentTimeMillis();
-            if (repeatCount > 0 && now - lastSearchHorizontalNavMs < 115L) {
+            if ((throttleAllPresses || repeatCount > 0) && now - lastSearchHorizontalNavMs < cooldownMs) {
                 return true;
             }
             lastSearchHorizontalNavMs = now;
@@ -3041,7 +3081,7 @@ public class MainActivity extends AppCompatActivity {
         }
         if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
             long now = System.currentTimeMillis();
-            if (repeatCount > 0 && now - lastSearchHorizontalNavMs < 115L) {
+            if ((throttleAllPresses || repeatCount > 0) && now - lastSearchHorizontalNavMs < cooldownMs) {
                 return true;
             }
             lastSearchHorizontalNavMs = now;
@@ -3100,7 +3140,7 @@ public class MainActivity extends AppCompatActivity {
             }
             if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
                 return stepHorizontalRecyclerFocus(horizontalRow, focused, keyCode, repeatCount,
-                        () -> railSearch.requestFocus());
+                        115L, false, () -> railSearch.requestFocus());
             }
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
                 if (horizontalRow == searchShortsRecycler) {
@@ -3733,8 +3773,14 @@ public class MainActivity extends AppCompatActivity {
         drawerStatsScroll.setVisibility(View.GONE);
         drawerOptionsRecycler.setVisibility(View.VISIBLE);
 
-        SubtitleTrack active = playerController.getCurrentSubtitle();
+        SubtitleTrack active = activePrimarySubtitleTrack != null
+                ? activePrimarySubtitleTrack : playerController.getCurrentSubtitle();
         List<DrawerOptionAdapter.OptionItem> options = new ArrayList<>();
+        options.add(new DrawerOptionAdapter.OptionItem(
+                getString(R.string.drawer_dual_subtitles_toggle,
+                        getString(settings.isSecondarySubtitlesEnabled() ? R.string.state_on : R.string.state_off)),
+                settings.isSecondarySubtitlesEnabled(),
+                "toggle_dual"));
         options.add(new DrawerOptionAdapter.OptionItem(getString(R.string.drawer_captions_off), active == null, null));
         String activeUrl = active != null && active.getUrl() != null ? active.getUrl() : "";
         options.add(new DrawerOptionAdapter.OptionItem(
@@ -4069,9 +4115,23 @@ public class MainActivity extends AppCompatActivity {
         } else if (activeDrawerMode == DrawerMode.SPEED && item.payload instanceof Float) {
             playerController.setSpeed((Float) item.payload);
         } else if (activeDrawerMode == DrawerMode.CAPTIONS) {
+            PlaybackInfo curInfo = playerController.getCurrentPlaybackInfo();
+            if (item.payload instanceof String && "toggle_dual".equals(item.payload)) {
+                settings.setSecondarySubtitlesEnabled(!settings.isSecondarySubtitlesEnabled());
+                settingsRepository.save(settings);
+                if (curInfo != null) {
+                    configurePlaybackSubtitlesAsync(curInfo,
+                            activePrimarySubtitleTrack != null
+                                    ? activePrimarySubtitleTrack : playerController.getCurrentSubtitle());
+                }
+                if (settingsContainer.getVisibility() == View.VISIBLE) {
+                    refreshSettingsRows();
+                }
+                openCaptionsDrawer();
+                return;
+            }
             if (item.payload instanceof String && ((String) item.payload).startsWith("translate:")) {
                 String targetLang = ((String) item.payload).substring("translate:".length());
-                PlaybackInfo curInfo = playerController.getCurrentPlaybackInfo();
                 SubtitleTrack source = pickTranslationSourceTrack(curInfo, playerController.getCurrentSubtitle());
                 if (source == null) {
                     Toast.makeText(this, R.string.shorts_no_captions, Toast.LENGTH_SHORT).show();
@@ -4095,7 +4155,12 @@ public class MainActivity extends AppCompatActivity {
                                 settings.setChannelSubtitlePref(chKey, true, targetLang);
                                 settingsRepository.save(settings);
                             }
-                            playerController.switchSubtitle(translated, settings);
+                            activePrimarySubtitleTrack = translated;
+                            if (settings.isSecondarySubtitlesEnabled() && curInfo != null) {
+                                configurePlaybackSubtitlesAsync(curInfo, translated);
+                            } else {
+                                playerController.switchSubtitle(translated, settings);
+                            }
                         } else {
                             Toast.makeText(MainActivity.this, R.string.caption_translate_failed, Toast.LENGTH_SHORT)
                                     .show();
@@ -4106,17 +4171,25 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
             SubtitleTrack track = item.payload instanceof SubtitleTrack ? (SubtitleTrack) item.payload : null;
-            PlaybackInfo curInfo = playerController.getCurrentPlaybackInfo();
             String chKey = resolveChannelKey(curInfo);
             if (!chKey.isEmpty()) {
                 settings.setChannelSubtitlePref(
                         chKey, track != null, track != null ? track.getLanguageCode() : "");
                 settingsRepository.save(settings);
             }
+            activePrimarySubtitleTrack = track;
             if (track == null) {
-                playerController.switchSubtitle(null, settings);
+                if (settings.isSecondarySubtitlesEnabled() && curInfo != null) {
+                    configurePlaybackSubtitlesAsync(curInfo, null);
+                } else {
+                    playerController.switchSubtitle(null, settings);
+                }
             } else if (track.getCachedLocalUri() != null && !track.getCachedLocalUri().isEmpty()) {
-                playerController.switchSubtitle(track, settings);
+                if (settings.isSecondarySubtitlesEnabled() && curInfo != null) {
+                    configurePlaybackSubtitlesAsync(curInfo, track);
+                } else {
+                    playerController.switchSubtitle(track, settings);
+                }
             } else {
                 String vid = currentPlayingMedia != null ? currentPlayingMedia.getVideoId() : "";
                 executor.execute(() -> {
@@ -4126,7 +4199,11 @@ public class MainActivity extends AppCompatActivity {
                             return;
                         }
                         if (valid) {
-                            playerController.switchSubtitle(track, settings);
+                            if (settings.isSecondarySubtitlesEnabled() && curInfo != null) {
+                                configurePlaybackSubtitlesAsync(curInfo, track);
+                            } else {
+                                playerController.switchSubtitle(track, settings);
+                            }
                         } else {
                             Toast.makeText(MainActivity.this, R.string.subtitle_fallback_toast, Toast.LENGTH_SHORT).show();
                         }
@@ -5005,6 +5082,11 @@ public class MainActivity extends AppCompatActivity {
                 if (shortsPlayerView != null) {
                     playerController.applySubtitleStyle(shortsPlayerView, settings);
                 }
+                applyDualSubtitleStyling();
+                PlaybackInfo curInfo = playerController != null ? playerController.getCurrentPlaybackInfo() : null;
+                if (playerOverlay.getVisibility() == View.VISIBLE && curInfo != null) {
+                    configurePlaybackSubtitlesAsync(curInfo, activePrimarySubtitleTrack);
+                }
             }
 
             @Override
@@ -5449,6 +5531,255 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         return info.getSubtitles().get(0);
+    }
+
+    private final Runnable syncDualSubtitlesRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!settings.isSecondarySubtitlesEnabled()
+                    || playerOverlay == null || playerOverlay.getVisibility() != View.VISIBLE
+                    || playerController == null || playerController.getExoPlayer() == null
+                    || dualSubtitleContainer == null) {
+                stopDualSubtitlesOverlay();
+                return;
+            }
+            long posMs = playerController.getExoPlayer().getCurrentPosition();
+            String pText = SubtitleTranslatorHelper.findCueTextAtPosition(activePrimaryCues, posMs);
+            String sText = SubtitleTranslatorHelper.findCueTextAtPosition(activeSecondaryCues, posMs);
+
+            if (!pText.isEmpty()) {
+                dualSubPrimaryText.setText(pText);
+                dualSubPrimaryText.setVisibility(View.VISIBLE);
+            } else {
+                dualSubPrimaryText.setVisibility(View.GONE);
+            }
+            if (!sText.isEmpty() && !sText.equals(pText)) {
+                dualSubSecondaryText.setText(sText);
+                dualSubSecondaryText.setVisibility(View.VISIBLE);
+            } else {
+                dualSubSecondaryText.setVisibility(View.GONE);
+            }
+            dualSubtitleContainer.setVisibility(
+                    (dualSubPrimaryText.getVisibility() == View.VISIBLE
+                            || dualSubSecondaryText.getVisibility() == View.VISIBLE)
+                            ? View.VISIBLE : View.GONE);
+            mainHandler.postDelayed(this, 100L);
+        }
+    };
+
+    private void stopDualSubtitlesOverlay() {
+        activeSubtitleLoadToken++;
+        mainHandler.removeCallbacks(syncDualSubtitlesRunnable);
+        activePrimaryCues = new ArrayList<>();
+        activeSecondaryCues = new ArrayList<>();
+        if (dualSubtitleContainer != null) {
+            dualSubtitleContainer.setVisibility(View.GONE);
+        }
+        if (fullPlayerView != null && fullPlayerView.getSubtitleView() != null) {
+            fullPlayerView.getSubtitleView().setVisibility(View.VISIBLE);
+        }
+        if (shortsPlayerView != null && shortsPlayerView.getSubtitleView() != null) {
+            shortsPlayerView.getSubtitleView().setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void applyDualSubtitleStyling() {
+        if (dualSubtitleContainer == null || dualSubPrimaryText == null || dualSubSecondaryText == null) {
+            return;
+        }
+        int screenH = getResources().getDisplayMetrics().heightPixels;
+        int bottomPx = Math.max(dpToPx(24), Math.round(screenH * settings.getSubtitleBottomPaddingFraction()));
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) dualSubtitleContainer.getLayoutParams();
+        lp.bottomMargin = bottomPx;
+        dualSubtitleContainer.setLayoutParams(lp);
+
+        int baseText = settings.getSubtitleTextColor();
+        int primaryColor = Color.argb(
+                settings.getSubtitleTextAlpha(),
+                Color.red(baseText), Color.green(baseText), Color.blue(baseText));
+        int secondaryBase = (baseText == 0xFFFFEB3B) ? 0xFFFFFFFF : 0xFFFFEB3B;
+        int secondaryColor = Color.argb(
+                settings.getSubtitleTextAlpha(),
+                Color.red(secondaryBase), Color.green(secondaryBase), Color.blue(secondaryBase));
+
+        int baseBg = settings.getSubtitleBgColor();
+        int bgColor = Color.argb(
+                settings.getSubtitleBgAlpha(),
+                Color.red(baseBg), Color.green(baseBg), Color.blue(baseBg));
+        float shadowR = PlayerSettings.SUB_EDGE_NONE.equals(settings.getSubtitleEdgeStyle()) ? 0f : 4f;
+        Typeface tf = resolveDualTypeface(settings.getSubtitleFontFamily());
+
+        styleDualCaptionView(dualSubPrimaryText, settings.getSubtitleFontSizeSp(), primaryColor, bgColor, shadowR, tf);
+        styleDualCaptionView(dualSubSecondaryText, Math.max(12f, settings.getSubtitleFontSizeSp() * 0.9f),
+                secondaryColor, bgColor, shadowR, tf);
+    }
+
+    private void styleDualCaptionView(
+            TextView tv,
+            float sizeSp,
+            int textColor,
+            int bgColor,
+            float shadowRadius,
+            Typeface tf
+    ) {
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp);
+        tv.setTextColor(textColor);
+        tv.setTypeface(tf);
+        tv.setShadowLayer(shadowRadius, 1.5f, 1.5f, settings.getSubtitleEdgeColor());
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(bgColor);
+        bg.setCornerRadius(dpToPx(6));
+        tv.setBackground(bg);
+    }
+
+    private static Typeface resolveDualTypeface(String fontFamily) {
+        if (PlayerSettings.SUB_FONT_SANS.equals(fontFamily)) {
+            return Typeface.SANS_SERIF;
+        }
+        if (PlayerSettings.SUB_FONT_SERIF.equals(fontFamily)) {
+            return Typeface.SERIF;
+        }
+        if (PlayerSettings.SUB_FONT_SERIF_BOLD.equals(fontFamily)) {
+            return Typeface.create(Typeface.SERIF, Typeface.BOLD);
+        }
+        if (PlayerSettings.SUB_FONT_MONO.equals(fontFamily)) {
+            return Typeface.MONOSPACE;
+        }
+        if (PlayerSettings.SUB_FONT_CASUAL.equals(fontFamily)) {
+            return Typeface.create("casual", Typeface.NORMAL);
+        }
+        return Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD);
+    }
+
+    @Nullable
+    private SubtitleTrack resolveTrackForLangMode(
+            @NonNull PlaybackInfo info,
+            @NonNull String langMode,
+            @Nullable SubtitleTrack excludeTrack
+    ) {
+        if (PlayerSettings.SUB_LANG_OFF.equals(langMode) || info.getSubtitles() == null || info.getSubtitles().isEmpty()) {
+            return null;
+        }
+        if (PlayerSettings.SUB_LANG_ORIGINAL.equals(langMode)) {
+            SubtitleTrack fallback = null;
+            for (SubtitleTrack st : info.getSubtitles()) {
+                if (st.getUrl() != null && st.getUrl().contains("#tlang=")) {
+                    continue;
+                }
+                boolean excluded = excludeTrack != null && excludeTrack.getUrl() != null
+                        && excludeTrack.getUrl().equals(st.getUrl());
+                if (!st.isAutoGenerated() && !excluded) {
+                    return st;
+                }
+                if (fallback == null && !excluded) {
+                    fallback = st;
+                }
+            }
+            return fallback != null ? fallback : info.getSubtitles().get(0);
+        }
+        String want = langMode.toLowerCase(Locale.ROOT);
+        SubtitleTrack autoMatch = null;
+        for (SubtitleTrack st : info.getSubtitles()) {
+            String code = st.getLanguageCode() != null ? st.getLanguageCode().toLowerCase(Locale.ROOT) : "";
+            if (code.equals(want) || code.startsWith(want + "-") || want.startsWith(code + "-")) {
+                if (!st.isAutoGenerated()) {
+                    return st;
+                }
+                if (autoMatch == null) {
+                    autoMatch = st;
+                }
+            }
+        }
+        if (autoMatch != null) {
+            return autoMatch;
+        }
+        SubtitleTrack source = pickTranslationSourceTrack(info, excludeTrack);
+        if (source == null) {
+            return null;
+        }
+        String label = want.toUpperCase(Locale.ROOT) + " (Auto)";
+        return SubtitleTranslatorHelper.translateTrack(MainActivity.this, source, want, label);
+    }
+
+    private void configurePlaybackSubtitlesAsync(
+            @NonNull PlaybackInfo info,
+            @Nullable SubtitleTrack overridePrimary
+    ) {
+        if (info.getSubtitles() == null || info.getSubtitles().isEmpty()) {
+            stopDualSubtitlesOverlay();
+            return;
+        }
+        final String videoId = info.getVideoId() != null ? info.getVideoId() : "";
+        final long subToken = ++activeSubtitleLoadToken;
+        final boolean dualEnabled = settings.isSecondarySubtitlesEnabled();
+        String primaryMode = settings.getPrimarySubtitleLanguage();
+        if (PlayerSettings.SUB_LANG_ORIGINAL.equals(primaryMode)
+                && !settings.getSubtitleAutoTranslateLang().isEmpty()) {
+            primaryMode = settings.getSubtitleAutoTranslateLang();
+        }
+        final String resolvedPrimaryMode = primaryMode;
+        final String secondaryMode = settings.getSecondarySubtitleLanguage();
+
+        if (!dualEnabled) {
+            stopDualSubtitlesOverlay();
+            if (overridePrimary != null) {
+                activePrimarySubtitleTrack = overridePrimary;
+                maybeAutoTranslateSubtitleAsync(videoId, info, overridePrimary);
+                return;
+            }
+            String chKey = resolveChannelKey(info);
+            PlayerSettings.ChannelSubtitlePref chPref = !chKey.isEmpty() ? settings.getChannelSubtitlePref(chKey) : null;
+            if ((chPref != null && !chPref.enabled) || PlayerSettings.SUB_LANG_OFF.equals(resolvedPrimaryMode)) {
+                activePrimarySubtitleTrack = null;
+                playerController.switchSubtitle(null, settings);
+                return;
+            }
+            executor.execute(() -> {
+                SubtitleTrack primary = resolveTrackForLangMode(info, resolvedPrimaryMode, null);
+                if (primary != null && (primary.getCachedLocalUri() == null || primary.getCachedLocalUri().isEmpty())) {
+                    SubtitleCacheHelper.validateAndCache(MainActivity.this, primary);
+                }
+                mainHandler.post(() -> {
+                    if (currentPlayingMedia == null || !videoId.equals(currentPlayingMedia.getVideoId())) {
+                        return;
+                    }
+                    activePrimarySubtitleTrack = primary;
+                    playerController.switchSubtitle(primary, settings);
+                });
+            });
+            return;
+        }
+
+        executor.execute(() -> {
+            SubtitleTrack primary = overridePrimary != null
+                    ? overridePrimary
+                    : resolveTrackForLangMode(info, resolvedPrimaryMode, null);
+            SubtitleTrack secondary = resolveTrackForLangMode(info, secondaryMode, primary);
+            List<SubtitleTranslatorHelper.TimedCue> pCues = primary != null
+                    ? SubtitleTranslatorHelper.loadTimedCues(MainActivity.this, primary) : new ArrayList<>();
+            List<SubtitleTranslatorHelper.TimedCue> sCues = secondary != null
+                    ? SubtitleTranslatorHelper.loadTimedCues(MainActivity.this, secondary) : new ArrayList<>();
+
+            mainHandler.post(() -> {
+                if (subToken != activeSubtitleLoadToken
+                        || currentPlayingMedia == null || !videoId.equals(currentPlayingMedia.getVideoId())) {
+                    return;
+                }
+                activePrimarySubtitleTrack = primary;
+                activePrimaryCues = pCues;
+                activeSecondaryCues = sCues;
+                playerController.switchSubtitle(null, settings);
+                if (fullPlayerView != null && fullPlayerView.getSubtitleView() != null) {
+                    fullPlayerView.getSubtitleView().setVisibility(View.GONE);
+                }
+                if (shortsPlayerView != null && shortsPlayerView.getSubtitleView() != null) {
+                    shortsPlayerView.getSubtitleView().setVisibility(View.GONE);
+                }
+                applyDualSubtitleStyling();
+                mainHandler.removeCallbacks(syncDualSubtitlesRunnable);
+                mainHandler.post(syncDualSubtitlesRunnable);
+            });
+        });
     }
 
     private void maybeAutoTranslateSubtitleAsync(

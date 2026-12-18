@@ -193,6 +193,14 @@
     <string name="setting_sub_bg_title">Opacidad de fondo de subtítulos</string>
     <string name="setting_sub_translate_title">Traducir subtítulos automáticamente</string>
     <string name="setting_sub_translate_desc">Traduce subtítulos disponibles si falta tu idioma.</string>
+    <string name="setting_sub_primary_lang_title">Subtítulo principal (Arriba)</string>
+    <string name="setting_sub_primary_lang_desc">Elegí Desactivado, Original del video o un idioma específico para el subtítulo principal.</string>
+    <string name="setting_sub_secondary_toggle_title">Doble subtítulos (Secundario)</string>
+    <string name="setting_sub_secondary_toggle_desc">Muestra una segunda línea debajo del subtítulo principal para aprender idiomas.</string>
+    <string name="setting_sub_secondary_lang_title">Idioma secundario (Abajo)</string>
+    <string name="setting_sub_secondary_lang_desc">Elegí el idioma Original del video o un idioma específico para el subtítulo inferior.</string>
+    <string name="sub_lang_original">Original (Video)</string>
+    <string name="drawer_dual_subtitles_toggle">Doble subtítulos (Arriba + Abajo): %1$s</string>
     <string name="setting_sub_bottom_title">Altura desde abajo de subtítulos</string>
     <string name="setting_sub_text_color_title">Color de letra de subtítulos</string>
     <string name="setting_sub_text_alpha_title">Opacidad de letra de subtítulos</string>

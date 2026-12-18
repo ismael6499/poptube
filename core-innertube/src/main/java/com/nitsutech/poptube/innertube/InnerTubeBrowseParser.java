@@ -386,7 +386,50 @@ public final class InnerTubeBrowseParser {
         }
         MediaItem item = new MediaItem();
         item.setVideoId(videoId);
-        item.setThumbnailUrl("https://i.ytimg.com/vi/" + videoId + "/hq720.jpg");
+        String thumbUrl = "https://i.ytimg.com/vi/" + videoId + "/hq720.jpg";
+
+        if (lm.has("contentImage") && lm.get("contentImage").isJsonObject()
+                && lm.getAsJsonObject("contentImage").has("thumbnailViewModel")) {
+            JsonObject tvm = lm.getAsJsonObject("contentImage").getAsJsonObject("thumbnailViewModel");
+            if (tvm.has("image") && tvm.getAsJsonObject("image").has("sources")) {
+                JsonArray sources = tvm.getAsJsonObject("image").getAsJsonArray("sources");
+                if (sources != null && sources.size() > 0) {
+                    String src = readString(sources.get(sources.size() - 1).getAsJsonObject(), "url");
+                    if (!src.isEmpty()) {
+                        thumbUrl = src.startsWith("//") ? "https:" + src : src;
+                    }
+                }
+            }
+            if (tvm.has("overlays") && tvm.get("overlays").isJsonArray()) {
+                for (JsonElement ovEl : tvm.getAsJsonArray("overlays")) {
+                    if (!ovEl.isJsonObject()) {
+                        continue;
+                    }
+                    JsonObject ov = ovEl.getAsJsonObject();
+                    if (ov.has("thumbnailBottomOverlayViewModel")
+                            && ov.getAsJsonObject("thumbnailBottomOverlayViewModel").has("badges")) {
+                        JsonArray badges = ov.getAsJsonObject("thumbnailBottomOverlayViewModel")
+                                .getAsJsonArray("badges");
+                        if (badges != null && badges.size() > 0 && badges.get(0).isJsonObject()
+                                && badges.get(0).getAsJsonObject().has("thumbnailBadgeViewModel")) {
+                            JsonObject badge = badges.get(0).getAsJsonObject()
+                                    .getAsJsonObject("thumbnailBadgeViewModel");
+                            String badgeText = readString(badge, "text");
+                            if (!badgeText.isEmpty()) {
+                                if ("LIVE".equalsIgnoreCase(badgeText)) {
+                                    item.setLive(true);
+                                } else {
+                                    item.setDurationText(badgeText);
+                                    item.setDurationSeconds(parseClockDurationSeconds(badgeText));
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item.setThumbnailUrl(thumbUrl);
 
         if (lm.has("metadata") && lm.getAsJsonObject("metadata").has("lockupMetadataViewModel")) {
             JsonObject meta = lm.getAsJsonObject("metadata").getAsJsonObject("lockupMetadataViewModel");
