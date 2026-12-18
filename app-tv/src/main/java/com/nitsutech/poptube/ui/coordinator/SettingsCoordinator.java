@@ -205,11 +205,6 @@ public class SettingsCoordinator {
 
             case "player_buttons":
                 rows.add(new SettingsAdapter.SettingRow(
-                        "btn_click_mode",
-                        context.getString(R.string.pbtn_click_mode_title),
-                        context.getString(R.string.pbtn_click_mode_desc),
-                        getButtonClickModeLabel()));
-                rows.add(new SettingsAdapter.SettingRow(
                         "btn_osd_size",
                         context.getString(R.string.pbtn_size_title),
                         "",
@@ -217,11 +212,11 @@ public class SettingsCoordinator {
                 rows.add(new SettingsAdapter.SettingRow(
                         "btn_reset_layout",
                         context.getString(R.string.pbtn_reset_title),
-                        "",
+                        context.getString(R.string.pbtn_reset_desc),
                         ""));
-                appendOrderedButtonRows(rows, settings, settings.getOsdLeftButtons());
-                appendOrderedButtonRows(rows, settings, settings.getOsdRightButtons());
-                appendOrderedButtonRows(rows, settings, settings.getOsdHiddenButtons());
+                appendOrderedButtonRows(rows, settings, settings.getOsdLeftButtons(), PlayerSettings.ZONE_LEFT);
+                appendOrderedButtonRows(rows, settings, settings.getOsdRightButtons(), PlayerSettings.ZONE_RIGHT);
+                appendOrderedButtonRows(rows, settings, settings.getOsdHiddenButtons(), PlayerSettings.ZONE_HIDDEN);
                 break;
 
             case "sponsorblock":
@@ -348,33 +343,37 @@ public class SettingsCoordinator {
             @NonNull PlayerSettings settings,
             @NonNull HostActions host
     ) {
+        handleRowAction(row, SettingsAdapter.RowAction.CLICK, settings, host);
+    }
+
+    public void handleRowAction(
+            @NonNull SettingsAdapter.SettingRow row,
+            @NonNull SettingsAdapter.RowAction action,
+            @NonNull PlayerSettings settings,
+            @NonNull HostActions host
+    ) {
         if (row.id.startsWith("pbtn_")) {
             String btnId = row.id.substring(5);
-            if (buttonEditMode == MODE_MOVE_UP) {
+            if (action == SettingsAdapter.RowAction.MOVE_UP) {
                 if (PlayerSettings.ZONE_HIDDEN.equals(settings.getOsdButtonZone(btnId))) {
                     android.widget.Toast.makeText(
                             context, R.string.pbtn_hidden_move_hint, android.widget.Toast.LENGTH_SHORT).show();
                     return;
                 }
                 settings.moveOsdButton(btnId, -1);
-            } else if (buttonEditMode == MODE_MOVE_DOWN) {
+            } else if (action == SettingsAdapter.RowAction.MOVE_DOWN) {
                 if (PlayerSettings.ZONE_HIDDEN.equals(settings.getOsdButtonZone(btnId))) {
                     android.widget.Toast.makeText(
                             context, R.string.pbtn_hidden_move_hint, android.widget.Toast.LENGTH_SHORT).show();
                     return;
                 }
                 settings.moveOsdButton(btnId, 1);
+            } else if (action == SettingsAdapter.RowAction.TOGGLE_ZONE) {
+                settings.toggleOsdButtonLeftRight(btnId);
+            } else if (action == SettingsAdapter.RowAction.TOGGLE_VISIBILITY) {
+                settings.toggleOsdButtonVisibility(btnId);
             } else {
                 settings.cycleOsdButtonZone(btnId);
-                String zone = settings.getOsdButtonZone(btnId);
-                int idx = settings.getOsdButtonIndexInZone(btnId) + 1;
-                String zoneText = PlayerSettings.ZONE_LEFT.equals(zone)
-                        ? context.getString(R.string.pbtn_zone_left, idx)
-                        : (PlayerSettings.ZONE_RIGHT.equals(zone)
-                        ? context.getString(R.string.pbtn_zone_right, idx)
-                        : context.getString(R.string.pbtn_zone_hidden));
-                android.widget.Toast.makeText(
-                        context, row.title + " \u2192 " + zoneText, android.widget.Toast.LENGTH_SHORT).show();
             }
             host.onPlayerButtonsChanged();
             return;
@@ -713,21 +712,26 @@ public class SettingsCoordinator {
     private void appendOrderedButtonRows(
             List<SettingsAdapter.SettingRow> rows,
             PlayerSettings settings,
-            List<String> ids
+            List<String> ids,
+            String zone
     ) {
-        for (String id : ids) {
+        int size = ids.size();
+        for (int i = 0; i < size; i++) {
+            String id = ids.get(i);
             String title = context.getString(OsdLayoutCoordinator.getLabelResForId(id));
-            String zone = settings.getOsdButtonZone(id);
-            int idx = settings.getOsdButtonIndexInZone(id) + 1;
             String value;
+            boolean visible = !PlayerSettings.ZONE_HIDDEN.equals(zone);
             if (PlayerSettings.ZONE_LEFT.equals(zone)) {
-                value = context.getString(R.string.pbtn_zone_left, idx);
+                value = context.getString(R.string.pbtn_zone_left, i + 1);
             } else if (PlayerSettings.ZONE_RIGHT.equals(zone)) {
-                value = context.getString(R.string.pbtn_zone_right, idx);
+                value = context.getString(R.string.pbtn_zone_right, i + 1);
             } else {
                 value = context.getString(R.string.pbtn_zone_hidden);
             }
-            rows.add(new SettingsAdapter.SettingRow("pbtn_" + id, title, "", value));
+            boolean canUp = visible && i > 0;
+            boolean canDown = visible && i < size - 1;
+            rows.add(SettingsAdapter.SettingRow.playerButton(
+                    "pbtn_" + id, title, value, zone, visible, canUp, canDown));
         }
     }
 

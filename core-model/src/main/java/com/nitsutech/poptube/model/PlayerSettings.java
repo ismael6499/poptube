@@ -569,6 +569,40 @@ public class PlayerSettings implements Serializable {
         }
     }
 
+    public void toggleOsdButtonLeftRight(String id) {
+        ensureOsdButtonListsInitialized();
+        if (osdLeftButtons.contains(id)) {
+            osdLeftButtons.remove(id);
+            osdRightButtons.add(id);
+        } else if (osdRightButtons.contains(id)) {
+            osdRightButtons.remove(id);
+            osdLeftButtons.add(id);
+        } else {
+            osdHiddenButtons.remove(id);
+            if (DEFAULT_LEFT_BUTTONS.contains(id)) {
+                osdLeftButtons.add(id);
+            } else {
+                osdRightButtons.add(id);
+            }
+        }
+    }
+
+    public void toggleOsdButtonVisibility(String id) {
+        ensureOsdButtonListsInitialized();
+        if (osdHiddenButtons.contains(id)) {
+            osdHiddenButtons.remove(id);
+            if (DEFAULT_LEFT_BUTTONS.contains(id)) {
+                osdLeftButtons.add(id);
+            } else {
+                osdRightButtons.add(id);
+            }
+        } else {
+            osdLeftButtons.remove(id);
+            osdRightButtons.remove(id);
+            osdHiddenButtons.add(id);
+        }
+    }
+
     public boolean moveOsdButton(String id, int delta) {
         ensureOsdButtonListsInitialized();
         List<String> targetList = osdLeftButtons.contains(id) ? osdLeftButtons

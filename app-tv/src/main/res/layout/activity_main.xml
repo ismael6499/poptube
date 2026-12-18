@@ -806,9 +806,12 @@
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
+                        android:fadeScrollbars="false"
                         android:nextFocusLeft="@+id/settingsCategoriesRecycler"
                         android:nextFocusRight="@+id/settingsRecyclerView"
-                        android:nextFocusUp="@+id/settingsRecyclerView" />
+                        android:nextFocusUp="@+id/settingsRecyclerView"
+                        android:paddingEnd="8dp"
+                        android:scrollbars="vertical" />
                 </LinearLayout>
             </LinearLayout>
 

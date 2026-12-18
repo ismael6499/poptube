@@ -2798,6 +2798,11 @@ public class MainActivity extends AppCompatActivity {
         }
         if (settingsContainer.getVisibility() == View.VISIBLE
                 && isDescendantOf(focused, settingsRecyclerView)) {
+            RecyclerView.ViewHolder curVh = settingsRecyclerView.findContainingViewHolder(focused);
+            View nextLeft = focused.focusSearch(View.FOCUS_LEFT);
+            if (curVh != null && nextLeft != null && isDescendantOf(nextLeft, curVh.itemView)) {
+                return false;
+            }
             focusActiveSettingsCategory();
             return true;
         }
@@ -3113,6 +3118,34 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             }
         }
+        if (enclosing == settingsCategoriesRecycler
+                || enclosing == settingsRecyclerView
+                || enclosing == drawerOptionsRecycler) {
+            int rowPos = findChildAdapterPositionContaining(enclosing, focused);
+            int totalRows = enclosing.getAdapter() != null ? enclosing.getAdapter().getItemCount() : 0;
+            int preferredChildId = (enclosing == settingsRecyclerView && focused.getId() != View.NO_ID)
+                    ? focused.getId() : View.NO_ID;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                if (rowPos >= 0 && rowPos < totalRows - 1) {
+                    if (next == null || !isDescendantOf(next, enclosing) || isDescendantOf(next, navRail)) {
+                        scrollListRowAndFocus(enclosing, rowPos + 1, preferredChildId);
+                        return true;
+                    }
+                    return false;
+                }
+                return true;
+            }
+            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                if (rowPos > 0) {
+                    if (next == null || !isDescendantOf(next, enclosing) || isDescendantOf(next, navRail)) {
+                        scrollListRowAndFocus(enclosing, rowPos - 1, preferredChildId);
+                        return true;
+                    }
+                    return false;
+                }
+                return true;
+            }
+        }
         if (next == null || !isDescendantOf(next, enclosing)) {
             if (isDescendantOf(next, navRail) || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
                     || enclosing == settingsCategoriesRecycler
@@ -3122,6 +3155,22 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         return false;
+    }
+
+    private void scrollListRowAndFocus(RecyclerView list, int targetPos, int preferredChildId) {
+        list.scrollToPosition(targetPos);
+        list.post(() -> {
+            RecyclerView.ViewHolder vh = list.findViewHolderForAdapterPosition(targetPos);
+            if (vh == null) {
+                return;
+            }
+            View child = preferredChildId != View.NO_ID ? vh.itemView.findViewById(preferredChildId) : null;
+            if (child != null && child.isFocusable() && child.getVisibility() == View.VISIBLE) {
+                child.requestFocus();
+            } else {
+                vh.itemView.requestFocus();
+            }
+        });
     }
 
     private int findChildAdapterPositionContaining(RecyclerView parent, View descendant) {
@@ -4768,8 +4817,12 @@ public class MainActivity extends AppCompatActivity {
         settingsAdapter.submitList(settingsCoordinator.buildRows(settings, code));
     }
 
-    private void handleSettingRowClick(SettingsAdapter.SettingRow row) {
-        settingsCoordinator.handleRowClick(row, settings, new SettingsCoordinator.HostActions() {
+    private void handleSettingRowClick(
+            SettingsAdapter.SettingRow row,
+            SettingsAdapter.RowAction action,
+            int clickedChildId
+    ) {
+        settingsCoordinator.handleRowAction(row, action, settings, new SettingsCoordinator.HostActions() {
             @Override
             public void onPipCornerChanged() {
                 applyPipCorner(settings.getPipCorner());
@@ -4824,11 +4877,11 @@ public class MainActivity extends AppCompatActivity {
         settingsRepository.save(settings);
         refreshSettingsRows();
         if (clickedRowId.startsWith("pbtn_")) {
-            focusSettingsRowById(clickedRowId);
+            focusSettingsRowChildById(clickedRowId, clickedChildId);
         }
     }
 
-    private void focusSettingsRowById(@NonNull String rowId) {
+    private void focusSettingsRowChildById(@NonNull String rowId, int childViewId) {
         int pos = settingsAdapter.findPositionById(rowId);
         if (pos < 0) {
             return;
@@ -4840,13 +4893,23 @@ public class MainActivity extends AppCompatActivity {
             }
             RecyclerView.ViewHolder vh = settingsRecyclerView.findViewHolderForAdapterPosition(pos);
             if (vh != null) {
-                vh.itemView.requestFocus();
+                View target = childViewId != View.NO_ID ? vh.itemView.findViewById(childViewId) : null;
+                if (target != null && target.isFocusable()) {
+                    target.requestFocus();
+                } else {
+                    vh.itemView.requestFocus();
+                }
             } else {
                 settingsRecyclerView.scrollToPosition(pos);
                 settingsRecyclerView.post(() -> {
                     RecyclerView.ViewHolder vhRetry = settingsRecyclerView.findViewHolderForAdapterPosition(pos);
                     if (vhRetry != null) {
-                        vhRetry.itemView.requestFocus();
+                        View target = childViewId != View.NO_ID ? vhRetry.itemView.findViewById(childViewId) : null;
+                        if (target != null && target.isFocusable()) {
+                            target.requestFocus();
+                        } else {
+                            vhRetry.itemView.requestFocus();
+                        }
                     }
                 });
             }

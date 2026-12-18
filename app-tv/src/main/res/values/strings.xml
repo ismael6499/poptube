@@ -272,6 +272,15 @@
     <string name="pbtn_zone_left">Left · #%1$d</string>
     <string name="pbtn_zone_right">Right · #%1$d</string>
     <string name="pbtn_zone_hidden">Hidden</string>
+    <string name="pbtn_arrow_up">&#x25B2;</string>
+    <string name="pbtn_arrow_down">&#x25BC;</string>
+    <string name="pbtn_action_up">Move button up</string>
+    <string name="pbtn_action_down">Move button down</string>
+    <string name="pbtn_btn_left">Left</string>
+    <string name="pbtn_btn_right">Right</string>
+    <string name="pbtn_btn_shown">Shown</string>
+    <string name="pbtn_btn_hidden">Hidden</string>
+    <string name="pbtn_reset_desc">Scroll below to manage all 16 buttons: move order, switch Left/Right side, or show/hide.</string>
     <string name="setting_buffer_title">Video Cache Size (Buffer)</string>
     <string name="setting_buffer_desc">Medium is recommended for Chromecast. Higher presets use more RAM.</string>
     <string name="buffer_low">Low (Low RAM)</string>

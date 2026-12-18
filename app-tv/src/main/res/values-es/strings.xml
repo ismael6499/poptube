@@ -272,6 +272,15 @@
     <string name="pbtn_zone_left">Izquierda · #%1$d</string>
     <string name="pbtn_zone_right">Derecha · #%1$d</string>
     <string name="pbtn_zone_hidden">Oculto</string>
+    <string name="pbtn_arrow_up">&#x25B2;</string>
+    <string name="pbtn_arrow_down">&#x25BC;</string>
+    <string name="pbtn_action_up">Subir botón</string>
+    <string name="pbtn_action_down">Bajar botón</string>
+    <string name="pbtn_btn_left">Izq</string>
+    <string name="pbtn_btn_right">Der</string>
+    <string name="pbtn_btn_shown">Visible</string>
+    <string name="pbtn_btn_hidden">Oculto</string>
+    <string name="pbtn_reset_desc">Bajá para administrar los 16 botones: mover orden, cambiar de lado Izq/Der u ocultar.</string>
     <string name="setting_buffer_title">Tamaño de caché de video (Buffer)</string>
     <string name="setting_buffer_desc">Medio es el recomendado para Chromecast. Niveles mayores usan más RAM.</string>
     <string name="buffer_low">Bajo (Poca RAM)</string>
