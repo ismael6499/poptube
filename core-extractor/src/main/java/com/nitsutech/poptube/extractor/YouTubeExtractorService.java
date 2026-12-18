@@ -87,6 +87,10 @@ public class YouTubeExtractorService {
         return vrFallback.fetchPlaybackInfo(videoId);
     }
 
+    public PlaybackInfo extractPlaybackInfoVrFallback(String videoId) throws Exception {
+        return vrFallback.fetchPlaybackInfo(videoId);
+    }
+
     public List<MediaItem> searchVideos(String query) throws Exception {
         ExtractorInitializer.ensureInitialized();
         SearchQueryHandler handler = ServiceList.YouTube.getSearchQHFactory().fromQuery(query);

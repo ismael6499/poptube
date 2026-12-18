@@ -3,6 +3,7 @@ package com.nitsutech.poptube.player;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.os.Looper;
 import android.util.TypedValue;
 
 import androidx.annotation.NonNull;
@@ -18,10 +19,12 @@ import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.Renderer;
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
-import androidx.media3.exoplayer.mediacodec.MediaCodecUtil;
 import androidx.media3.exoplayer.source.MediaSource;
+import androidx.media3.exoplayer.text.TextOutput;
+import androidx.media3.exoplayer.text.TextRenderer;
 import androidx.media3.ui.CaptionStyleCompat;
 import androidx.media3.ui.PlayerView;
 
@@ -30,6 +33,8 @@ import com.nitsutech.poptube.model.PlaybackInfo;
 import com.nitsutech.poptube.model.PlayerSettings;
 import com.nitsutech.poptube.model.StreamVariant;
 import com.nitsutech.poptube.model.SubtitleTrack;
+
+import java.util.ArrayList;
 
 /**
  * Manages the active Media3 {@link ExoPlayer} instance, quality/speed switches, and playback callbacks.
@@ -56,6 +61,7 @@ public class PopTubePlayerController {
     private SubtitleTrack currentSubtitle;
     private float currentSpeed = 1.0f;
     private boolean audioOnlyMode = false;
+    private boolean loopingMode = false;
 
     public PopTubePlayerController(@NonNull Context context) {
         this.context = context.getApplicationContext();
@@ -93,8 +99,13 @@ public class PopTubePlayerController {
 
             @Override
             public void onPlayerError(@NonNull PlaybackException error) {
+                android.util.Log.e("PopTubePlayer", "onPlayerError code=" + error.getErrorCodeName() + " msg=" + error.getMessage(), error);
                 if (callback != null) {
-                    callback.onPlayerError(error.getMessage() != null ? error.getMessage() : "Playback error");
+                    Throwable cause = error.getCause();
+                    String detail = cause != null && cause.getMessage() != null
+                            ? (error.getMessage() + " (" + cause.getClass().getSimpleName() + ": " + cause.getMessage() + ")")
+                            : (error.getMessage() != null ? error.getMessage() : "Playback error");
+                    callback.onPlayerError(detail);
                 }
             }
         };
@@ -107,8 +118,23 @@ public class PopTubePlayerController {
                 .setUsage(C.USAGE_MEDIA)
                 .build();
         DefaultLoadControl loadControl = buildLoadControl(bufferPreset);
-        DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this.context)
-                .setMediaCodecSelector(buildCodecSelector(decoderMode));
+        DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this.context) {
+            @Override
+            protected void buildTextRenderers(
+                    @NonNull Context context,
+                    @NonNull TextOutput output,
+                    @NonNull Looper outputLooper,
+                    int extensionRendererMode,
+                    @NonNull ArrayList<Renderer> out
+            ) {
+                super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, out);
+                for (Renderer renderer : out) {
+                    if (renderer instanceof TextRenderer) {
+                        ((TextRenderer) renderer).experimentalSetLegacyDecodingEnabled(true);
+                    }
+                }
+            }
+        }.setMediaCodecSelector(buildCodecSelector(decoderMode));
         ExoPlayer player = new ExoPlayer.Builder(this.context, renderersFactory)
                 .setLoadControl(loadControl)
                 .setAudioAttributes(audioAttributes, true)
@@ -174,14 +200,16 @@ public class PopTubePlayerController {
                 break;
             case PlayerSettings.BUFFER_MEDIUM:
             default:
-                minMs = 15_000;
-                maxMs = 32_000;
-                startMs = 2_500;
-                rebufferMs = 5_000;
+                minMs = 20_000;
+                maxMs = 45_000;
+                startMs = 2_000;
+                rebufferMs = 4_000;
                 break;
         }
         return new DefaultLoadControl.Builder()
                 .setBufferDurationsMs(minMs, maxMs, startMs, rebufferMs)
+                .setBackBuffer(8_000, true)
+                .setPrioritizeTimeOverSizeThresholds(true)
                 .build();
     }
 
@@ -256,13 +284,23 @@ public class PopTubePlayerController {
             return false;
         }
         exoPlayer.setMediaSource(source);
+        exoPlayer.setTrackSelectionParameters(exoPlayer.getTrackSelectionParameters()
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitle == null)
+                .build());
         exoPlayer.setPlaybackParameters(new PlaybackParameters(currentSpeed));
+        exoPlayer.setRepeatMode(loopingMode ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_OFF);
         if (startPositionMs > 0) {
             exoPlayer.seekTo(startPositionMs);
         }
         exoPlayer.prepare();
         exoPlayer.setPlayWhenReady(true);
         return true;
+    }
+
+    public void setLooping(boolean loop) {
+        this.loopingMode = loop;
+        exoPlayer.setRepeatMode(loop ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_OFF);
     }
 
     public boolean isAudioOnlyMode() {

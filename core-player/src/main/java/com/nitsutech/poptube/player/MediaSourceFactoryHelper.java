@@ -11,6 +11,7 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DataSource;
+import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.okhttp.OkHttpDataSource;
 import androidx.media3.exoplayer.dash.DashMediaSource;
 import androidx.media3.exoplayer.hls.HlsMediaSource;
@@ -27,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import okhttp3.ConnectionPool;
 import okhttp3.OkHttpClient;
 
 /**
@@ -46,11 +48,13 @@ public final class MediaSourceFactoryHelper {
     private MediaSourceFactoryHelper() {
     }
 
-    private static OkHttpClient getHttpClient() {
+    static OkHttpClient getHttpClient() {
         if (sharedHttpClient == null) {
             synchronized (MediaSourceFactoryHelper.class) {
                 if (sharedHttpClient == null) {
                     sharedHttpClient = new OkHttpClient.Builder()
+                            .connectionPool(new ConnectionPool(12, 5, TimeUnit.MINUTES))
+                            .retryOnConnectionFailure(true)
                             .connectTimeout(15, TimeUnit.SECONDS)
                             .readTimeout(30, TimeUnit.SECONDS)
                             .build();
@@ -63,7 +67,8 @@ public final class MediaSourceFactoryHelper {
     @NonNull
     public static DataSource.Factory createDataSourceFactory(@NonNull Context context, @Nullable String sampleUrl) {
         String ua = (sampleUrl != null && sampleUrl.contains("c=ANDROID_VR")) ? VR_USER_AGENT : USER_AGENT;
-        return new OkHttpDataSource.Factory(getHttpClient()).setUserAgent(ua);
+        OkHttpDataSource.Factory httpFactory = new OkHttpDataSource.Factory(getHttpClient()).setUserAgent(ua);
+        return new DefaultDataSource.Factory(context.getApplicationContext(), httpFactory);
     }
 
     @Nullable
@@ -111,26 +116,29 @@ public final class MediaSourceFactoryHelper {
         }
 
         if (activeSubtitle != null && activeSubtitle.getUrl() != null && !activeSubtitle.getUrl().isEmpty()) {
-            String subUrl = normalizeSubtitleUrl(activeSubtitle.getUrl());
-            String mime = resolveSubtitleMime(subUrl, activeSubtitle.getMimeType());
+            String subUri = (activeSubtitle.getCachedLocalUri() != null && !activeSubtitle.getCachedLocalUri().isEmpty())
+                    ? activeSubtitle.getCachedLocalUri()
+                    : normalizeSubtitleUrl(activeSubtitle.getUrl());
+            String mime = resolveSubtitleMime(subUri, activeSubtitle.getMimeType());
             MediaItem.SubtitleConfiguration subtitleConfig = new MediaItem.SubtitleConfiguration.Builder(
-                    Uri.parse(subUrl))
+                    Uri.parse(subUri))
                     .setMimeType(mime)
                     .setLanguage(activeSubtitle.getLanguageCode())
                     .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
                     .build();
+            long durationUs = info.getDurationSeconds() > 0 ? info.getDurationSeconds() * 1_000_000L : C.TIME_UNSET;
             MediaSource subtitleSource = new SingleSampleMediaSource.Factory(dataSourceFactory)
-                    .createMediaSource(subtitleConfig, C.TIME_UNSET);
+                    .createMediaSource(subtitleConfig, durationUs);
             sources.add(subtitleSource);
         }
 
         if (sources.size() == 1) {
             return sources.get(0);
         }
-        return new MergingMediaSource(true, true, sources.toArray(new MediaSource[0]));
+        return new MergingMediaSource(true, false, sources.toArray(new MediaSource[0]));
     }
 
-    private static String normalizeSubtitleUrl(@NonNull String rawUrl) {
+    static String normalizeSubtitleUrl(@NonNull String rawUrl) {
         if (!rawUrl.contains("youtube.com/api/timedtext")) {
             return rawUrl;
         }
@@ -141,12 +149,15 @@ public final class MediaSourceFactoryHelper {
     }
 
     private static String resolveSubtitleMime(@NonNull String url, @Nullable String rawMime) {
-        if (url.contains("fmt=vtt")) {
+        if (url.contains("fmt=vtt") || url.endsWith(".vtt")) {
             return MimeTypes.TEXT_VTT;
         }
         if (rawMime != null) {
             String lower = rawMime.toLowerCase();
-            if (lower.contains("ttml")) {
+            if (lower.contains("vtt")) {
+                return MimeTypes.TEXT_VTT;
+            }
+            if (lower.contains("ttml") || url.endsWith(".ttml")) {
                 return MimeTypes.APPLICATION_TTML;
             }
             if (lower.contains("srt") || lower.contains("subrip")) {

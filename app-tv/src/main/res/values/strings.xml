@@ -285,6 +285,10 @@
     <string name="prompt_pill_song">Song</string>
     <string name="prompt_pill_lyrics">Lyrics</string>
     <string name="keyboard_accent_title">Accent</string>
+    <string name="shorts_subscribe">Subscribe</string>
+    <string name="shorts_subscribed">Subscribed</string>
+    <string name="shorts_pause_hint">Paused</string>
+    <string name="shorts_no_captions">No valid captions found for this video</string>
     <string name="state_on">ON</string>
     <string name="state_off">OFF</string>
 </resources>

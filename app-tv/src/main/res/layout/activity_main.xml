@@ -1031,6 +1031,205 @@
             </LinearLayout>
         </FrameLayout>
 
+        <!-- YouTube TV Shorts Player Overlay -->
+        <FrameLayout
+            android:id="@+id/shortsPlayerContainer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#181412"
+            android:visibility="gone">
+
+            <!-- Centered 9:16 Portrait Video Card -->
+            <FrameLayout
+                android:id="@+id/shortsVideoFrame"
+                android:layout_width="306dp"
+                android:layout_height="496dp"
+                android:layout_gravity="center"
+                android:focusable="true">
+
+                <androidx.cardview.widget.CardView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:duplicateParentState="true"
+                    app:cardBackgroundColor="#000000"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp">
+
+                    <androidx.media3.ui.PlayerView
+                        android:id="@+id/shortsPlayerView"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        app:resize_mode="zoom"
+                        app:use_controller="false" />
+                </androidx.cardview.widget.CardView>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_shorts_frame_focus"
+                    android:duplicateParentState="true" />
+
+                <ImageView
+                    android:id="@+id/shortsPauseIndicator"
+                    android:layout_width="56dp"
+                    android:layout_height="56dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_badge_duration"
+                    android:contentDescription="@string/shorts_pause_hint"
+                    android:padding="12dp"
+                    android:src="@drawable/ic_play"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <!-- Right-Side Info & Action Column (Exact YouTube TV Shorts Layout) -->
+            <LinearLayout
+                android:id="@+id/shortsRightColumn"
+                android:layout_width="292dp"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:layout_marginEnd="24dp"
+                android:layout_marginBottom="28dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/btnShortsTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:background="@drawable/bg_shorts_card_pill"
+                    android:ellipsize="end"
+                    android:focusable="true"
+                    android:maxLines="3"
+                    android:padding="12dp"
+                    android:textColor="@color/yt_text_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    tools:text="Amazing Short Video Title" />
+
+                <LinearLayout
+                    android:id="@+id/btnShortsChannel"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginBottom="8dp"
+                    android:background="@drawable/bg_shorts_card_pill"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="12dp">
+
+                    <androidx.cardview.widget.CardView
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
+                        app:cardBackgroundColor="@color/yt_surface_elevated"
+                        app:cardCornerRadius="13dp"
+                        app:cardElevation="0dp">
+
+                        <ImageView
+                            android:id="@+id/shortsChannelAvatar"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:contentDescription="@null"
+                            android:scaleType="centerCrop" />
+                    </androidx.cardview.widget.CardView>
+
+                    <TextView
+                        android:id="@+id/shortsChannelName"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:singleLine="true"
+                        android:textColor="@color/yt_text_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        tools:text="Channel Name" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/btnShortsSubscribe"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_shorts_card_pill"
+                    android:focusable="true"
+                    android:gravity="start|center_vertical"
+                    android:minHeight="0dp"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:text="@string/shorts_subscribe"
+                    android:textAllCaps="false"
+                    android:textColor="@color/yt_text_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <!-- Circular Action Buttons Row -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="start|top"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="10dp"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical">
+
+                        <ImageButton
+                            android:id="@+id/btnShortsLike"
+                            android:layout_width="42dp"
+                            android:layout_height="42dp"
+                            android:background="@drawable/bg_circle_button"
+                            android:contentDescription="@string/player_pill_like"
+                            android:focusable="true"
+                            android:src="@drawable/ic_thumb_up" />
+
+                        <TextView
+                            android:id="@+id/shortsLikeCount"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:textColor="@color/yt_text_primary"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            tools:text="126K" />
+                    </LinearLayout>
+
+                    <ImageButton
+                        android:id="@+id/btnShortsComments"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:layout_marginEnd="10dp"
+                        android:background="@drawable/bg_circle_button"
+                        android:contentDescription="@string/player_pill_comments"
+                        android:focusable="true"
+                        android:src="@drawable/ic_comment" />
+
+                    <ImageButton
+                        android:id="@+id/btnShortsSave"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:layout_marginEnd="10dp"
+                        android:background="@drawable/bg_circle_button"
+                        android:contentDescription="@string/player_pill_save"
+                        android:focusable="true"
+                        android:src="@drawable/ic_playlist_add" />
+
+                    <ImageButton
+                        android:id="@+id/btnShortsMore"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_circle_button"
+                        android:contentDescription="@string/player_pill_more"
+                        android:focusable="true"
+                        android:src="@drawable/ic_settings" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+
         <ProgressBar
             android:id="@+id/playerLoadingSpinner"
             android:layout_width="48dp"

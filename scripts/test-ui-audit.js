@@ -62,7 +62,8 @@ const requiredIds = [
     'osdHeaderGroup', 'osdControlsGroup', 'osdShelvesContainer', 'osdShelvesRecycler',
     'osdLeftPillGroup', 'osdRightPillGroup', 'pillMediaMode', 'pillDescription',
     'pillAudioLang', 'pillSpeed', 'pillSleep', 'pillScreenOff', 'pillStats',
-    'mediaModePromptGroup', 'btnPromptVideo', 'btnPromptSong', 'btnPromptLyrics', 'playerRightDrawer', 'drawerStatsScroll', 'miniPlayerContainer'
+    'mediaModePromptGroup', 'btnPromptVideo', 'btnPromptSong', 'btnPromptLyrics', 'playerRightDrawer', 'drawerStatsScroll', 'miniPlayerContainer',
+    'shortsPlayerContainer', 'shortsVideoFrame', 'shortsPlayerView', 'btnShortsTitle', 'btnShortsChannel', 'btnShortsLike', 'btnShortsComments', 'btnShortsMore'
 ];
 for (const id of requiredIds) {
     if (!mainLayout.includes(`@+id/${id}`)) {

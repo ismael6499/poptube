@@ -77,6 +77,7 @@ import com.nitsutech.poptube.player.MixQueueManager;
 import com.nitsutech.poptube.player.PopTubePlayerController;
 import com.nitsutech.poptube.player.ReturnYouTubeDislikeClient;
 import com.nitsutech.poptube.player.SponsorBarOverlayView;
+import com.nitsutech.poptube.player.SubtitleCacheHelper;
 import com.nitsutech.poptube.storage.AccountRepository;
 import com.nitsutech.poptube.storage.HistoryRepository;
 import com.nitsutech.poptube.storage.SettingsRepository;
@@ -254,11 +255,34 @@ public class MainActivity extends AppCompatActivity {
     private ImageButton pillChapters;
     private ImageButton pillPip;
     private boolean hasChaptersAvailable = false;
+    private boolean hasSubtitlesAvailable = false;
+    private boolean usedVrFallbackForCurrentVideo = false;
     private RecyclerView osdShelvesRecycler;
     private LinearLayout mediaModePromptGroup;
     private Button btnPromptVideo;
     private Button btnPromptSong;
     private Button btnPromptLyrics;
+
+    // Dedicated YouTube TV Shorts Player
+    private FrameLayout shortsPlayerContainer;
+    private FrameLayout shortsVideoFrame;
+    private PlayerView shortsPlayerView;
+    private ImageView shortsPauseIndicator;
+    private LinearLayout shortsRightColumn;
+    private TextView btnShortsTitle;
+    private LinearLayout btnShortsChannel;
+    private ImageView shortsChannelAvatar;
+    private TextView shortsChannelName;
+    private Button btnShortsSubscribe;
+    private ImageButton btnShortsLike;
+    private TextView shortsLikeCount;
+    private ImageButton btnShortsComments;
+    private ImageButton btnShortsSave;
+    private ImageButton btnShortsMore;
+    private boolean isShortsPlayerActive = false;
+    private boolean isShortsSubscribed = false;
+    private final List<MediaItem> shortsQueue = new ArrayList<>();
+    private int shortsQueueIndex = 0;
 
     // Music Stage, Lyrics & Screen Off
     private FrameLayout musicStageOverlay;
@@ -422,6 +446,80 @@ public class MainActivity extends AppCompatActivity {
         updateAccountRailUi();
         selectSection(NavigationStack.Section.HOME, false);
         mainHandler.post(progressTickRunnable);
+        handleIncomingIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingIntent(intent);
+    }
+
+    private void handleIncomingIntent(@Nullable Intent intent) {
+        if (intent == null) {
+            return;
+        }
+        String debugSection = BuildConfig.DEBUG ? intent.getStringExtra("debug_section") : null;
+        if (debugSection != null && !debugSection.isEmpty()) {
+            try {
+                NavigationStack.Section sec = NavigationStack.Section.valueOf(debugSection.toUpperCase(Locale.ROOT));
+                selectSection(sec, true);
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        String debugQuery = BuildConfig.DEBUG ? intent.getStringExtra("debug_query") : null;
+        if (debugQuery != null && !debugQuery.trim().isEmpty()) {
+            selectSection(NavigationStack.Section.SEARCH, false);
+            searchInput.setText(debugQuery.trim());
+            executeSearch(debugQuery.trim());
+            return;
+        }
+        android.net.Uri data = intent.getData();
+        if (data == null) {
+            return;
+        }
+        String url = data.toString();
+        String videoId = YouTubeExtractorService.extractVideoId(url);
+        if (videoId.isEmpty()) {
+            return;
+        }
+        boolean isShortLink = url.contains("/shorts/");
+        MediaItem target = new MediaItem(videoId, "", "", "");
+        target.setShortForm(isShortLink);
+        if (url.contains("music.youtube.com")) {
+            target.setMusicItem(true);
+        }
+        long startMs = BuildConfig.DEBUG ? Math.max(0L, intent.getLongExtra("debug_start_ms", 0L)) : 0L;
+        String subLang = BuildConfig.DEBUG ? intent.getStringExtra("debug_sub_lang") : null;
+        if (isShortLink) {
+            enterShortsPlayer(target);
+        } else {
+            exitShortsPlayerState();
+            isMusicContext = target.isMusicItem();
+            playMediaItemInternal(target, true, startMs, false);
+            if (subLang != null && !subLang.isEmpty()) {
+                mainHandler.postDelayed(() -> applyDebugSubtitleLanguage(videoId, subLang), 2500L);
+            }
+        }
+    }
+
+    private void applyDebugSubtitleLanguage(String videoId, String lang) {
+        if (!BuildConfig.DEBUG || currentPlayingMedia == null
+                || !videoId.equals(currentPlayingMedia.getVideoId())) {
+            return;
+        }
+        PlaybackInfo info = playerController.getCurrentPlaybackInfo();
+        if (info == null || info.getSubtitles().isEmpty()) {
+            mainHandler.postDelayed(() -> applyDebugSubtitleLanguage(videoId, lang), 800L);
+            return;
+        }
+        for (SubtitleTrack st : info.getSubtitles()) {
+            if (st.getLanguageCode() != null && st.getLanguageCode().equalsIgnoreCase(lang)) {
+                playerController.switchSubtitle(st, settings);
+                return;
+            }
+        }
     }
 
     private void initVoiceLauncher() {
@@ -522,6 +620,21 @@ public class MainActivity extends AppCompatActivity {
         btnPromptVideo = findViewById(R.id.btnPromptVideo);
         btnPromptSong = findViewById(R.id.btnPromptSong);
         btnPromptLyrics = findViewById(R.id.btnPromptLyrics);
+        shortsPlayerContainer = findViewById(R.id.shortsPlayerContainer);
+        shortsVideoFrame = findViewById(R.id.shortsVideoFrame);
+        shortsPlayerView = findViewById(R.id.shortsPlayerView);
+        shortsPauseIndicator = findViewById(R.id.shortsPauseIndicator);
+        shortsRightColumn = findViewById(R.id.shortsRightColumn);
+        btnShortsTitle = findViewById(R.id.btnShortsTitle);
+        btnShortsChannel = findViewById(R.id.btnShortsChannel);
+        shortsChannelAvatar = findViewById(R.id.shortsChannelAvatar);
+        shortsChannelName = findViewById(R.id.shortsChannelName);
+        btnShortsSubscribe = findViewById(R.id.btnShortsSubscribe);
+        btnShortsLike = findViewById(R.id.btnShortsLike);
+        shortsLikeCount = findViewById(R.id.shortsLikeCount);
+        btnShortsComments = findViewById(R.id.btnShortsComments);
+        btnShortsSave = findViewById(R.id.btnShortsSave);
+        btnShortsMore = findViewById(R.id.btnShortsMore);
         btnSkipSegment = findViewById(R.id.btnSkipSegment);
         silentStatusPill = findViewById(R.id.silentStatusPill);
         osdContainer = findViewById(R.id.osdContainer);
@@ -1124,7 +1237,41 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPlayerError(@NonNull String message) {
                 mainHandler.post(() -> {
-                    if (playerController.getCurrentSubtitle() != null) {
+                    boolean looksLikeSourceError = message.toLowerCase(Locale.ROOT).contains("source error")
+                            || message.contains("403")
+                            || message.toLowerCase(Locale.ROOT).contains("http");
+                    if (looksLikeSourceError && !usedVrFallbackForCurrentVideo && currentPlayingMedia != null) {
+                        usedVrFallbackForCurrentVideo = true;
+                        final MediaItem snapshot = currentPlayingMedia;
+                        final long resumePos = Math.max(0L, playerController.getExoPlayer().getCurrentPosition());
+                        final SubtitleTrack prevSub = playerController.getCurrentSubtitle();
+                        final PlaybackInfo prevInfo = playerController.getCurrentPlaybackInfo();
+                        executor.execute(() -> {
+                            try {
+                                PlaybackInfo vrInfo = extractorService.extractPlaybackInfoVrFallback(snapshot.getVideoId());
+                                if (vrInfo.getSubtitles().isEmpty()
+                                        && prevInfo != null && !prevInfo.getSubtitles().isEmpty()) {
+                                    vrInfo.setSubtitles(prevInfo.getSubtitles());
+                                } else {
+                                    vrInfo.setSubtitles(SubtitleCacheHelper.filterAndValidateAll(
+                                            MainActivity.this, vrInfo.getSubtitles()));
+                                }
+                                mainHandler.post(() -> {
+                                    if (currentPlayingMedia == null
+                                            || !snapshot.getVideoId().equals(currentPlayingMedia.getVideoId())) {
+                                        return;
+                                    }
+                                    playerController.play(
+                                            vrInfo, settings, null, null, prevSub, resumePos, isMusicSongMode);
+                                    hasSubtitlesAvailable = !vrInfo.getSubtitles().isEmpty();
+                                    refreshOsdLayout();
+                                });
+                            } catch (Exception ignored) {
+                            }
+                        });
+                        return;
+                    }
+                    if (playerController.getCurrentSubtitle() != null && !looksLikeSourceError) {
                         playerController.switchSubtitle(null, settings);
                         if (!isAsmrBlackMode) {
                             playerBlackCurtain.setVisibility(View.GONE);
@@ -1267,6 +1414,8 @@ public class MainActivity extends AppCompatActivity {
         pillComments.setOnClickListener(v -> openCommentsDrawer());
         pillPip.setOnClickListener(v -> enterMiniPlayerMode());
 
+        setupShortsPlayerControls();
+
         btnPipExpand.setOnClickListener(v -> expandMiniPlayerToFullscreen());
         btnPipMove.setOnClickListener(v -> cyclePipCorner());
         btnPipClose.setOnClickListener(v -> closePlayerCompletely());
@@ -1290,7 +1439,9 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
                 if (playerOverlay.getVisibility() == View.VISIBLE) {
-                    if (osdContainer.getVisibility() == View.VISIBLE) {
+                    if (isShortsPlayerActive) {
+                        closePlayerCompletely();
+                    } else if (osdContainer.getVisibility() == View.VISIBLE) {
                         hideOsd();
                     } else if (settings.isBackEntersPip()) {
                         enterMiniPlayerMode();
@@ -1869,16 +2020,214 @@ public class MainActivity extends AppCompatActivity {
         return false;
     }
 
+    private void setupShortsPlayerControls() {
+        if (shortsPlayerContainer == null) {
+            return;
+        }
+        attachPillFocusTextContrast(btnShortsSubscribe);
+        attachCircleIconFocusContrast(btnShortsLike, btnShortsComments, btnShortsSave, btnShortsMore);
+        btnShortsTitle.setOnFocusChangeListener((v, hasFocus) -> btnShortsTitle.setTextColor(ContextCompat.getColor(
+                this, hasFocus ? R.color.yt_chip_selected_text : R.color.yt_text_primary)));
+        btnShortsChannel.setOnFocusChangeListener((v, hasFocus) -> shortsChannelName.setTextColor(ContextCompat.getColor(
+                this, hasFocus ? R.color.yt_chip_selected_text : R.color.yt_text_primary)));
+
+        shortsVideoFrame.setOnClickListener(v -> toggleShortsPlayPause());
+        btnShortsTitle.setOnClickListener(v -> openDescriptionDrawer());
+        btnShortsChannel.setOnClickListener(v -> {
+            String ch = currentPlayingMedia != null ? currentPlayingMedia.getChannelName() : null;
+            if (ch != null && !ch.trim().isEmpty()) {
+                closePlayerCompletely();
+                selectSection(NavigationStack.Section.SEARCH, true);
+                searchInput.setText(ch.trim());
+                executeSearch(ch.trim());
+            }
+        });
+        btnShortsSubscribe.setOnClickListener(v -> {
+            if (accountRepository.getActiveSignedInAccount() == null) {
+                openAccountOverlay();
+                return;
+            }
+            isShortsSubscribed = !isShortsSubscribed;
+            btnShortsSubscribe.setText(isShortsSubscribed ? R.string.shorts_subscribed : R.string.shorts_subscribe);
+        });
+        btnShortsLike.setOnClickListener(v -> toggleLikeCurrentVideo());
+        btnShortsComments.setOnClickListener(v -> openCommentsDrawer());
+        btnShortsSave.setOnClickListener(v -> openSavePlaylistDrawer());
+        btnShortsMore.setOnClickListener(v -> openMoreToolsDrawer());
+    }
+
+    private void toggleShortsPlayPause() {
+        boolean nowPlaying = playerController.togglePlayPause();
+        if (shortsPauseIndicator != null) {
+            shortsPauseIndicator.setVisibility(nowPlaying ? View.GONE : View.VISIBLE);
+        }
+    }
+
     private void playMediaItem(MediaItem item) {
         if (item == null || item.getVideoId() == null || item.getVideoId().isEmpty()) {
             return;
         }
+        boolean isShort = item.isShortForm()
+                || (navigationStack.getCurrent() == NavigationStack.Section.SHORTS
+                && item.getDurationSeconds() <= 120);
+        if (isShort) {
+            enterShortsPlayer(item);
+            return;
+        }
+        exitShortsPlayerState();
         isMusicContext = item.isMusicItem()
                 || navigationStack.getCurrent() == NavigationStack.Section.MUSIC
                 || item.getMusicVideoType() == MediaItem.MusicVideoType.ATV
                 || (item.getPlaylistId() != null && item.getPlaylistId().startsWith("RD"));
         boolean startSongMode = isMusicContext && settings.isPreferMusicSongMode();
         playMediaItemInternal(item, true, 0L, startSongMode);
+    }
+
+    private void enterShortsPlayer(MediaItem initialShort) {
+        collectShortsQueueAround(initialShort);
+        isShortsPlayerActive = true;
+        isMusicContext = false;
+        isShortsSubscribed = false;
+        playerController.setLooping(true);
+        if (shortsPauseIndicator != null) {
+            shortsPauseIndicator.setVisibility(View.GONE);
+        }
+        if (btnShortsSubscribe != null) {
+            btnShortsSubscribe.setText(R.string.shorts_subscribe);
+        }
+        if (shortsLikeCount != null) {
+            shortsLikeCount.setText("");
+        }
+        bindShortsMetadata(initialShort, null);
+        playMediaItemInternal(initialShort, false, 0L, false);
+        if (shortsVideoFrame != null) {
+            shortsVideoFrame.post(shortsVideoFrame::requestFocus);
+        }
+    }
+
+    private void exitShortsPlayerState() {
+        isShortsPlayerActive = false;
+        if (playerController != null) {
+            playerController.setLooping(false);
+        }
+        if (shortsPlayerView != null) {
+            shortsPlayerView.setPlayer(null);
+        }
+        if (shortsPlayerContainer != null) {
+            shortsPlayerContainer.setVisibility(View.GONE);
+            shortsPlayerContainer.setPadding(0, 0, 0, 0);
+        }
+    }
+
+    private void collectShortsQueueAround(MediaItem target) {
+        shortsQueue.clear();
+        shortsQueueIndex = 0;
+        if (searchContainer.getVisibility() == View.VISIBLE && searchShortsAdapter != null) {
+            for (MediaItem s : searchShortsAdapter.getItemsSnapshot()) {
+                if (!containsVideoId(shortsQueue, s.getVideoId())) {
+                    shortsQueue.add(s);
+                }
+            }
+        }
+        if (shortsQueue.isEmpty() && shelfAdapter != null) {
+            for (ShelfSection section : shelfAdapter.getShelvesSnapshot()) {
+                for (MediaItem m : section.getItems()) {
+                    boolean candidateShort = m.isShortForm()
+                            || navigationStack.getCurrent() == NavigationStack.Section.SHORTS
+                            || (section.getTitle() != null
+                            && section.getTitle().toLowerCase(Locale.ROOT).contains("short"));
+                    if (candidateShort && !containsVideoId(shortsQueue, m.getVideoId())) {
+                        shortsQueue.add(m);
+                    }
+                }
+            }
+        }
+        int found = -1;
+        for (int i = 0; i < shortsQueue.size(); i++) {
+            if (target.getVideoId().equals(shortsQueue.get(i).getVideoId())) {
+                found = i;
+                break;
+            }
+        }
+        if (found >= 0) {
+            shortsQueueIndex = found;
+        } else {
+            shortsQueue.add(0, target);
+            shortsQueueIndex = 0;
+        }
+        maybePrefetchMoreShorts();
+    }
+
+    private void stepShortsQueue(int delta) {
+        int nextIdx = shortsQueueIndex + delta;
+        if (nextIdx < 0 || nextIdx >= shortsQueue.size()) {
+            return;
+        }
+        shortsQueueIndex = nextIdx;
+        MediaItem next = shortsQueue.get(nextIdx);
+        isShortsSubscribed = false;
+        if (shortsPauseIndicator != null) {
+            shortsPauseIndicator.setVisibility(View.GONE);
+        }
+        if (btnShortsSubscribe != null) {
+            btnShortsSubscribe.setText(R.string.shorts_subscribe);
+        }
+        if (shortsLikeCount != null) {
+            shortsLikeCount.setText("");
+        }
+        bindShortsMetadata(next, null);
+        playMediaItemInternal(next, false, 0L, false);
+        if (shortsVideoFrame != null) {
+            shortsVideoFrame.post(shortsVideoFrame::requestFocus);
+        }
+        if (nextIdx >= shortsQueue.size() - 3) {
+            maybePrefetchMoreShorts();
+        }
+    }
+
+    private void maybePrefetchMoreShorts() {
+        Locale locale = Locale.getDefault();
+        executor.execute(() -> {
+            try {
+                List<MediaItem> more = innerTubeClient.search("#shorts", locale.getLanguage(), locale.getCountry());
+                mainHandler.post(() -> {
+                    for (MediaItem m : filterItems(more)) {
+                        if (m.getDurationSeconds() <= 120 && !containsVideoId(shortsQueue, m.getVideoId())) {
+                            shortsQueue.add(m);
+                        }
+                    }
+                });
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private void bindShortsMetadata(MediaItem item, @Nullable PlaybackInfo info) {
+        if (shortsPlayerContainer == null) {
+            return;
+        }
+        String title = info != null && info.getTitle() != null && !info.getTitle().isEmpty()
+                ? info.getTitle() : (item.getTitle() != null ? item.getTitle() : "");
+        String ch = info != null && info.getChannelName() != null && !info.getChannelName().isEmpty()
+                ? info.getChannelName() : (item.getChannelName() != null ? item.getChannelName() : "");
+        if (btnShortsTitle != null) {
+            btnShortsTitle.setText(title);
+        }
+        if (shortsChannelName != null) {
+            shortsChannelName.setText(ch);
+        }
+        if (shortsChannelAvatar != null) {
+            String avatarUrl = info != null && info.getChannelAvatarUrl() != null && !info.getChannelAvatarUrl().isEmpty()
+                    ? info.getChannelAvatarUrl() : item.getChannelAvatarUrl();
+            if (avatarUrl != null && !avatarUrl.isEmpty()) {
+                Glide.with(this).load(avatarUrl).circleCrop().into(shortsChannelAvatar);
+            } else {
+                shortsChannelAvatar.setImageResource(R.drawable.ic_account);
+            }
+        }
+        if (shortsLikeCount != null && info != null && info.getLikeCount() > 0) {
+            shortsLikeCount.setText(ReturnYouTubeDislikeClient.formatCompactCount(info.getLikeCount()));
+        }
     }
 
     private void playMediaItemInternal(MediaItem item, boolean initNewMix, long startPosMs, boolean songMode) {
@@ -1902,7 +2251,20 @@ public class MainActivity extends AppCompatActivity {
         miniPlayerView.setPlayer(null);
         playerController.clearCurrentPlayback();
         fullPlayerView.setPlayer(null);
-        fullPlayerView.setPlayer(playerController.getExoPlayer());
+        if (shortsPlayerView != null) {
+            shortsPlayerView.setPlayer(null);
+        }
+        if (isShortsPlayerActive && shortsPlayerView != null) {
+            shortsPlayerView.setPlayer(playerController.getExoPlayer());
+            if (shortsPlayerContainer != null) {
+                shortsPlayerContainer.setVisibility(View.VISIBLE);
+            }
+        } else {
+            fullPlayerView.setPlayer(playerController.getExoPlayer());
+            if (shortsPlayerContainer != null) {
+                shortsPlayerContainer.setVisibility(View.GONE);
+            }
+        }
         updatePlayerSplitLayout(false);
 
         playerOverlay.setVisibility(View.VISIBLE);
@@ -1912,13 +2274,19 @@ public class MainActivity extends AppCompatActivity {
         playerRightDrawer.setVisibility(View.GONE);
         screenOffOverlay.setVisibility(View.GONE);
         hasChaptersAvailable = false;
+        hasSubtitlesAvailable = false;
+        usedVrFallbackForCurrentVideo = false;
         refreshOsdLayout();
         updateVoteButtonsVisibilityAndTint();
         osdVideoTitle.setText(item.getTitle() != null ? item.getTitle() : "");
         osdChannelMeta.setText(item.getChannelName() != null ? item.getChannelName() : "");
         updateMusicStageVisuals(item);
         syncOverlayFocusContainment();
-        playerOverlay.requestFocus();
+        if (isShortsPlayerActive && shortsVideoFrame != null) {
+            shortsVideoFrame.requestFocus();
+        } else {
+            playerOverlay.requestFocus();
+        }
 
         final String targetVideoId = item.getVideoId();
         Locale locale = Locale.getDefault();
@@ -1956,11 +2324,14 @@ public class MainActivity extends AppCompatActivity {
         executor.execute(() -> {
             try {
                 PlaybackInfo info = extractorService.extractPlaybackInfo(targetVideoId);
+                List<SubtitleTrack> verifiedSubs = SubtitleCacheHelper.filterAndValidateAll(
+                        MainActivity.this, info.getSubtitles());
+                info.setSubtitles(verifiedSubs);
                 mainHandler.post(() -> {
                     if (currentPlayingMedia == null || !targetVideoId.equals(currentPlayingMedia.getVideoId())) {
                         return;
                     }
-                    if (!isMusicContext && info.isMusicContent()) {
+                    if (!isShortsPlayerActive && !isMusicContext && info.isMusicContent()) {
                         isMusicContext = true;
                         fetchLyricsAsync(targetVideoId, locale);
                         if (initNewMix && settings.isMusicModePromptEnabled()) {
@@ -1969,10 +2340,18 @@ public class MainActivity extends AppCompatActivity {
                     }
                     playerLoadingSpinner.setVisibility(View.GONE);
                     playerController.applySubtitleStyle(fullPlayerView, settings);
+                    if (shortsPlayerView != null) {
+                        playerController.applySubtitleStyle(shortsPlayerView, settings);
+                    }
                     SubtitleTrack channelSub = findChannelSubtitleTrack(info);
                     boolean started = playerController.play(
                             info, settings, null, null, channelSub, startPosMs, isMusicSongMode);
-                    if (playerController.getExoPlayer() != fullPlayerView.getPlayer()) {
+                    if (isShortsPlayerActive && shortsPlayerView != null) {
+                        if (playerController.getExoPlayer() != shortsPlayerView.getPlayer()) {
+                            shortsPlayerView.setPlayer(playerController.getExoPlayer());
+                        }
+                        bindShortsMetadata(item, info);
+                    } else if (playerController.getExoPlayer() != fullPlayerView.getPlayer()) {
                         fullPlayerView.setPlayer(playerController.getExoPlayer());
                     }
                     if (!started) {
@@ -1987,6 +2366,7 @@ public class MainActivity extends AppCompatActivity {
                     osdVideoTitle.setText(info.getTitle());
                     osdChannelMeta.setText(buildPlayerMeta(info));
                     hasChaptersAvailable = info.getChapters() != null && !info.getChapters().isEmpty();
+                    hasSubtitlesAvailable = !info.getSubtitles().isEmpty();
                     refreshOsdLayout();
                     sponsorBlockCoordinator.loadForVideo(targetVideoId, settings);
                     loadRydVotesAsync(targetVideoId, info);
@@ -2073,6 +2453,8 @@ public class MainActivity extends AppCompatActivity {
     private void closePlayerCompletely() {
         isMiniPlayerActive = false;
         isAsmrBlackMode = false;
+        boolean wasShorts = isShortsPlayerActive;
+        exitShortsPlayerState();
         miniPlayerContainer.setVisibility(View.GONE);
         railNowPlaying.setVisibility(View.GONE);
         miniPlayerView.setPlayer(null);
@@ -2083,7 +2465,14 @@ public class MainActivity extends AppCompatActivity {
         sponsorBlockCoordinator.clear();
         afrCoordinator.restoreOriginalMode();
         syncOverlayFocusContainment();
-        railHome.requestFocus();
+        if (wasShorts && browseContainer.getVisibility() == View.VISIBLE && shelvesRecyclerView != null) {
+            shelvesRecyclerView.requestFocus();
+        } else if (wasShorts && searchContainer.getVisibility() == View.VISIBLE && searchShortsRecycler != null
+                && searchShortsRecycler.getVisibility() == View.VISIBLE) {
+            focusFirstRecyclerItem(searchShortsRecycler);
+        } else {
+            restoreSectionRailFocus();
+        }
     }
 
     @Override
@@ -2116,6 +2505,49 @@ public class MainActivity extends AppCompatActivity {
                 if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
                     closeRightDrawer();
                     return true;
+                }
+                return super.dispatchKeyEvent(event);
+            }
+
+            if (isShortsPlayerActive) {
+                View shortsFocused = getCurrentFocus();
+                if (shortsFocused == null || !isDescendantOf(shortsFocused, shortsPlayerContainer)) {
+                    shortsVideoFrame.requestFocus();
+                    shortsFocused = shortsVideoFrame;
+                }
+                if (shortsFocused == shortsVideoFrame) {
+                    if (code == KeyEvent.KEYCODE_DPAD_CENTER
+                            || code == KeyEvent.KEYCODE_ENTER
+                            || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+                        toggleShortsPlayPause();
+                        return true;
+                    }
+                    if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
+                        stepShortsQueue(1);
+                        return true;
+                    }
+                    if (code == KeyEvent.KEYCODE_DPAD_UP) {
+                        stepShortsQueue(-1);
+                        return true;
+                    }
+                    if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                        btnShortsLike.requestFocus();
+                        return true;
+                    }
+                    if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
+                        closePlayerCompletely();
+                        return true;
+                    }
+                    return super.dispatchKeyEvent(event);
+                }
+                if (isDescendantOf(shortsFocused, shortsRightColumn) && code == KeyEvent.KEYCODE_DPAD_LEFT) {
+                    if (shortsFocused == btnShortsTitle
+                            || shortsFocused == btnShortsChannel
+                            || shortsFocused == btnShortsSubscribe
+                            || shortsFocused == btnShortsLike) {
+                        shortsVideoFrame.requestFocus();
+                        return true;
+                    }
                 }
                 return super.dispatchKeyEvent(event);
             }
@@ -2488,8 +2920,11 @@ public class MainActivity extends AppCompatActivity {
         int direction = keyCode == KeyEvent.KEYCODE_DPAD_DOWN ? View.FOCUS_DOWN : View.FOCUS_UP;
         View next = FocusFinder.getInstance().findNextFocus((ViewGroup) getWindow().getDecorView(), focused, direction);
         if (enclosing == chipsRecyclerView) {
-            if (keyCode == KeyEvent.KEYCODE_DPAD_UP && next != null && isDescendantOf(next, btnTopBrowseSearch)) {
-                return false;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                if (btnTopBrowseSearch != null && btnTopBrowseSearch.getVisibility() == View.VISIBLE) {
+                    btnTopBrowseSearch.requestFocus();
+                }
+                return true;
             }
             return keyCode == KeyEvent.KEYCODE_DPAD_DOWN && isDescendantOf(next, navRail);
         }
@@ -2812,6 +3247,10 @@ public class MainActivity extends AppCompatActivity {
         if (info == null) {
             return;
         }
+        if (info.getSubtitles() == null || info.getSubtitles().isEmpty()) {
+            Toast.makeText(this, R.string.shorts_no_captions, Toast.LENGTH_SHORT).show();
+            return;
+        }
         activeDrawerMode = DrawerMode.CAPTIONS;
         drawerTitle.setText(R.string.drawer_captions_title);
         drawerStatsScroll.setVisibility(View.GONE);
@@ -2909,6 +3348,10 @@ public class MainActivity extends AppCompatActivity {
         drawerOptionsRecycler.setVisibility(View.VISIBLE);
 
         List<DrawerOptionAdapter.OptionItem> options = new ArrayList<>();
+        options.add(new DrawerOptionAdapter.OptionItem(getString(R.string.drawer_quality_title), false, "tool_quality"));
+        if (hasSubtitlesAvailable) {
+            options.add(new DrawerOptionAdapter.OptionItem(getString(R.string.drawer_captions_title), false, "tool_captions"));
+        }
         options.add(new DrawerOptionAdapter.OptionItem(getString(R.string.drawer_audio_lang_title), false, "tool_audio"));
         options.add(new DrawerOptionAdapter.OptionItem(getString(R.string.drawer_speed_title), false, "tool_speed"));
         options.add(new DrawerOptionAdapter.OptionItem(getString(R.string.drawer_sleep_title), false, "tool_sleep"));
@@ -3007,6 +3450,16 @@ public class MainActivity extends AppCompatActivity {
         playerRightDrawer.setVisibility(View.GONE);
         updatePlayerSplitLayout(false);
         syncOverlayFocusContainment();
+        if (isShortsPlayerActive) {
+            if (closingMode == DrawerMode.COMMENTS && btnShortsComments != null) {
+                btnShortsComments.requestFocus();
+            } else if (closingMode == DrawerMode.DESCRIPTION && btnShortsTitle != null) {
+                btnShortsTitle.requestFocus();
+            } else if (shortsVideoFrame != null) {
+                shortsVideoFrame.requestFocus();
+            }
+            return;
+        }
         if ((closingMode == DrawerMode.COMMENTS || closingMode == DrawerMode.DESCRIPTION)
                 && osdContainer.getVisibility() != View.VISIBLE) {
             showOsd();
@@ -3026,6 +3479,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void updatePlayerSplitLayout(boolean splitLeft) {
+        if (isShortsPlayerActive && shortsPlayerContainer != null) {
+            shortsPlayerContainer.setPadding(0, 0, splitLeft ? dpToPx(380) : 0, 0);
+            return;
+        }
         if (fullPlayerView == null) {
             return;
         }
@@ -3085,7 +3542,26 @@ public class MainActivity extends AppCompatActivity {
                         chKey, track != null, track != null ? track.getLanguageCode() : "");
                 settingsRepository.save(settings);
             }
-            playerController.switchSubtitle(track, settings);
+            if (track == null) {
+                playerController.switchSubtitle(null, settings);
+            } else if (track.getCachedLocalUri() != null && !track.getCachedLocalUri().isEmpty()) {
+                playerController.switchSubtitle(track, settings);
+            } else {
+                String vid = currentPlayingMedia != null ? currentPlayingMedia.getVideoId() : "";
+                executor.execute(() -> {
+                    boolean valid = SubtitleCacheHelper.validateAndCache(MainActivity.this, track);
+                    mainHandler.post(() -> {
+                        if (currentPlayingMedia == null || !vid.equals(currentPlayingMedia.getVideoId())) {
+                            return;
+                        }
+                        if (valid) {
+                            playerController.switchSubtitle(track, settings);
+                        } else {
+                            Toast.makeText(MainActivity.this, R.string.subtitle_fallback_toast, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                });
+            }
         } else if (activeDrawerMode == DrawerMode.CHAPTERS && item.payload instanceof VideoChapter) {
             playerController.seekToMs(((VideoChapter) item.payload).getStartMs());
         } else if (activeDrawerMode == DrawerMode.SAVE_PLAYLIST) {
@@ -3114,7 +3590,13 @@ public class MainActivity extends AppCompatActivity {
         } else if (activeDrawerMode == DrawerMode.MEDIA_MODE && item.payload instanceof String) {
             applyMediaModeChoice((String) item.payload);
         } else if (activeDrawerMode == DrawerMode.MORE_TOOLS) {
-            if ("tool_audio".equals(item.payload)) {
+            if ("tool_quality".equals(item.payload)) {
+                openQualityDrawer();
+                return;
+            } else if ("tool_captions".equals(item.payload)) {
+                openCaptionsDrawer();
+                return;
+            } else if ("tool_audio".equals(item.payload)) {
                 openAudioTrackDrawer();
                 return;
             } else if ("tool_speed".equals(item.payload)) {
@@ -3523,6 +4005,10 @@ public class MainActivity extends AppCompatActivity {
             pillDislike.setColorFilter(disliked
                     ? activeBlue : ContextCompat.getColor(this, R.color.yt_text_primary));
         }
+        if (btnShortsLike != null && !btnShortsLike.isFocused()) {
+            btnShortsLike.setColorFilter(liked
+                    ? activeBlue : ContextCompat.getColor(this, R.color.yt_text_primary));
+        }
     }
 
     private void openSavePlaylistDrawer() {
@@ -3912,6 +4398,9 @@ public class MainActivity extends AppCompatActivity {
                         ReturnYouTubeDislikeClient.formatCompactCount(stats.getLikes()),
                         ReturnYouTubeDislikeClient.formatCompactCount(stats.getDislikes()));
                 osdChannelMeta.setText(base.isEmpty() ? votes : (base + " · " + votes));
+                if (isShortsPlayerActive && shortsLikeCount != null && stats.getLikes() > 0) {
+                    shortsLikeCount.setText(ReturnYouTubeDislikeClient.formatCompactCount(stats.getLikes()));
+                }
             });
         });
     }
@@ -4202,6 +4691,7 @@ public class MainActivity extends AppCompatActivity {
         state.isMusicContext = isMusicContext;
         state.hasLyrics = hasLyricsAvailable;
         state.hasChapters = hasChaptersAvailable;
+        state.hasSubtitles = hasSubtitlesAvailable;
         osdLayoutCoordinator.applyLayout(settings, state);
     }
 

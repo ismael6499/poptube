@@ -27,6 +27,7 @@ public class OsdLayoutCoordinator {
         public boolean isMusicContext;
         public boolean hasLyrics;
         public boolean hasChapters;
+        public boolean hasSubtitles;
     }
 
     private final Context context;
@@ -117,6 +118,8 @@ public class OsdLayoutCoordinator {
                 return state.signedIn;
             case "chapters":
                 return state.hasChapters;
+            case "captions":
+                return state.hasSubtitles;
             case "media_mode":
                 return state.isMusicContext || state.hasLyrics;
             default:

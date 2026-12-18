@@ -46,6 +46,10 @@ public class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.ShelfViewHol
         notifyDataSetChanged();
     }
 
+    public List<ShelfSection> getShelvesSnapshot() {
+        return new ArrayList<>(shelves);
+    }
+
     @NonNull
     @Override
     public ShelfViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
