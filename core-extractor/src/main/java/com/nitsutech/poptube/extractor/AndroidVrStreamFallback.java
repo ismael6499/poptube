@@ -28,8 +28,8 @@ import okhttp3.ResponseBody;
  */
 final class AndroidVrStreamFallback {
 
-    private static final String PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
-    private static final String NEXT_URL = "https://www.youtube.com/youtubei/v1/next?prettyPrint=false";
+    private static final String PLAYER_URL = "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false";
+    private static final String NEXT_URL = "https://youtubei.googleapis.com/youtubei/v1/next?prettyPrint=false";
     private static final String VR_USER_AGENT =
             "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
     private static final String IOS_USER_AGENT =
@@ -45,9 +45,11 @@ final class AndroidVrStreamFallback {
     }
 
     private final Gson gson = new Gson();
+    private volatile String cachedVisitorData = "";
 
     PlaybackInfo fetchPlaybackInfo(String videoId) throws IOException {
         OkHttpClient client = PopTubeDownloader.getInstance().getHttpClient();
+        ensureVisitorData(client);
         IOException lastError = null;
         for (FallbackProfile profile : FallbackProfile.values()) {
             try {
@@ -273,13 +275,43 @@ final class AndroidVrStreamFallback {
         }
     }
 
+    private void ensureVisitorData(OkHttpClient client) {
+        if (!cachedVisitorData.isEmpty()) {
+            return;
+        }
+        try {
+            JsonObject c = new JsonObject();
+            c.addProperty("clientName", "ANDROID_VR");
+            c.addProperty("clientVersion", "1.60.19");
+            c.addProperty("hl", "en");
+            c.addProperty("gl", "US");
+            JsonObject ctx = new JsonObject();
+            ctx.add("client", c);
+            JsonObject body = new JsonObject();
+            body.add("context", ctx);
+            String res = postJson(client, "https://youtubei.googleapis.com/youtubei/v1/visitor_id?prettyPrint=false",
+                    gson.toJson(body), VR_USER_AGENT);
+            JsonObject root = gson.fromJson(res, JsonObject.class);
+            if (root != null && root.has("responseContext") && root.get("responseContext").isJsonObject()) {
+                String vd = readString(root.getAsJsonObject("responseContext"), "visitorData");
+                if (!vd.isEmpty()) {
+                    cachedVisitorData = vd;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     private String postJson(OkHttpClient client, String url, String bodyJson, String userAgent) throws IOException {
-        Request request = new Request.Builder()
+        Request.Builder builder = new Request.Builder()
                 .url(url)
                 .post(RequestBody.create(bodyJson, JSON_TYPE))
                 .header("Content-Type", "application/json")
-                .header("User-Agent", userAgent)
-                .build();
+                .header("User-Agent", userAgent);
+        if (!cachedVisitorData.isEmpty()) {
+            builder.header("X-Goog-Visitor-Id", cachedVisitorData);
+        }
+        Request request = builder.build();
         try (Response response = client.newCall(request).execute()) {
             ResponseBody body = response.body();
             if (!response.isSuccessful() || body == null) {
@@ -348,6 +380,9 @@ final class AndroidVrStreamFallback {
         }
         client.addProperty("hl", "en");
         client.addProperty("gl", "US");
+        if (!cachedVisitorData.isEmpty()) {
+            client.addProperty("visitorData", cachedVisitorData);
+        }
 
         JsonObject context = new JsonObject();
         context.add("client", client);
@@ -369,6 +404,9 @@ final class AndroidVrStreamFallback {
         client.addProperty("clientVersion", "2.20260101.00.00");
         client.addProperty("hl", "en");
         client.addProperty("gl", "US");
+        if (!cachedVisitorData.isEmpty()) {
+            client.addProperty("visitorData", cachedVisitorData);
+        }
 
         JsonObject context = new JsonObject();
         context.add("client", client);

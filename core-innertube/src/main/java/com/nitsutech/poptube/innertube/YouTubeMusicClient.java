@@ -44,7 +44,7 @@ public class YouTubeMusicClient {
     private static final String MUSIC_BROWSE_URL = "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false";
     private static final String MUSIC_NEXT_URL = "https://music.youtube.com/youtubei/v1/next?prettyPrint=false";
     private static final String MUSIC_SEARCH_URL = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false";
-    private static final String WEB_NEXT_URL = "https://www.youtube.com/youtubei/v1/next?prettyPrint=false";
+    private static final String WEB_NEXT_URL = "https://youtubei.googleapis.com/youtubei/v1/next?prettyPrint=false";
 
     public static final String MOOD_ALL = "";
     public static final String MOOD_ENERGIZE = "mood_energize";

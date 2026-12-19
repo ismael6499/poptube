@@ -12,13 +12,21 @@ public class PlayerSettingsLayoutTest {
     public void defaultLayoutHasFullUsefulButtonSetWithoutHidingAny() {
         PlayerSettings settings = new PlayerSettings();
         assertTrue(settings.getOsdLeftButtons().contains("media_mode"));
+        assertTrue(settings.getOsdLeftButtons().contains("subscribe"));
         assertTrue(settings.getOsdLeftButtons().contains("description"));
         assertTrue(settings.getOsdLeftButtons().contains("audio_lang"));
-        assertTrue(settings.getOsdRightButtons().contains("speed"));
-        assertTrue(settings.getOsdRightButtons().contains("sleep"));
-        assertTrue(settings.getOsdRightButtons().contains("screen_off"));
-        assertTrue(settings.getOsdRightButtons().contains("stats"));
-        assertTrue(settings.getOsdHiddenButtons().isEmpty());
+        assertTrue(settings.getOsdRightButtons().contains("like"));
+        assertTrue(settings.getOsdRightButtons().contains("comments"));
+        assertTrue(settings.getOsdRightButtons().contains("quality"));
+        assertTrue(settings.getOsdRightButtons().contains("autoplay"));
+        assertTrue(settings.getOsdRightButtons().contains("more"));
+        assertFalse(settings.isAutoplayEnabledForSource(PlayerSettings.AUTOPLAY_SRC_ROW));
+        assertTrue(settings.isAutoplayEnabledForSource(PlayerSettings.AUTOPLAY_SRC_MUSIC));
+        assertTrue(settings.isAutoplayEnabledForSource(PlayerSettings.AUTOPLAY_SRC_ROW_MIX));
+        assertTrue(settings.getOsdHiddenButtons().contains("speed"));
+        assertTrue(settings.getOsdHiddenButtons().contains("sleep"));
+        assertTrue(settings.getOsdHiddenButtons().contains("screen_off"));
+        assertTrue(settings.getOsdHiddenButtons().contains("stats"));
     }
 
     @Test

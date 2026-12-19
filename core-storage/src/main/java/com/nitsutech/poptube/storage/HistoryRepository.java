@@ -53,35 +53,19 @@ public class HistoryRepository {
 
     public HistoryRepository(@NonNull Context context) {
         this.prefs = context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (this.prefs.contains(KEY_WATCH_HISTORY)) {
+            this.prefs.edit().remove(KEY_WATCH_HISTORY).apply();
+        }
         warmProgressCache();
     }
 
     @NonNull
     public List<MediaItem> getWatchHistory() {
-        String json = prefs.getString(KEY_WATCH_HISTORY, null);
-        if (json == null || json.isEmpty()) {
-            return new ArrayList<>();
-        }
-        try {
-            Type listType = new TypeToken<List<MediaItem>>() {}.getType();
-            List<MediaItem> items = gson.fromJson(json, listType);
-            return items != null ? items : new ArrayList<>();
-        } catch (Exception ignored) {
-            return new ArrayList<>();
-        }
+        return new ArrayList<>();
     }
 
     public void recordWatch(@NonNull MediaItem item) {
-        if (item.getVideoId() == null || item.getVideoId().isEmpty()) {
-            return;
-        }
-        List<MediaItem> current = getWatchHistory();
-        current.removeIf(existing -> item.getVideoId().equals(existing.getVideoId()));
-        current.add(0, item);
-        if (current.size() > MAX_WATCH_HISTORY) {
-            current = new ArrayList<>(current.subList(0, MAX_WATCH_HISTORY));
-        }
-        prefs.edit().putString(KEY_WATCH_HISTORY, gson.toJson(current)).apply();
+        // Watch history is synced exclusively from the signed-in YouTube account.
     }
 
     @NonNull

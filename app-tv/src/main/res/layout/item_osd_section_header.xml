@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.nitsutech.poptube.ui.view.StrokedTextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/osdRelatedHeader"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="36dp"
+    android:paddingTop="12dp"
+    android:paddingEnd="36dp"
+    android:paddingBottom="6dp"
+    android:text="@string/osd_shelf_related"
+    android:textColor="@color/yt_text_primary"
+    android:textSize="20sp"
+    android:textStyle="bold" />

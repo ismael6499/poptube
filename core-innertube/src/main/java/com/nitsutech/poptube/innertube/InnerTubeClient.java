@@ -48,11 +48,13 @@ public class InnerTubeClient {
     public static final String CHIP_TECH = "chip_tech";
     public static final String CHIP_SPORTS = "chip_sports";
 
-    private static final String BROWSE_URL = "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false";
-    private static final String SEARCH_URL = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false";
-    private static final String NEXT_URL = "https://www.youtube.com/youtubei/v1/next?prettyPrint=false";
-    private static final String PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
-    private static final String VISITOR_ID_URL = "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false";
+    private static final String BROWSE_URL = "https://youtubei.googleapis.com/youtubei/v1/browse?prettyPrint=false";
+    private static final String SEARCH_URL = "https://youtubei.googleapis.com/youtubei/v1/search?prettyPrint=false";
+    private static final String NEXT_URL = "https://youtubei.googleapis.com/youtubei/v1/next?prettyPrint=false";
+    private static final String PLAYER_URL = "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false";
+    private static final String VISITOR_ID_URL = "https://youtubei.googleapis.com/youtubei/v1/visitor_id?prettyPrint=false";
+    private static final String INNERTUBE_API_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8";
+    private static final String COBALT_USER_AGENT = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)";
     private static final String SUGGEST_URL = "https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&q=";
     private static final String LIVE_HUB_BROWSE_ID = "UC4R8DWoMoI7CAwX8_LjQHig";
     private static final String SEARCH_PARAMS_PLAYLISTS = "EgIQAw==";
@@ -79,10 +81,11 @@ public class InnerTubeClient {
 
     public InnerTubeClient() {
         Dispatcher dispatcher = new Dispatcher();
-        dispatcher.setMaxRequests(64);
-        dispatcher.setMaxRequestsPerHost(24);
+        dispatcher.setMaxRequests(12);
+        dispatcher.setMaxRequestsPerHost(4);
         this.httpClient = new OkHttpClient.Builder()
                 .dispatcher(dispatcher)
+                .protocols(Arrays.asList(okhttp3.Protocol.HTTP_1_1))
                 .connectTimeout(8, TimeUnit.SECONDS)
                 .readTimeout(10, TimeUnit.SECONDS)
                 .build();
@@ -438,7 +441,6 @@ public class InnerTubeClient {
         result.setShelves(shelves);
         return result;
     }
-
     public HomeFeedResult fetchAccountLibrary(
             String accessToken,
             String languageCode,
@@ -449,12 +451,7 @@ public class InnerTubeClient {
             return result;
         }
         CompletableFuture<ShelfSection> fHistory = CompletableFuture.supplyAsync(() -> {
-            String histPlaylist = fetchChannelWatchHistoryPlaylistId(accessToken);
-            if (histPlaylist.isEmpty()) {
-                return null;
-            }
-            List<MediaItem> items = fetchPlaylistVideos(accessToken, histPlaylist, 25);
-            return items.isEmpty() ? null : new ShelfSection("Watch History", items);
+            return fetchWatchHistoryShelf(accessToken, languageCode, countryCode);
         }, PARALLEL_POOL);
         CompletableFuture<ShelfSection> fLiked = CompletableFuture.supplyAsync(() -> {
             List<MediaItem> items = fetchLikedVideos(accessToken, 25);
@@ -493,6 +490,48 @@ public class InnerTubeClient {
         shelves.addAll(fPlaylists.join());
         result.setShelves(shelves);
         return result;
+    }
+
+    public ShelfSection fetchWatchHistoryShelf(String accessToken, String languageCode, String countryCode) {
+        if (accessToken == null || accessToken.isEmpty()) {
+            return null;
+        }
+        List<MediaItem> collected = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        try {
+            JsonObject tvPayload = buildTvContextPayload(languageCode, countryCode);
+            tvPayload.addProperty("browseId", "FEhistory");
+            String tvJson = postJson(BROWSE_URL, gson.toJson(tvPayload), accessToken);
+            HomeFeedResult tvParsed = parser.parseBrowseResponse(tvJson);
+            for (ShelfSection s : tvParsed.getShelves()) {
+                if (s.getItems() == null) {
+                    continue;
+                }
+                for (MediaItem m : s.getItems()) {
+                    if (m != null && m.getVideoId() != null && seen.add(m.getVideoId())) {
+                        collected.add(m);
+                    }
+                }
+            }
+            if (collected.isEmpty()) {
+                JsonObject webPayload = buildWebContextPayload(languageCode, countryCode);
+                webPayload.addProperty("browseId", "FEhistory");
+                String webJson = postJson(BROWSE_URL, gson.toJson(webPayload), accessToken);
+                HomeFeedResult webParsed = parser.parseBrowseResponse(webJson);
+                for (ShelfSection s : webParsed.getShelves()) {
+                    if (s.getItems() == null) {
+                        continue;
+                    }
+                    for (MediaItem m : s.getItems()) {
+                        if (m != null && m.getVideoId() != null && seen.add(m.getVideoId())) {
+                            collected.add(m);
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return collected.isEmpty() ? null : new ShelfSection("Watch History", collected);
     }
 
     public List<PlaylistSummary> fetchUserPlaylists(String accessToken) {
@@ -756,8 +795,8 @@ public class InnerTubeClient {
             }
         }
 
-        // Seed additional /next recommenders from Liked videos in parallel
-        for (int i = 0; i < likedSignals.size() && seeds.size() < 9; i++) {
+        // Seed additional /next recommenders from Liked videos in parallel (capped to avoid WAF bursts)
+        for (int i = 0; i < likedSignals.size() && seeds.size() < 3; i++) {
             String lid = likedSignals.get((i + Math.abs(refreshSeed)) % likedSignals.size()).item.getVideoId();
             if (lid != null && !lid.isEmpty() && seedSet.add(lid)) {
                 seeds.add(lid);
@@ -919,7 +958,7 @@ public class InnerTubeClient {
             String title = musicCluster != null ? musicCluster.shelfTitle : "Music";
             List<List<MediaItem>> mLists = new ArrayList<>();
             List<CompletableFuture<List<MediaItem>>> mf = new ArrayList<>();
-            for (int i = 0; i < Math.min(2, seedsForMusic.size()); i++) {
+            for (int i = 0; i < Math.min(1, seedsForMusic.size()); i++) {
                 String sid = seedsForMusic.get((i + Math.abs(refreshSeed)) % seedsForMusic.size()).getVideoId();
                 mf.add(CompletableFuture.supplyAsync(
                         () -> fetchRelatedNextItems(sid, languageCode, countryCode), PARALLEL_POOL));
@@ -1461,7 +1500,7 @@ public class InnerTubeClient {
         try {
             JsonObject payload = buildWebContextPayload(languageCode, countryCode);
             payload.addProperty("videoId", videoId);
-            String json = postJson(NEXT_URL, gson.toJson(payload), null);
+            String json = postJson(NEXT_URL, gson.toJson(payload), null, false);
             return parser.parseSearchResponse(json);
         } catch (Exception e) {
             return new ArrayList<>();
@@ -2039,7 +2078,6 @@ public class InnerTubeClient {
         result.setShelves(shelves);
         return result;
     }
-
     public List<MediaItem> fetchPlaylistVideosWithFallback(
             String accessToken,
             String playlistId,
@@ -2374,6 +2412,9 @@ public class InnerTubeClient {
         try (Response response = httpClient.newCall(builder.build()).execute()) {
             ResponseBody responseBody = response.body();
             if (!response.isSuccessful() || responseBody == null) {
+                if (response.code() == 403) {
+                    httpClient.connectionPool().evictAll();
+                }
                 return "";
             }
             return responseBody.string();
@@ -2437,23 +2478,168 @@ public class InnerTubeClient {
         }
     }
 
+    public boolean isChannelSubscribed(String accessToken, String channelId) {
+        return fetchSubscriptionResourceId(accessToken, channelId) != null;
+    }
+
+    public boolean setChannelSubscribed(String accessToken, String channelId, boolean subscribe) {
+        if (accessToken == null || accessToken.isEmpty() || channelId == null || channelId.isEmpty()) {
+            return false;
+        }
+        if (subscribe) {
+            JsonObject resourceId = new JsonObject();
+            resourceId.addProperty("kind", "youtube#channel");
+            resourceId.addProperty("channelId", channelId);
+            JsonObject snippet = new JsonObject();
+            snippet.add("resourceId", resourceId);
+            JsonObject body = new JsonObject();
+            body.add("snippet", snippet);
+
+            Request request = new Request.Builder()
+                    .url("https://www.googleapis.com/youtube/v3/subscriptions?part=snippet")
+                    .post(RequestBody.create(gson.toJson(body), JSON_MEDIA_TYPE))
+                    .header("Authorization", "Bearer " + accessToken)
+                    .build();
+            try (Response response = httpClient.newCall(request).execute()) {
+                if (response.isSuccessful()) {
+                    synchronized (accountSignalLock) {
+                        cachedSubs = new ArrayList<>();
+                        cachedSubsTimestampMs = 0L;
+                    }
+                    return true;
+                }
+                return false;
+            } catch (Exception e) {
+                return false;
+            }
+        } else {
+            String subId = fetchSubscriptionResourceId(accessToken, channelId);
+            if (subId == null || subId.isEmpty()) {
+                return false;
+            }
+            Request request = new Request.Builder()
+                    .url("https://www.googleapis.com/youtube/v3/subscriptions?id=" + subId)
+                    .delete()
+                    .header("Authorization", "Bearer " + accessToken)
+                    .build();
+            try (Response response = httpClient.newCall(request).execute()) {
+                if (response.isSuccessful()) {
+                    synchronized (accountSignalLock) {
+                        cachedSubs = new ArrayList<>();
+                        cachedSubsTimestampMs = 0L;
+                    }
+                    return true;
+                }
+                return false;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+    }
+
+    private String fetchSubscriptionResourceId(String accessToken, String channelId) {
+        if (accessToken == null || accessToken.isEmpty() || channelId == null || channelId.isEmpty()) {
+            return null;
+        }
+        String url = "https://www.googleapis.com/youtube/v3/subscriptions?part=id&mine=true&forChannelId=" + channelId;
+        Request request = new Request.Builder()
+                .url(url)
+                .get()
+                .header("Authorization", "Bearer " + accessToken)
+                .build();
+        try (Response response = httpClient.newCall(request).execute()) {
+            if (!response.isSuccessful() || response.body() == null) {
+                return null;
+            }
+            JsonObject root = gson.fromJson(response.body().string(), JsonObject.class);
+            if (root == null || !root.has("items") || !root.get("items").isJsonArray()) {
+                return null;
+            }
+            JsonArray items = root.getAsJsonArray("items");
+            if (items.size() == 0 || !items.get(0).isJsonObject()) {
+                return null;
+            }
+            JsonObject first = items.get(0).getAsJsonObject();
+            return first.has("id") ? first.get("id").getAsString() : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     public List<VideoComment> fetchVideoComments(String videoId, String languageCode, String countryCode) {
         List<VideoComment> comments = new ArrayList<>();
         try {
-            JsonObject nextPayload = buildWebContextPayload(languageCode, countryCode);
+            JsonObject nextPayload = buildCleanWebContextPayload(languageCode, countryCode);
             nextPayload.addProperty("videoId", videoId);
-            String nextJson = postJson(NEXT_URL, gson.toJson(nextPayload), null);
+            String nextJson = postJson(NEXT_URL, gson.toJson(nextPayload), null, false);
             String token = findCommentsContinuation(nextJson);
             if (token.isEmpty()) {
                 return comments;
             }
-            JsonObject contPayload = buildWebContextPayload(languageCode, countryCode);
+            JsonObject contPayload = buildCleanWebContextPayload(languageCode, countryCode);
             contPayload.addProperty("continuation", token);
-            String commentsJson = postJson(NEXT_URL, gson.toJson(contPayload), null);
+            String commentsJson = postJson(NEXT_URL, gson.toJson(contPayload), null, false);
+            if (commentsJson.isEmpty()) {
+                JsonObject tvCont = buildTvContextPayload(languageCode, countryCode);
+                tvCont.addProperty("continuation", token);
+                commentsJson = postJson(NEXT_URL, gson.toJson(tvCont), null, false);
+            }
             parseCommentThreads(commentsJson, comments);
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            e.printStackTrace();
         }
         return comments;
+    }
+
+    public List<VideoComment> fetchCommentReplies(String repliesToken, String languageCode, String countryCode) {
+        List<VideoComment> replies = new ArrayList<>();
+        if (repliesToken == null || repliesToken.isEmpty()) {
+            return replies;
+        }
+        try {
+            JsonObject contPayload = buildCleanWebContextPayload(languageCode, countryCode);
+            contPayload.addProperty("continuation", repliesToken);
+            String repliesJson = postJson(NEXT_URL, gson.toJson(contPayload), null, false);
+            if (repliesJson.isEmpty()) {
+                JsonObject tvCont = buildTvContextPayload(languageCode, countryCode);
+                tvCont.addProperty("continuation", repliesToken);
+                repliesJson = postJson(NEXT_URL, gson.toJson(tvCont), null, false);
+            }
+            parseCommentThreads(repliesJson, replies);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return replies;
+    }
+
+    public boolean performCommentAction(String accessToken, String actionParams, String languageCode, String countryCode) {
+        if (accessToken == null || accessToken.isEmpty() || actionParams == null || actionParams.isEmpty()) {
+            return false;
+        }
+        try {
+            JsonObject payload = buildCleanWebContextPayload(languageCode, countryCode);
+            JsonArray actions = new JsonArray();
+            actions.add(actionParams);
+            payload.add("actions", actions);
+            String res = postJson("https://youtubei.googleapis.com/youtubei/v1/comment/perform_comment_action",
+                    gson.toJson(payload), accessToken);
+            return res != null && !res.isEmpty() && !res.contains("\"error\"");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private JsonObject buildCleanWebContextPayload(String languageCode, String countryCode) {
+        JsonObject client = new JsonObject();
+        client.addProperty("clientName", "WEB");
+        client.addProperty("clientVersion", "2.20260101.00.00");
+        client.addProperty("hl", languageCode != null && !languageCode.isEmpty() ? languageCode : "en");
+        client.addProperty("gl", countryCode != null && !countryCode.isEmpty() ? countryCode : "US");
+        JsonObject context = new JsonObject();
+        context.add("client", client);
+        JsonObject payload = new JsonObject();
+        payload.add("context", context);
+        return payload;
     }
 
     String findCommentsContinuation(String json) {
@@ -2578,10 +2764,51 @@ public class InnerTubeClient {
         if (root == null) {
             return;
         }
-        collectCommentsRecursive(root, out);
+        Map<String, String> keyToRepliesToken = new LinkedHashMap<>();
+        collectReplyTokensRecursive(root, keyToRepliesToken);
+        collectCommentsRecursive(root, out, keyToRepliesToken);
     }
 
-    private void collectCommentsRecursive(JsonElement node, List<VideoComment> out) {
+    private void collectReplyTokensRecursive(JsonElement node, Map<String, String> keyToRepliesToken) {
+        if (node == null || node.isJsonNull()) {
+            return;
+        }
+        if (node.isJsonObject()) {
+            JsonObject obj = node.getAsJsonObject();
+            if (obj.has("commentThreadRenderer") && obj.get("commentThreadRenderer").isJsonObject()) {
+                JsonObject ctr = obj.getAsJsonObject("commentThreadRenderer");
+                String commentKey = "";
+                if (ctr.has("commentViewModel") && ctr.get("commentViewModel").isJsonObject()) {
+                    JsonObject cvmWrap = ctr.getAsJsonObject("commentViewModel");
+                    if (cvmWrap.has("commentViewModel") && cvmWrap.get("commentViewModel").isJsonObject()) {
+                        JsonObject cvm = cvmWrap.getAsJsonObject("commentViewModel");
+                        if (cvm.has("commentKey")) {
+                            commentKey = cvm.get("commentKey").getAsString();
+                        }
+                    }
+                }
+                if (!commentKey.isEmpty() && ctr.has("replies") && ctr.get("replies").isJsonObject()) {
+                    String rTok = extractContinuationTokenRecursive(ctr.get("replies"));
+                    if (!rTok.isEmpty()) {
+                        keyToRepliesToken.put(commentKey, rTok);
+                    }
+                }
+            }
+            for (String key : obj.keySet()) {
+                collectReplyTokensRecursive(obj.get(key), keyToRepliesToken);
+            }
+        } else if (node.isJsonArray()) {
+            for (JsonElement el : node.getAsJsonArray()) {
+                collectReplyTokensRecursive(el, keyToRepliesToken);
+            }
+        }
+    }
+
+    private void collectCommentsRecursive(
+            JsonElement node,
+            List<VideoComment> out,
+            Map<String, String> keyToRepliesToken
+    ) {
         if (node == null || node.isJsonNull() || out.size() >= 40) {
             return;
         }
@@ -2589,24 +2816,49 @@ public class InnerTubeClient {
             JsonObject obj = node.getAsJsonObject();
             if (obj.has("commentEntityPayload")) {
                 JsonObject payload = obj.getAsJsonObject("commentEntityPayload");
-                JsonObject props = payload.getAsJsonObject("properties");
-                JsonObject author = payload.getAsJsonObject("author");
-                JsonObject toolbar = payload.getAsJsonObject("toolbar");
+                String entityKey = payload.has("key") && !payload.get("key").isJsonNull()
+                        ? payload.get("key").getAsString() : "";
+                JsonObject props = payload.has("properties") && payload.get("properties").isJsonObject()
+                        ? payload.getAsJsonObject("properties") : null;
+                JsonObject author = payload.has("author") && payload.get("author").isJsonObject()
+                        ? payload.getAsJsonObject("author") : null;
+                JsonObject toolbar = payload.has("toolbar") && payload.get("toolbar").isJsonObject()
+                        ? payload.getAsJsonObject("toolbar") : null;
                 if (props != null) {
+                    String commentId = props.has("commentId") && !props.get("commentId").isJsonNull()
+                            ? props.get("commentId").getAsString() : "";
                     String text = "";
+                    List<String> gifUrls = new ArrayList<>();
                     if (props.has("content") && props.get("content").isJsonObject()) {
                         JsonObject contentObj = props.getAsJsonObject("content");
-                        if (contentObj.has("content")) {
+                        if (contentObj.has("content") && !contentObj.get("content").isJsonNull()) {
                             text = contentObj.get("content").getAsString();
                         }
+                        if (contentObj.has("attachmentRuns") && contentObj.get("attachmentRuns").isJsonArray()) {
+                            collectGifUrlsFromAttachmentRuns(contentObj.getAsJsonArray("attachmentRuns"), gifUrls);
+                        }
                     }
-                    String published = props.has("publishedTime") ? props.get("publishedTime").getAsString() : "";
-                    String authorName = author != null && author.has("displayName")
+                    String published = props.has("publishedTime") && !props.get("publishedTime").isJsonNull()
+                            ? props.get("publishedTime").getAsString() : "";
+                    String authorName = author != null && author.has("displayName") && !author.get("displayName").isJsonNull()
                             ? author.get("displayName").getAsString() : "";
-                    String likes = toolbar != null && toolbar.has("likeCountNotliked")
+                    String avatarUrl = author != null && author.has("avatarThumbnailUrl") && !author.get("avatarThumbnailUrl").isJsonNull()
+                            ? author.get("avatarThumbnailUrl").getAsString() : "";
+                    String likes = toolbar != null && toolbar.has("likeCountNotliked") && !toolbar.get("likeCountNotliked").isJsonNull()
                             ? toolbar.get("likeCountNotliked").getAsString() : "";
-                    if (!text.isEmpty()) {
-                        out.add(new VideoComment(authorName, published, text, likes));
+                    String replyCount = toolbar != null && toolbar.has("replyCount") && !toolbar.get("replyCount").isJsonNull()
+                            ? toolbar.get("replyCount").getAsString() : "";
+                    if (!text.isEmpty() || !gifUrls.isEmpty()) {
+                        VideoComment vc = new VideoComment(authorName, published, text, likes);
+                        vc.setCommentId(commentId);
+                        vc.setAuthorAvatarUrl(avatarUrl);
+                        vc.setReplyCountText(replyCount);
+                        vc.setGifUrls(gifUrls);
+                        String rTok = keyToRepliesToken.get(entityKey);
+                        if (rTok != null && !rTok.isEmpty()) {
+                            vc.setRepliesToken(rTok);
+                        }
+                        out.add(vc);
                     }
                 }
                 return;
@@ -2617,19 +2869,71 @@ public class InnerTubeClient {
                 String published = readLegacyText(cr.get("publishedTimeText"));
                 String text = readLegacyText(cr.get("contentText"));
                 String likes = readLegacyText(cr.get("voteCount"));
+                String commentId = cr.has("commentId") && !cr.get("commentId").isJsonNull()
+                        ? cr.get("commentId").getAsString() : "";
                 if (!text.isEmpty()) {
-                    out.add(new VideoComment(authorName, published, text, likes));
+                    VideoComment vc = new VideoComment(authorName, published, text, likes);
+                    vc.setCommentId(commentId);
+                    out.add(vc);
                 }
                 return;
             }
             for (String key : obj.keySet()) {
-                collectCommentsRecursive(obj.get(key), out);
+                collectCommentsRecursive(obj.get(key), out, keyToRepliesToken);
             }
         } else if (node.isJsonArray()) {
             for (JsonElement el : node.getAsJsonArray()) {
-                collectCommentsRecursive(el, out);
+                collectCommentsRecursive(el, out, keyToRepliesToken);
             }
         }
+    }
+
+    private void collectGifUrlsFromAttachmentRuns(JsonArray runs, List<String> out) {
+        if (runs == null) {
+            return;
+        }
+        for (JsonElement el : runs) {
+            if (!el.isJsonObject()) {
+                continue;
+            }
+            JsonObject run = el.getAsJsonObject();
+            if (!run.has("element") || !run.get("element").isJsonObject()) {
+                continue;
+            }
+            String url = findFirstImageUrlRecursive(run.getAsJsonObject("element"));
+            if (!url.isEmpty() && !out.contains(url) && out.size() < 4) {
+                out.add(url);
+            }
+        }
+    }
+
+    private String findFirstImageUrlRecursive(JsonElement node) {
+        if (node == null || node.isJsonNull()) {
+            return "";
+        }
+        if (node.isJsonObject()) {
+            JsonObject obj = node.getAsJsonObject();
+            if (obj.has("url") && !obj.get("url").isJsonNull() && obj.get("url").isJsonPrimitive()) {
+                String u = obj.get("url").getAsString();
+                if (u.startsWith("http")) {
+                    return u;
+                }
+            }
+            for (String key : obj.keySet()) {
+                String found = findFirstImageUrlRecursive(obj.get(key));
+                if (!found.isEmpty()) {
+                    return found;
+                }
+            }
+        } else if (node.isJsonArray()) {
+            for (JsonElement el : node.getAsJsonArray()) {
+                String found = findFirstImageUrlRecursive(el);
+                if (!found.isEmpty()) {
+                    return found;
+                }
+            }
+        }
+        return "";
     }
 
     private String readLegacyText(JsonElement el) {
@@ -2668,7 +2972,6 @@ public class InnerTubeClient {
         }
         return result;
     }
-
     public HomeFeedResult fetchMusicPreviewFeed(String languageCode, String countryCode) throws IOException {
         HomeFeedResult result = new HomeFeedResult();
         List<MediaItem> picks = search("official music video", languageCode, countryCode);
@@ -2687,7 +2990,6 @@ public class InnerTubeClient {
         result.setShelves(shelves);
         return result;
     }
-
     public static final class SearchPageResult {
         private final List<MediaItem> items;
         private final String continuationToken;
@@ -2724,9 +3026,9 @@ public class InnerTubeClient {
             String countryCode,
             int minItems
     ) throws IOException {
-        JsonObject payload = buildWebContextPayload(languageCode, countryCode);
+        JsonObject payload = buildCleanWebContextPayload(languageCode, countryCode);
         payload.addProperty("query", query);
-        String responseJson = postJson(SEARCH_URL, gson.toJson(payload), null);
+        String responseJson = postJson(SEARCH_URL, gson.toJson(payload), null, false);
         List<MediaItem> items = new ArrayList<>(parser.parseSearchResponse(responseJson));
         String nextToken = extractContinuationTokenRecursive(gson.fromJson(responseJson, JsonObject.class));
         for (int page = 0; page < 2 && items.size() < minItems && nextToken != null && !nextToken.isEmpty(); page++) {
@@ -2989,7 +3291,6 @@ public class InnerTubeClient {
         result.setShelves(shelves);
         return result;
     }
-
     private static boolean isSyntheticChip(String chipParams) {
         return CHIP_MUSIC.equals(chipParams)
                 || CHIP_GAMING.equals(chipParams)
@@ -2998,28 +3299,43 @@ public class InnerTubeClient {
                 || CHIP_SPORTS.equals(chipParams);
     }
 
+    private String postCleanWebJson(String url, String jsonBody) throws IOException {
+        return postJson(url, jsonBody, null, true);
+    }
+
     private String postJson(String url, String jsonBody, String accessToken) throws IOException {
+        return postJson(url, jsonBody, accessToken, true);
+    }
+
+    private String postJson(String url, String jsonBody, String accessToken, boolean includeVisitorData) throws IOException {
+        String targetUrl = url;
+        boolean hasToken = accessToken != null && !accessToken.isEmpty();
+        if (!hasToken && targetUrl.contains("/youtubei/v1/") && !targetUrl.contains("key=")) {
+            targetUrl = targetUrl + (targetUrl.contains("?") ? "&" : "?") + "key=" + INNERTUBE_API_KEY;
+        }
         RequestBody body = RequestBody.create(jsonBody, JSON_MEDIA_TYPE);
         Request.Builder builder = new Request.Builder()
-                .url(url)
+                .url(targetUrl)
                 .post(body)
                 .header("Content-Type", "application/json")
-                .header("Origin", "https://www.youtube.com")
-                .header("Referer", "https://www.youtube.com/")
-                .header("X-YouTube-Client-Name", "1")
-                .header("X-YouTube-Client-Version", "2.20260101.00.00")
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36");
-        String visitor = cachedVisitorData;
-        if (visitor != null && !visitor.isEmpty()) {
-            builder.header("X-Goog-Visitor-Id", visitor);
+                .header("User-Agent", COBALT_USER_AGENT)
+                .header("Referer", "https://www.youtube.com/tv");
+        if (includeVisitorData && !targetUrl.contains("/visitor_id")) {
+            String visitor = cachedVisitorData;
+            if (visitor != null && !visitor.isEmpty()) {
+                builder.header("X-Goog-Visitor-Id", visitor);
+            }
         }
-        if (accessToken != null && !accessToken.isEmpty()) {
+        if (hasToken) {
             builder.header("Authorization", "Bearer " + accessToken);
         }
 
         try (Response response = httpClient.newCall(builder.build()).execute()) {
             ResponseBody responseBody = response.body();
             if (!response.isSuccessful() || responseBody == null) {
+                if (response.code() == 403) {
+                    httpClient.connectionPool().evictAll();
+                }
                 return "";
             }
             return responseBody.string();
@@ -3070,6 +3386,30 @@ public class InnerTubeClient {
         }
     }
 
+    public static final class TvPoTokenSession {
+        public final String poToken;
+        public final String visitorData;
+        public final String livingRoomPoTokenId;
+        public final int signatureTimestamp;
+
+        public TvPoTokenSession(String poToken, String visitorData, String livingRoomPoTokenId, int signatureTimestamp) {
+            this.poToken = poToken;
+            this.visitorData = visitorData;
+            this.livingRoomPoTokenId = livingRoomPoTokenId;
+            this.signatureTimestamp = signatureTimestamp;
+        }
+    }
+
+    public interface TvPoTokenSupplier {
+        TvPoTokenSession getTvPoTokenSession();
+    }
+
+    private volatile TvPoTokenSupplier tvPoTokenSupplier;
+
+    public void setTvPoTokenSupplier(TvPoTokenSupplier supplier) {
+        this.tvPoTokenSupplier = supplier;
+    }
+
     public PlaybackTrackingSession startPlaybackTracking(
             String accessToken,
             String videoId,
@@ -3083,12 +3423,196 @@ public class InnerTubeClient {
         try {
             String hl = languageCode != null && !languageCode.isEmpty() ? languageCode : "en";
             String gl = countryCode != null && !countryCode.isEmpty() ? countryCode : "US";
-            JsonObject payload = buildTvContextPayload(hl, gl);
-            payload.addProperty("videoId", videoId);
-            String json = postJson(PLAYER_URL, gson.toJson(payload), accessToken);
-            JsonObject root = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
-            JsonObject tracking = root.has("playbackTracking") && root.get("playbackTracking").isJsonObject()
+            String cpn = generateCpn();
+            String wwwPlayerUrl = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
+            JsonObject tracking = null;
+
+            TvPoTokenSupplier supplier = this.tvPoTokenSupplier;
+            TvPoTokenSession potSession = supplier != null ? supplier.getTvPoTokenSession() : null;
+            if (potSession != null && potSession.poToken != null && !potSession.poToken.isEmpty()) {
+                String tvClientVersion = "7.20261216.16.00";
+                JsonObject tvAppInfo = new JsonObject();
+                tvAppInfo.addProperty("appQuality", "TV_APP_QUALITY_FULL_ANIMATION");
+                tvAppInfo.addProperty("zylonLeftNav", true);
+                if (potSession.livingRoomPoTokenId != null && !potSession.livingRoomPoTokenId.isEmpty()) {
+                    tvAppInfo.addProperty("livingRoomPoTokenId", potSession.livingRoomPoTokenId);
+                }
+                JsonObject potTvClient = new JsonObject();
+                potTvClient.addProperty("clientName", "TVHTML5");
+                potTvClient.addProperty("clientVersion", tvClientVersion);
+                potTvClient.addProperty("clientScreen", "WATCH");
+                potTvClient.addProperty("userAgent", COBALT_USER_AGENT);
+                potTvClient.addProperty("browserName", "Cobalt");
+                potTvClient.addProperty("browserVersion", "25.lts.30.1034943-gold");
+                potTvClient.addProperty("osName", "Macintosh");
+                potTvClient.addProperty("osVersion", "10_15_7");
+                potTvClient.addProperty("hl", hl);
+                potTvClient.addProperty("gl", gl);
+                if (potSession.visitorData != null && !potSession.visitorData.isEmpty()) {
+                    potTvClient.addProperty("visitorData", potSession.visitorData);
+                }
+                potTvClient.add("tvAppInfo", tvAppInfo);
+                JsonObject potUser = new JsonObject();
+                potUser.addProperty("enableSafetyMode", false);
+                potUser.addProperty("lockedSafetyMode", false);
+                JsonObject potCtx = new JsonObject();
+                potCtx.add("client", potTvClient);
+                potCtx.add("user", potUser);
+                int tclSts = potSession.signatureTimestamp > 0 ? potSession.signatureTimestamp : 20802001;
+                JsonObject potContentPlayback = new JsonObject();
+                potContentPlayback.addProperty("html5Preference", "HTML5_PREF_WANTS");
+                potContentPlayback.addProperty("lactMilliseconds", 60000);
+                potContentPlayback.addProperty("isInlinePlaybackNoAd", true);
+                potContentPlayback.addProperty("signatureTimestamp", tclSts);
+                JsonObject potDeviceCaps = new JsonObject();
+                potDeviceCaps.addProperty("supportsVp9Encoding", true);
+                potDeviceCaps.addProperty("supportXhr", false);
+                JsonObject potPlaybackCtx = new JsonObject();
+                potPlaybackCtx.add("contentPlaybackContext", potContentPlayback);
+                potPlaybackCtx.add("devicePlaybackCapabilities", potDeviceCaps);
+                JsonObject serviceIntegrity = new JsonObject();
+                serviceIntegrity.addProperty("poToken", potSession.poToken);
+                JsonObject potPayload = new JsonObject();
+                potPayload.add("context", potCtx);
+                potPayload.add("playbackContext", potPlaybackCtx);
+                potPayload.add("serviceIntegrityDimensions", serviceIntegrity);
+                potPayload.addProperty("videoId", videoId);
+                potPayload.addProperty("cpn", cpn);
+                potPayload.addProperty("racyCheckOk", true);
+                potPayload.addProperty("contentCheckOk", true);
+
+                Request.Builder potReqBuilder = new Request.Builder()
+                        .url(wwwPlayerUrl)
+                        .post(RequestBody.create(gson.toJson(potPayload), JSON_MEDIA_TYPE))
+                        .header("Content-Type", "application/json")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .header("User-Agent", COBALT_USER_AGENT)
+                        .header("Referer", "https://www.youtube.com/tv#/watch?v=" + videoId)
+                        .header("Origin", "https://www.youtube.com")
+                        .header("X-YouTube-Client-Name", "7")
+                        .header("X-YouTube-Client-Version", tvClientVersion);
+                if (potSession.visitorData != null && !potSession.visitorData.isEmpty()) {
+                    potReqBuilder.header("X-Goog-Visitor-Id", potSession.visitorData);
+                }
+                String potJson = "";
+                try (Response potResp = httpClient.newCall(potReqBuilder.build()).execute()) {
+                    if (potResp.isSuccessful() && potResp.body() != null) {
+                        potJson = potResp.body().string();
+                    }
+                }
+                JsonObject potRoot = potJson.isEmpty() ? null : com.google.gson.JsonParser.parseString(potJson).getAsJsonObject();
+                tracking = potRoot != null && potRoot.has("playbackTracking") && potRoot.get("playbackTracking").isJsonObject()
+                        ? potRoot.getAsJsonObject("playbackTracking") : null;
+            }
+
+            if (tracking == null) {
+            String vd = ensureTvVisitorData();
+            int sts = ensureSignatureTimestamp();
+            String tvDowngradedUa = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version";
+            JsonObject tvClient = new JsonObject();
+            tvClient.addProperty("clientName", "TVHTML5");
+            tvClient.addProperty("clientVersion", "5.20260901");
+            tvClient.addProperty("clientScreen", "WATCH");
+            tvClient.addProperty("userAgent", tvDowngradedUa);
+            tvClient.addProperty("browserName", "Cobalt");
+            tvClient.addProperty("browserVersion", "Version");
+            tvClient.addProperty("osName", "Macintosh");
+            tvClient.addProperty("osVersion", "10_15_7");
+            tvClient.addProperty("hl", hl);
+            tvClient.addProperty("gl", gl);
+            if (vd != null && !vd.isEmpty()) {
+                tvClient.addProperty("visitorData", vd);
+            }
+            JsonObject tvUser = new JsonObject();
+            tvUser.addProperty("enableSafetyMode", false);
+            tvUser.addProperty("lockedSafetyMode", false);
+            JsonObject tvCtx = new JsonObject();
+            tvCtx.add("client", tvClient);
+            tvCtx.add("user", tvUser);
+            JsonObject contentPlaybackCtx = new JsonObject();
+            contentPlaybackCtx.addProperty("html5Preference", "HTML5_PREF_WANTS");
+            contentPlaybackCtx.addProperty("lactMilliseconds", 60000);
+            contentPlaybackCtx.addProperty("isInlinePlaybackNoAd", true);
+            contentPlaybackCtx.addProperty("signatureTimestamp", sts);
+            JsonObject devicePlaybackCaps = new JsonObject();
+            devicePlaybackCaps.addProperty("supportsVp9Encoding", true);
+            devicePlaybackCaps.addProperty("supportXhr", false);
+            JsonObject playbackCtx = new JsonObject();
+            playbackCtx.add("contentPlaybackContext", contentPlaybackCtx);
+            playbackCtx.add("devicePlaybackCapabilities", devicePlaybackCaps);
+            JsonObject tvPayload = new JsonObject();
+            tvPayload.add("context", tvCtx);
+            tvPayload.add("playbackContext", playbackCtx);
+            tvPayload.addProperty("videoId", videoId);
+            tvPayload.addProperty("cpn", cpn);
+            tvPayload.addProperty("racyCheckOk", true);
+            tvPayload.addProperty("contentCheckOk", true);
+
+            Request.Builder tvReqBuilder = new Request.Builder()
+                    .url(wwwPlayerUrl)
+                    .post(RequestBody.create(gson.toJson(tvPayload), JSON_MEDIA_TYPE))
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + accessToken)
+                    .header("User-Agent", tvDowngradedUa)
+                    .header("Referer", "https://www.youtube.com/tv#/watch?v=" + videoId)
+                    .header("Origin", "https://www.youtube.com")
+                    .header("X-YouTube-Client-Name", "7")
+                    .header("X-YouTube-Client-Version", "5.20260901");
+            if (vd != null && !vd.isEmpty()) {
+                tvReqBuilder.header("X-Goog-Visitor-Id", vd);
+            }
+            Request tvReq = tvReqBuilder.build();
+            String json = "";
+            try (Response tvResp = httpClient.newCall(tvReq).execute()) {
+                if (tvResp.isSuccessful() && tvResp.body() != null) {
+                    json = tvResp.body().string();
+                }
+            }
+            JsonObject root = json.isEmpty() ? null : com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+            tracking = root != null && root.has("playbackTracking") && root.get("playbackTracking").isJsonObject()
                     ? root.getAsJsonObject("playbackTracking") : null;
+            }
+            if (tracking == null) {
+                String vd = ensureTvVisitorData();
+                JsonObject visClient = new JsonObject();
+                visClient.addProperty("clientName", "VISIONOS");
+                visClient.addProperty("clientVersion", "1.02");
+                visClient.addProperty("deviceMake", "Apple");
+                visClient.addProperty("deviceModel", "RealityDevice17,1");
+                visClient.addProperty("osName", "visionOS");
+                visClient.addProperty("osVersion", "26.5.23O471");
+                visClient.addProperty("hl", hl);
+                visClient.addProperty("gl", gl);
+                if (vd != null && !vd.isEmpty()) {
+                    visClient.addProperty("visitorData", vd);
+                }
+                JsonObject visCtx = new JsonObject();
+                visCtx.add("client", visClient);
+                JsonObject visPayload = new JsonObject();
+                visPayload.add("context", visCtx);
+                visPayload.addProperty("videoId", videoId);
+                visPayload.addProperty("cpn", cpn);
+                visPayload.addProperty("racyCheckOk", true);
+                visPayload.addProperty("contentCheckOk", true);
+                Request.Builder visReqBuilder = new Request.Builder()
+                        .url(PLAYER_URL + "&key=" + INNERTUBE_API_KEY)
+                        .post(RequestBody.create(gson.toJson(visPayload), JSON_MEDIA_TYPE))
+                        .header("Content-Type", "application/json")
+                        .header("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15");
+                if (vd != null && !vd.isEmpty()) {
+                    visReqBuilder.header("X-Goog-Visitor-Id", vd);
+                }
+                Request visReq = visReqBuilder.build();
+                String vJson = "";
+                try (Response visResp = httpClient.newCall(visReq).execute()) {
+                    if (visResp.isSuccessful() && visResp.body() != null) {
+                        vJson = visResp.body().string();
+                    }
+                }
+                JsonObject vRoot = vJson.isEmpty() ? null : com.google.gson.JsonParser.parseString(vJson).getAsJsonObject();
+                tracking = vRoot != null && vRoot.has("playbackTracking") && vRoot.get("playbackTracking").isJsonObject()
+                        ? vRoot.getAsJsonObject("playbackTracking") : null;
+            }
             if (tracking == null) {
                 return null;
             }
@@ -3097,7 +3621,6 @@ public class InnerTubeClient {
             if (playbackUrl.isEmpty() && watchtimeUrl.isEmpty()) {
                 return null;
             }
-            String cpn = generateCpn();
             PlaybackTrackingSession session = new PlaybackTrackingSession(
                     videoId, cpn, playbackUrl, watchtimeUrl, Math.max(0L, durationSeconds), hl, gl);
             if (!playbackUrl.isEmpty()) {
@@ -3146,9 +3669,15 @@ public class InnerTubeClient {
         if (parsed == null) {
             return;
         }
-        okhttp3.HttpUrl.Builder url = parsed.newBuilder()
-                .setQueryParameter("ver", "2")
-                .setQueryParameter("c", "TVHTML5")
+        okhttp3.HttpUrl.Builder url = parsed.newBuilder();
+        if ("s.youtube.com".equalsIgnoreCase(parsed.host())) {
+            url.host("www.youtube.com");
+        }
+        String existingC = parsed.queryParameter("c");
+        if (existingC == null || existingC.isEmpty()) {
+            url.setQueryParameter("c", "VISIONOS");
+        }
+        url.setQueryParameter("ver", "2")
                 .setQueryParameter("cpn", session.cpn)
                 .setQueryParameter("cmt", String.valueOf(etSec))
                 .setQueryParameter("hl", session.languageCode)
@@ -3169,10 +3698,9 @@ public class InnerTubeClient {
                 .url(url.build())
                 .get()
                 .header("Authorization", "Bearer " + accessToken)
-                .header("User-Agent", "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36")
+                .header("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15")
                 .build();
-        try (Response resp = httpClient.newCall(req).execute()) {
-            // Consumed via try-with-resources
+        try (Response ignored = httpClient.newCall(req).execute()) {
         }
     }
 
@@ -3183,6 +3711,74 @@ public class InnerTubeClient {
         JsonObject obj = tracking.getAsJsonObject(key);
         return obj.has("baseUrl") && !obj.get("baseUrl").isJsonNull()
                 ? obj.get("baseUrl").getAsString() : "";
+    }
+
+    private volatile int cachedSignatureTimestamp = 0;
+    private volatile String cachedTvVisitorData = "";
+
+    private String ensureTvVisitorData() {
+        if (cachedTvVisitorData != null && !cachedTvVisitorData.isEmpty()) {
+            return cachedTvVisitorData;
+        }
+        try {
+            Request req = new Request.Builder()
+                    .url("https://www.youtube.com/tv")
+                    .get()
+                    .header("User-Agent", COBALT_USER_AGENT)
+                    .build();
+            try (Response resp = httpClient.newCall(req).execute()) {
+                if (resp.isSuccessful() && resp.body() != null) {
+                    String html = resp.body().string();
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"VISITOR_DATA\":\"([^\"]+)\"").matcher(html);
+                    if (m.find()) {
+                        cachedTvVisitorData = m.group(1);
+                        return cachedTvVisitorData;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return cachedVisitorData;
+    }
+
+    private int ensureSignatureTimestamp() {
+        if (cachedSignatureTimestamp > 0) {
+            return cachedSignatureTimestamp;
+        }
+        try {
+            Request apiReq = new Request.Builder()
+                    .url("https://www.youtube.com/iframe_api")
+                    .get()
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36")
+                    .build();
+            String apiBody = "";
+            try (Response apiResp = httpClient.newCall(apiReq).execute()) {
+                if (apiResp.isSuccessful() && apiResp.body() != null) {
+                    apiBody = apiResp.body().string();
+                }
+            }
+            java.util.regex.Matcher pm = java.util.regex.Pattern.compile("player\\\\/([a-zA-Z0-9_-]+)\\\\/").matcher(apiBody);
+            if (pm.find()) {
+                String playerId = pm.group(1);
+                Request jsReq = new Request.Builder()
+                        .url("https://www.youtube.com/s/player/" + playerId + "/player_ias.vflset/en_US/base.js")
+                        .get()
+                        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36")
+                        .build();
+                try (Response jsResp = httpClient.newCall(jsReq).execute()) {
+                    if (jsResp.isSuccessful() && jsResp.body() != null) {
+                        String jsBody = jsResp.body().string();
+                        java.util.regex.Matcher sm = java.util.regex.Pattern.compile("signatureTimestamp:(\\d+)").matcher(jsBody);
+                        if (sm.find()) {
+                            cachedSignatureTimestamp = Integer.parseInt(sm.group(1));
+                            return cachedSignatureTimestamp;
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return 20802;
     }
 
     private static String generateCpn() {
@@ -3213,22 +3809,7 @@ public class InnerTubeClient {
     }
 
     private JsonObject buildWebContextPayload(String languageCode, String countryCode) {
-        JsonObject client = new JsonObject();
-        client.addProperty("clientName", "WEB");
-        client.addProperty("clientVersion", "2.20260101.00.00");
-        client.addProperty("hl", languageCode != null && !languageCode.isEmpty() ? languageCode : "en");
-        client.addProperty("gl", countryCode != null && !countryCode.isEmpty() ? countryCode : "US");
-        String visitor = cachedVisitorData;
-        if (visitor != null && !visitor.isEmpty()) {
-            client.addProperty("visitorData", visitor);
-        }
-
-        JsonObject context = new JsonObject();
-        context.add("client", client);
-
-        JsonObject payload = new JsonObject();
-        payload.add("context", context);
-        return payload;
+        return buildCleanWebContextPayload(languageCode, countryCode);
     }
 
     private static List<ShelfSection> splitIntoTvShelves(List<MediaItem> flatItems) {

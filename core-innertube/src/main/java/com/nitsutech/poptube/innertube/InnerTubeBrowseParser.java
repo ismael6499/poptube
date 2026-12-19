@@ -197,6 +197,10 @@ public final class InnerTubeBrowseParser {
                 addIfValid(parseLockupViewModel(obj.getAsJsonObject("lockupViewModel")), out, seenIds);
                 return;
             }
+            if (obj.has("tileRenderer")) {
+                addIfValid(parseTileRenderer(obj.getAsJsonObject("tileRenderer")), out, seenIds);
+                return;
+            }
             for (String key : obj.keySet()) {
                 collectMediaItems(obj.get(key), out, seenIds);
             }
@@ -258,6 +262,126 @@ public final class InnerTubeBrowseParser {
         item.setLive("LIVE".equalsIgnoreCase(durationText) || hasLiveBadge(vr));
         boolean shortEndpoint = hasShortsNavigationEndpoint(vr) || hasShortsOverlay(vr);
         item.setShortForm(shortEndpoint && !item.isLive() && (durationSecs <= 0 || durationSecs <= 180));
+        return item;
+    }
+
+    private MediaItem parseTileRenderer(JsonObject tr) {
+        if (tr == null) {
+            return null;
+        }
+        String videoId = "";
+        boolean isShortEndpoint = false;
+        if (tr.has("onSelectCommand") && tr.get("onSelectCommand").isJsonObject()) {
+            JsonObject cmd = tr.getAsJsonObject("onSelectCommand");
+            if (cmd.has("watchEndpoint") && cmd.get("watchEndpoint").isJsonObject()) {
+                videoId = readString(cmd.getAsJsonObject("watchEndpoint"), "videoId");
+            } else if (cmd.has("reelWatchEndpoint") && cmd.get("reelWatchEndpoint").isJsonObject()) {
+                videoId = readString(cmd.getAsJsonObject("reelWatchEndpoint"), "videoId");
+                isShortEndpoint = true;
+            }
+        }
+        if (videoId.isEmpty()) {
+            videoId = readString(tr, "contentId");
+        }
+        if (videoId.isEmpty()) {
+            return null;
+        }
+
+        MediaItem item = new MediaItem();
+        item.setVideoId(videoId);
+
+        if (tr.has("metadata") && tr.get("metadata").isJsonObject()) {
+            JsonObject metaWrap = tr.getAsJsonObject("metadata");
+            JsonObject meta = metaWrap.has("tileMetadataRenderer") && metaWrap.get("tileMetadataRenderer").isJsonObject()
+                    ? metaWrap.getAsJsonObject("tileMetadataRenderer") : null;
+            if (meta != null) {
+                if (meta.has("title")) {
+                    item.setTitle(readText(meta.get("title")));
+                }
+                if (meta.has("lines") && meta.get("lines").isJsonArray()) {
+                    JsonArray lines = meta.getAsJsonArray("lines");
+                    for (int i = 0; i < lines.size(); i++) {
+                        if (!lines.get(i).isJsonObject()) {
+                            continue;
+                        }
+                        JsonObject lineObj = lines.get(i).getAsJsonObject();
+                        JsonObject lr = lineObj.has("lineRenderer") && lineObj.get("lineRenderer").isJsonObject()
+                                ? lineObj.getAsJsonObject("lineRenderer") : null;
+                        if (lr == null || !lr.has("items") || !lr.get("items").isJsonArray()) {
+                            continue;
+                        }
+                        List<String> parts = new ArrayList<>();
+                        for (JsonElement itemEl : lr.getAsJsonArray("items")) {
+                            if (!itemEl.isJsonObject()) {
+                                continue;
+                            }
+                            JsonObject li = itemEl.getAsJsonObject().has("lineItemRenderer")
+                                    && itemEl.getAsJsonObject().get("lineItemRenderer").isJsonObject()
+                                    ? itemEl.getAsJsonObject().getAsJsonObject("lineItemRenderer") : null;
+                            if (li != null && li.has("text")) {
+                                String txt = readText(li.get("text")).trim();
+                                if (!txt.isEmpty() && !"·".equals(txt) && !"•".equals(txt)) {
+                                    parts.add(txt);
+                                }
+                            }
+                        }
+                        if (parts.isEmpty()) {
+                            continue;
+                        }
+                        if (i == 0 && (item.getChannelName() == null || item.getChannelName().isEmpty())) {
+                            item.setChannelName(parts.get(0));
+                            if (parts.size() > 1) {
+                                item.setViewCountText(parts.get(1));
+                            }
+                            if (parts.size() > 2) {
+                                item.setPublishedTimeText(parts.get(2));
+                            }
+                        } else if (item.getViewCountText() == null || item.getViewCountText().isEmpty()) {
+                            item.setViewCountText(String.join(" · ", parts));
+                        }
+                    }
+                }
+            }
+        }
+
+        String durationText = "";
+        if (tr.has("header") && tr.get("header").isJsonObject()) {
+            JsonObject headerWrap = tr.getAsJsonObject("header");
+            JsonObject header = headerWrap.has("tileHeaderRenderer") && headerWrap.get("tileHeaderRenderer").isJsonObject()
+                    ? headerWrap.getAsJsonObject("tileHeaderRenderer") : null;
+            if (header != null) {
+                item.setThumbnailUrl(pickBestThumbnail(header.get("thumbnail"), videoId));
+                if (header.has("thumbnailOverlays") && header.get("thumbnailOverlays").isJsonArray()) {
+                    for (JsonElement ovEl : header.getAsJsonArray("thumbnailOverlays")) {
+                        if (!ovEl.isJsonObject()) {
+                            continue;
+                        }
+                        JsonObject ov = ovEl.getAsJsonObject();
+                        if (ov.has("thumbnailOverlayTimeStatusRenderer")
+                                && ov.get("thumbnailOverlayTimeStatusRenderer").isJsonObject()) {
+                            JsonObject ts = ov.getAsJsonObject("thumbnailOverlayTimeStatusRenderer");
+                            String style = readString(ts, "style");
+                            if ("LIVE".equalsIgnoreCase(style)) {
+                                item.setLive(true);
+                            }
+                            if (ts.has("text")) {
+                                durationText = readText(ts.get("text"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (item.getThumbnailUrl() == null || item.getThumbnailUrl().isEmpty()) {
+            item.setThumbnailUrl(pickBestThumbnail(null, videoId));
+        }
+        item.setDurationText(durationText);
+        long durationSecs = parseClockDurationSeconds(durationText);
+        item.setDurationSeconds(durationSecs);
+        if ("LIVE".equalsIgnoreCase(durationText)) {
+            item.setLive(true);
+        }
+        item.setShortForm(isShortEndpoint && !item.isLive() && (durationSecs <= 0 || durationSecs <= 180));
         return item;
     }
 

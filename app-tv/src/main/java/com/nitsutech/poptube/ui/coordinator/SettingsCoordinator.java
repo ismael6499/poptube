@@ -28,6 +28,7 @@ public class SettingsCoordinator {
         void onUiScaleChanged();
         void onBufferPresetChanged();
         void onContentCountryPickerRequested();
+        void onCommentApiKeyRequested(String provider);
     }
 
     private static final int MODE_CHANGE_ZONE = 0;
@@ -115,6 +116,11 @@ public class SettingsCoordinator {
                         context.getString(R.string.setting_seek_remap_desc),
                         context.getString(settings.getSeekBackKeyAction() == 0
                                 ? R.string.setting_seek_remap_step : R.string.setting_seek_remap_prev)));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "confirm_exit_back",
+                        context.getString(R.string.setting_confirm_exit_back_title),
+                        context.getString(R.string.setting_confirm_exit_back_desc),
+                        settings.isConfirmExitOnBack() ? on : off));
                 break;
 
             case "video":
@@ -173,6 +179,58 @@ public class SettingsCoordinator {
                         context.getString(R.string.setting_autoplay_title),
                         context.getString(R.string.setting_autoplay_desc),
                         settings.isAutoPlayNext() ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "home_row_auto_queue",
+                        context.getString(R.string.setting_home_row_auto_queue_title),
+                        context.getString(R.string.setting_home_row_auto_queue_desc),
+                        settings.isHomeRowAutoLoadQueue() ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "autoplay_row",
+                        context.getString(R.string.setting_autoplay_row_title),
+                        context.getString(R.string.setting_autoplay_row_desc),
+                        settings.isAutoplayEnabledForSource(PlayerSettings.AUTOPLAY_SRC_ROW) ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "autoplay_row_mix",
+                        context.getString(R.string.setting_autoplay_source_title,
+                                context.getString(R.string.autoplay_src_row_mix)),
+                        "",
+                        settings.isAutoplayEnabledForSource(PlayerSettings.AUTOPLAY_SRC_ROW_MIX) ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "autoplay_music",
+                        context.getString(R.string.setting_autoplay_source_title,
+                                context.getString(R.string.autoplay_src_music)),
+                        "",
+                        settings.isAutoplayEnabledForSource(PlayerSettings.AUTOPLAY_SRC_MUSIC) ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "autoplay_mix",
+                        context.getString(R.string.setting_autoplay_source_title,
+                                context.getString(R.string.autoplay_src_mix)),
+                        "",
+                        settings.isAutoplayEnabledForSource(PlayerSettings.AUTOPLAY_SRC_MIX) ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "autoplay_playlist",
+                        context.getString(R.string.setting_autoplay_source_title,
+                                context.getString(R.string.autoplay_src_playlist)),
+                        "",
+                        settings.isAutoplayEnabledForSource(PlayerSettings.AUTOPLAY_SRC_PLAYLIST) ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "autoplay_watch_later",
+                        context.getString(R.string.setting_autoplay_source_title,
+                                context.getString(R.string.autoplay_src_watch_later)),
+                        "",
+                        settings.isAutoplayEnabledForSource(PlayerSettings.AUTOPLAY_SRC_WATCH_LATER) ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "autoplay_queue",
+                        context.getString(R.string.setting_autoplay_source_title,
+                                context.getString(R.string.autoplay_src_queue)),
+                        "",
+                        settings.isAutoplayEnabledForSource(PlayerSettings.AUTOPLAY_SRC_QUEUE) ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "autoplay_single",
+                        context.getString(R.string.setting_autoplay_source_title,
+                                context.getString(R.string.autoplay_src_single)),
+                        "",
+                        settings.isAutoplayEnabledForSource(PlayerSettings.AUTOPLAY_SRC_SINGLE) ? on : off));
                 rows.add(new SettingsAdapter.SettingRow(
                         "back_pip",
                         context.getString(R.string.setting_back_pip_title),
@@ -390,6 +448,31 @@ public class SettingsCoordinator {
                         context.getString(R.string.setting_save_search_title),
                         context.getString(R.string.setting_save_search_desc),
                         settings.isSaveSearchHistoryLocally() ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "ghost_mode",
+                        context.getString(R.string.setting_ghost_mode_title),
+                        context.getString(R.string.setting_ghost_mode_desc),
+                        settings.isGhostMode() ? on : off));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "comment_translate_provider",
+                        context.getString(R.string.setting_comment_translate_provider_title),
+                        "",
+                        getCommentTranslateProviderLabel(settings.getCommentTranslateProvider())));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "comment_translate_target",
+                        context.getString(R.string.setting_comment_translate_target_title),
+                        "",
+                        "en".equalsIgnoreCase(settings.getCommentTranslateTargetLang()) ? "English" : "Español"));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "gemini_api_key",
+                        context.getString(R.string.setting_gemini_api_key_title),
+                        "",
+                        formatApiKeyMask(settings.getGeminiApiKey())));
+                rows.add(new SettingsAdapter.SettingRow(
+                        "openrouter_api_key",
+                        context.getString(R.string.setting_openrouter_api_key_title),
+                        "",
+                        formatApiKeyMask(settings.getOpenRouterApiKey())));
                 break;
         }
         return rows;
@@ -474,6 +557,9 @@ public class SettingsCoordinator {
             case "seek_remap":
                 settings.setSeekBackKeyAction((settings.getSeekBackKeyAction() + 1) % 2);
                 break;
+            case "confirm_exit_back":
+                settings.setConfirmExitOnBack(!settings.isConfirmExitOnBack());
+                break;
             case "max_quality": {
                 int[] heights = {2160, 1440, 1080, 720, 480, 360};
                 settings.setPreferredMaxHeight(nextIntInCycle(heights, settings.getPreferredMaxHeight()));
@@ -543,6 +629,33 @@ public class SettingsCoordinator {
             case "autoplay":
                 settings.setAutoPlayNext(!settings.isAutoPlayNext());
                 break;
+            case "home_row_auto_queue":
+                settings.setHomeRowAutoLoadQueue(!settings.isHomeRowAutoLoadQueue());
+                break;
+            case "autoplay_row":
+                toggleSourceAutoplay(settings, PlayerSettings.AUTOPLAY_SRC_ROW);
+                break;
+            case "autoplay_row_mix":
+                toggleSourceAutoplay(settings, PlayerSettings.AUTOPLAY_SRC_ROW_MIX);
+                break;
+            case "autoplay_music":
+                toggleSourceAutoplay(settings, PlayerSettings.AUTOPLAY_SRC_MUSIC);
+                break;
+            case "autoplay_mix":
+                toggleSourceAutoplay(settings, PlayerSettings.AUTOPLAY_SRC_MIX);
+                break;
+            case "autoplay_playlist":
+                toggleSourceAutoplay(settings, PlayerSettings.AUTOPLAY_SRC_PLAYLIST);
+                break;
+            case "autoplay_watch_later":
+                toggleSourceAutoplay(settings, PlayerSettings.AUTOPLAY_SRC_WATCH_LATER);
+                break;
+            case "autoplay_queue":
+                toggleSourceAutoplay(settings, PlayerSettings.AUTOPLAY_SRC_QUEUE);
+                break;
+            case "autoplay_single":
+                toggleSourceAutoplay(settings, PlayerSettings.AUTOPLAY_SRC_SINGLE);
+                break;
             case "back_pip":
                 settings.setBackEntersPip(!settings.isBackEntersPip());
                 break;
@@ -596,6 +709,29 @@ public class SettingsCoordinator {
                 break;
             case "save_search":
                 settings.setSaveSearchHistoryLocally(!settings.isSaveSearchHistoryLocally());
+                break;
+            case "ghost_mode":
+                settings.setGhostMode(!settings.isGhostMode());
+                break;
+            case "comment_translate_provider": {
+                String[] providers = {
+                        PlayerSettings.COMMENT_TRANSLATE_GOOGLE,
+                        PlayerSettings.COMMENT_TRANSLATE_GEMINI,
+                        PlayerSettings.COMMENT_TRANSLATE_OPENROUTER
+                };
+                int idx = Arrays.asList(providers).indexOf(settings.getCommentTranslateProvider());
+                settings.setCommentTranslateProvider(providers[(idx + 1) % providers.length]);
+                break;
+            }
+            case "comment_translate_target":
+                settings.setCommentTranslateTargetLang(
+                        "en".equalsIgnoreCase(settings.getCommentTranslateTargetLang()) ? "es" : "en");
+                break;
+            case "gemini_api_key":
+                host.onCommentApiKeyRequested(PlayerSettings.COMMENT_TRANSLATE_GEMINI);
+                break;
+            case "openrouter_api_key":
+                host.onCommentApiKeyRequested(PlayerSettings.COMMENT_TRANSLATE_OPENROUTER);
                 break;
             case "sub_primary_lang": {
                 String[] primaryCycle = {
@@ -1058,5 +1194,30 @@ public class SettingsCoordinator {
             return normalized;
         }
         return display + " (" + normalized + ")";
+    }
+
+    private static void toggleSourceAutoplay(PlayerSettings settings, String source) {
+        settings.setAutoplayEnabledForSource(source, !settings.isAutoplayEnabledForSource(source));
+    }
+
+    private String getCommentTranslateProviderLabel(String provider) {
+        if (PlayerSettings.COMMENT_TRANSLATE_GEMINI.equalsIgnoreCase(provider)) {
+            return context.getString(R.string.translate_provider_gemini);
+        }
+        if (PlayerSettings.COMMENT_TRANSLATE_OPENROUTER.equalsIgnoreCase(provider)) {
+            return context.getString(R.string.translate_provider_openrouter);
+        }
+        return context.getString(R.string.translate_provider_google);
+    }
+
+    private String formatApiKeyMask(String key) {
+        if (key == null || key.trim().isEmpty()) {
+            return context.getString(R.string.state_off);
+        }
+        String trimmed = key.trim();
+        if (trimmed.length() <= 8) {
+            return "••••";
+        }
+        return trimmed.substring(0, 4) + "•••" + trimmed.substring(trimmed.length() - 4);
     }
 }

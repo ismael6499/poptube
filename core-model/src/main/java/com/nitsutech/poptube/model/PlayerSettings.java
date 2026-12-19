@@ -53,6 +53,7 @@ public class PlayerSettings implements Serializable {
     // Context menu action IDs (core TV actions first, then extended actions)
     public static final String CTX_PLAY = "play";
     public static final String CTX_PLAY_NEXT = "play_next";
+    public static final String CTX_PLAY_ROW_MIX = "play_row_mix";
     public static final String CTX_ADD_QUEUE = "add_to_queue";
     public static final String CTX_REMOVE_FROM_QUEUE = "remove_from_queue";
     public static final String CTX_WATCH_LATER = "save_watch_later";
@@ -67,6 +68,7 @@ public class PlayerSettings implements Serializable {
     public static final List<String> DEFAULT_CONTEXT_MENU_ORDER = Collections.unmodifiableList(Arrays.asList(
             CTX_PLAY,
             CTX_PLAY_NEXT,
+            CTX_PLAY_ROW_MIX,
             CTX_ADD_QUEUE,
             CTX_REMOVE_FROM_QUEUE,
             CTX_WATCH_LATER,
@@ -121,9 +123,34 @@ public class PlayerSettings implements Serializable {
     public static final String ZONE_RIGHT = "right";
     public static final String ZONE_HIDDEN = "hidden";
 
+    public static final String AUTOPLAY_SRC_MUSIC = "music";
+    public static final String AUTOPLAY_SRC_MIX = "mix";
+    public static final String AUTOPLAY_SRC_PLAYLIST = "playlist";
+    public static final String AUTOPLAY_SRC_WATCH_LATER = "watch_later";
+    public static final String AUTOPLAY_SRC_ROW = "row";
+    public static final String AUTOPLAY_SRC_ROW_MIX = "row_mix";
+    public static final String AUTOPLAY_SRC_QUEUE = "queue";
+    public static final String AUTOPLAY_SRC_SINGLE = "single";
+
+    public static final String COMMENT_TRANSLATE_GOOGLE = "google";
+    public static final String COMMENT_TRANSLATE_GEMINI = "gemini";
+    public static final String COMMENT_TRANSLATE_OPENROUTER = "openrouter";
+
+    public static final String[] ALL_AUTOPLAY_SOURCES = {
+            AUTOPLAY_SRC_MUSIC,
+            AUTOPLAY_SRC_MIX,
+            AUTOPLAY_SRC_PLAYLIST,
+            AUTOPLAY_SRC_WATCH_LATER,
+            AUTOPLAY_SRC_ROW,
+            AUTOPLAY_SRC_ROW_MIX,
+            AUTOPLAY_SRC_QUEUE,
+            AUTOPLAY_SRC_SINGLE
+    };
+
     public static final String[] ALL_OSD_BUTTON_IDS = {
             "media_mode",
             "queue",
+            "subscribe",
             "description",
             "chapters",
             "audio_lang",
@@ -132,8 +159,10 @@ public class PlayerSettings implements Serializable {
             "like",
             "dislike",
             "comments",
-            "quality",
             "captions",
+            "quality",
+            "autoplay",
+            "more",
             "speed",
             "sleep",
             "screen_off",
@@ -141,10 +170,13 @@ public class PlayerSettings implements Serializable {
     };
 
     private static final List<String> DEFAULT_LEFT_BUTTONS = Arrays.asList(
-            "media_mode", "queue", "description", "chapters", "audio_lang", "save", "pip"
+            "media_mode", "queue", "subscribe", "description", "chapters", "audio_lang", "save", "pip"
     );
     private static final List<String> DEFAULT_RIGHT_BUTTONS = Arrays.asList(
-            "like", "dislike", "comments", "captions", "quality", "speed", "sleep", "screen_off", "stats"
+            "like", "dislike", "comments", "captions", "quality", "autoplay", "more"
+    );
+    private static final List<String> DEFAULT_HIDDEN_BUTTONS = Arrays.asList(
+            "speed", "sleep", "screen_off", "stats"
     );
 
     private boolean silentOkPause = true;
@@ -162,6 +194,14 @@ public class PlayerSettings implements Serializable {
     private float defaultSpeed = 1.0f;
     private boolean hideShorts = false;
     private boolean autoPlayNext = true;
+    private boolean homeRowAutoLoadQueue = true;
+    private boolean ghostMode = false;
+    private boolean confirmExitOnBack = false;
+    private String commentTranslateProvider = COMMENT_TRANSLATE_GOOGLE;
+    private String commentTranslateTargetLang = "es";
+    private String geminiApiKey = "";
+    private String openRouterApiKey = "";
+    private Map<String, Boolean> autoplayBySource = new LinkedHashMap<>();
     private boolean backEntersPip = false;
     private int pipCorner = PIP_BOTTOM_RIGHT;
     private boolean preferMusicSongMode = false;
@@ -216,7 +256,7 @@ public class PlayerSettings implements Serializable {
     // Configurable OSD buttons & global UI scale preferences
     private List<String> osdLeftButtons = new ArrayList<>(DEFAULT_LEFT_BUTTONS);
     private List<String> osdRightButtons = new ArrayList<>(DEFAULT_RIGHT_BUTTONS);
-    private List<String> osdHiddenButtons = new ArrayList<>();
+    private List<String> osdHiddenButtons = new ArrayList<>(DEFAULT_HIDDEN_BUTTONS);
     private int osdLayoutVersion = 0;
     private String osdButtonScale = SCALE_NORMAL;
     private String shelfCardScale = SCALE_NORMAL;
@@ -292,6 +332,110 @@ public class PlayerSettings implements Serializable {
 
     public void setAutoPlayNext(boolean autoPlayNext) {
         this.autoPlayNext = autoPlayNext;
+    }
+
+    public boolean isHomeRowAutoLoadQueue() {
+        return homeRowAutoLoadQueue;
+    }
+
+    public void setHomeRowAutoLoadQueue(boolean homeRowAutoLoadQueue) {
+        this.homeRowAutoLoadQueue = homeRowAutoLoadQueue;
+    }
+
+    public boolean isGhostMode() {
+        return ghostMode;
+    }
+
+    public void setGhostMode(boolean ghostMode) {
+        this.ghostMode = ghostMode;
+    }
+
+    public boolean isConfirmExitOnBack() {
+        return confirmExitOnBack;
+    }
+
+    public void setConfirmExitOnBack(boolean confirmExitOnBack) {
+        this.confirmExitOnBack = confirmExitOnBack;
+    }
+
+    public String getCommentTranslateProvider() {
+        if (COMMENT_TRANSLATE_GEMINI.equals(commentTranslateProvider)
+                || COMMENT_TRANSLATE_OPENROUTER.equals(commentTranslateProvider)) {
+            return commentTranslateProvider;
+        }
+        return COMMENT_TRANSLATE_GOOGLE;
+    }
+
+    public void setCommentTranslateProvider(String commentTranslateProvider) {
+        this.commentTranslateProvider = commentTranslateProvider == null
+                ? COMMENT_TRANSLATE_GOOGLE : commentTranslateProvider;
+    }
+
+    public String getCommentTranslateTargetLang() {
+        return "en".equalsIgnoreCase(commentTranslateTargetLang) ? "en" : "es";
+    }
+
+    public void setCommentTranslateTargetLang(String commentTranslateTargetLang) {
+        this.commentTranslateTargetLang = "en".equalsIgnoreCase(commentTranslateTargetLang) ? "en" : "es";
+    }
+
+    public String getGeminiApiKey() {
+        return geminiApiKey == null ? "" : geminiApiKey.trim();
+    }
+
+    public void setGeminiApiKey(String geminiApiKey) {
+        this.geminiApiKey = geminiApiKey == null ? "" : geminiApiKey.trim();
+    }
+
+    public String getOpenRouterApiKey() {
+        return openRouterApiKey == null ? "" : openRouterApiKey.trim();
+    }
+
+    public void setOpenRouterApiKey(String openRouterApiKey) {
+        this.openRouterApiKey = openRouterApiKey == null ? "" : openRouterApiKey.trim();
+    }
+
+    public static boolean getDefaultAutoplayForSource(String source) {
+        if (source == null) {
+            return true;
+        }
+        switch (source) {
+            case AUTOPLAY_SRC_ROW:
+            case AUTOPLAY_SRC_WATCH_LATER:
+            case AUTOPLAY_SRC_SINGLE:
+                return false;
+            case AUTOPLAY_SRC_MUSIC:
+            case AUTOPLAY_SRC_MIX:
+            case AUTOPLAY_SRC_PLAYLIST:
+            case AUTOPLAY_SRC_ROW_MIX:
+            case AUTOPLAY_SRC_QUEUE:
+            default:
+                return true;
+        }
+    }
+
+    public boolean isAutoplayEnabledForSource(String source) {
+        if (source == null || source.isEmpty()) {
+            return autoPlayNext;
+        }
+        if (autoplayBySource != null && autoplayBySource.containsKey(source)) {
+            Boolean val = autoplayBySource.get(source);
+            if (val != null) {
+                return val;
+            }
+        }
+        return getDefaultAutoplayForSource(source);
+    }
+
+    public void setAutoplayEnabledForSource(String source, boolean enabled) {
+        if (source == null || source.isEmpty()) {
+            this.autoPlayNext = enabled;
+            return;
+        }
+        if (autoplayBySource == null) {
+            autoplayBySource = new LinkedHashMap<>();
+        }
+        autoplayBySource.put(source, enabled);
     }
 
     public boolean isBackEntersPip() {
@@ -705,9 +849,9 @@ public class PlayerSettings implements Serializable {
     public void resetOsdLayoutDefaults() {
         osdLeftButtons = new ArrayList<>(DEFAULT_LEFT_BUTTONS);
         osdRightButtons = new ArrayList<>(DEFAULT_RIGHT_BUTTONS);
-        osdHiddenButtons = new ArrayList<>();
+        osdHiddenButtons = new ArrayList<>(DEFAULT_HIDDEN_BUTTONS);
         osdButtonScale = SCALE_NORMAL;
-        osdLayoutVersion = 2;
+        osdLayoutVersion = 3;
     }
 
     public boolean migrateCaptionsBeforeQualityIfNeeded() {
@@ -724,6 +868,103 @@ public class PlayerSettings implements Serializable {
         return true;
     }
 
+    public boolean migrateOsdLayoutV3IfNeeded() {
+        if (osdLayoutVersion >= 3) {
+            return false;
+        }
+        osdLayoutVersion = 3;
+        ensureOsdButtonListsInitialized();
+        for (String id : DEFAULT_HIDDEN_BUTTONS) {
+            osdLeftButtons.remove(id);
+            osdRightButtons.remove(id);
+            if (!osdHiddenButtons.contains(id)) {
+                osdHiddenButtons.add(id);
+            }
+        }
+        if (!osdLeftButtons.contains("subscribe")
+                && !osdRightButtons.contains("subscribe")
+                && !osdHiddenButtons.contains("subscribe")) {
+            int descIdx = osdLeftButtons.indexOf("description");
+            if (descIdx >= 0) {
+                osdLeftButtons.add(descIdx, "subscribe");
+            } else {
+                osdLeftButtons.add("subscribe");
+            }
+        }
+        if (!osdLeftButtons.contains("more")
+                && !osdRightButtons.contains("more")
+                && !osdHiddenButtons.contains("more")) {
+            osdRightButtons.add("more");
+        }
+        return true;
+    }
+
+    public boolean migrateOsdLayoutV4IfNeeded() {
+        if (osdLayoutVersion >= 4) {
+            return false;
+        }
+        osdLayoutVersion = 4;
+        ensureOsdButtonListsInitialized();
+        osdLeftButtons.remove("comments");
+        osdHiddenButtons.remove("comments");
+        if (!osdRightButtons.contains("comments")) {
+            int dislikeIdx = osdRightButtons.indexOf("dislike");
+            if (dislikeIdx >= 0) {
+                osdRightButtons.add(dislikeIdx + 1, "comments");
+            } else {
+                int captionsIdx = osdRightButtons.indexOf("captions");
+                if (captionsIdx >= 0) {
+                    osdRightButtons.add(captionsIdx, "comments");
+                } else {
+                    osdRightButtons.add("comments");
+                }
+            }
+        }
+        osdLeftButtons.remove("quality");
+        osdHiddenButtons.remove("quality");
+        if (!osdRightButtons.contains("quality")) {
+            int moreIdx = osdRightButtons.indexOf("more");
+            if (moreIdx >= 0) {
+                osdRightButtons.add(moreIdx, "quality");
+            } else {
+                osdRightButtons.add("quality");
+            }
+        }
+        return true;
+    }
+
+    public boolean migrateOsdLayoutV5IfNeeded() {
+        if (osdLayoutVersion >= 5) {
+            return false;
+        }
+        osdLayoutVersion = 5;
+        ensureOsdButtonListsInitialized();
+        if (!osdLeftButtons.contains("autoplay")
+                && !osdRightButtons.contains("autoplay")
+                && !osdHiddenButtons.contains("autoplay")) {
+            int moreIdx = osdRightButtons.indexOf("more");
+            if (moreIdx >= 0) {
+                osdRightButtons.add(moreIdx, "autoplay");
+            } else {
+                osdRightButtons.add("autoplay");
+            }
+        }
+        return true;
+    }
+
+    public boolean migrateOsdLayoutV6IfNeeded() {
+        if (osdLayoutVersion >= 6) {
+            return false;
+        }
+        osdLayoutVersion = 6;
+        ensureOsdButtonListsInitialized();
+        if (osdRightButtons.contains("more")) {
+            osdRightButtons.remove("more");
+            osdRightButtons.add("more");
+        }
+        return true;
+    }
+
     private void ensureOsdButtonListsInitialized() {
         if (osdLeftButtons == null) {
             osdLeftButtons = new ArrayList<>(DEFAULT_LEFT_BUTTONS);
@@ -732,7 +973,7 @@ public class PlayerSettings implements Serializable {
             osdRightButtons = new ArrayList<>(DEFAULT_RIGHT_BUTTONS);
         }
         if (osdHiddenButtons == null) {
-            osdHiddenButtons = new ArrayList<>();
+            osdHiddenButtons = new ArrayList<>(DEFAULT_HIDDEN_BUTTONS);
         }
         for (String id : ALL_OSD_BUTTON_IDS) {
             if (!osdLeftButtons.contains(id)
@@ -740,8 +981,15 @@ public class PlayerSettings implements Serializable {
                     && !osdHiddenButtons.contains(id)) {
                 if (DEFAULT_LEFT_BUTTONS.contains(id)) {
                     osdLeftButtons.add(id);
+                } else if (DEFAULT_HIDDEN_BUTTONS.contains(id)) {
+                    osdHiddenButtons.add(id);
                 } else {
-                    osdRightButtons.add(id);
+                    int moreIdx = osdRightButtons.indexOf("more");
+                    if (moreIdx >= 0 && !"more".equals(id)) {
+                        osdRightButtons.add(moreIdx, id);
+                    } else {
+                        osdRightButtons.add(id);
+                    }
                 }
             }
         }

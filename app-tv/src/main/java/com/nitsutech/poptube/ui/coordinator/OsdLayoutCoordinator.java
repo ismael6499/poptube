@@ -199,6 +199,8 @@ public class OsdLayoutCoordinator {
                 return R.string.player_pill_media_mode;
             case "queue":
                 return R.string.player_pill_queue;
+            case "subscribe":
+                return R.string.player_pill_subscribe;
             case "description":
                 return R.string.player_pill_description;
             case "chapters":
@@ -219,6 +221,8 @@ public class OsdLayoutCoordinator {
                 return R.string.player_pill_quality;
             case "captions":
                 return R.string.player_pill_captions;
+            case "autoplay":
+                return R.string.player_pill_autoplay;
             case "speed":
                 return R.string.player_pill_speed;
             case "sleep":

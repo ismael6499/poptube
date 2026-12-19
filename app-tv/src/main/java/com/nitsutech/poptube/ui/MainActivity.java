@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.MediaCodecInfo;
@@ -20,6 +21,7 @@ import android.util.TypedValue;
 import android.view.FocusFinder;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
@@ -47,6 +49,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.media3.common.Player;
 import androidx.media3.ui.PlayerView;
+import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -232,6 +235,11 @@ public class MainActivity extends AppCompatActivity {
     private ShelfAdapter osdShelfAdapter;
     private VideoCardAdapter osdQueueAdapter;
     private VideoCardAdapter osdRelatedGridAdapter;
+    private OsdQueueHeaderAdapter osdQueueHeaderAdapter;
+    private OsdSectionHeaderAdapter osdRelatedHeaderAdapter;
+    private ConcatAdapter osdGridConcatAdapter;
+    private ConcatAdapter osdShelfConcatAdapter;
+    private RecyclerView.ItemDecoration osdGridItemDecoration;
     private ChipAdapter suggestionAdapter;
     private VideoCardAdapter searchResultAdapter;
     private VideoCardAdapter searchWatchedAdapter;
@@ -252,13 +260,8 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout osdHeaderGroup;
     private LinearLayout osdControlsGroup;
     private LinearLayout osdShelvesContainer;
-    private LinearLayout osdQueueSection;
-    private TextView osdQueueTitle;
-    private RecyclerView osdQueueRecycler;
-    private TextView osdRelatedHeader;
     private LinearLayout osdLeftPillGroup;
     private LinearLayout osdRightPillGroup;
-    private ImageView osdRelatedHint;
     private TextView osdVideoTitle;
     private TextView osdChannelMeta;
     private TextView osdTimeCurrent;
@@ -270,6 +273,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView osdActionHint;
     private ImageButton pillMediaMode;
     private ImageButton pillQueue;
+    private ImageButton pillSubscribe;
     private ImageButton pillDescription;
     private ImageButton pillAudioLang;
     private ImageButton pillSave;
@@ -285,11 +289,17 @@ public class MainActivity extends AppCompatActivity {
     private ImageButton pillSleep;
     private ImageButton pillScreenOff;
     private ImageButton pillStats;
+    private ImageButton pillAutoplay;
+    private ImageButton pillMore;
+    private String currentPlaybackSource = PlayerSettings.AUTOPLAY_SRC_SINGLE;
     private ImageButton pillChapters;
     private ImageButton pillPip;
+    private boolean currentChannelSubscribed = false;
+    private String currentSubscribedChannelId = "";
     private boolean hasChaptersAvailable = false;
     private boolean hasSubtitlesAvailable = false;
     private boolean usedVrFallbackForCurrentVideo = false;
+    private boolean usedHlsFallbackForCurrentVideo = false;
     private RecyclerView osdShelvesRecycler;
     private LinearLayout mediaModePromptGroup;
     private Button btnPromptVideo;
@@ -400,6 +410,12 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout playerRightDrawer;
     private TextView drawerTitle;
     private Button btnCloseDrawer;
+    private LinearLayout commentThreadHeaderContainer;
+    private TextView commentThreadParentText;
+    private ImageView commentThreadParentGif;
+    private Button btnCommentThreadLike;
+    private Button btnCommentThreadDislike;
+    private Button btnCommentThreadTranslate;
     private ScrollView drawerStatsScroll;
     private TextView drawerStatsBody;
     private RecyclerView drawerOptionsRecycler;
@@ -441,6 +457,7 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
 
         innerTubeClient = new InnerTubeClient();
+        innerTubeClient.setTvPoTokenSupplier(new com.nitsutech.poptube.player.TvBotGuardPoTokenManager(this));
         musicClient = new YouTubeMusicClient();
         deviceAuthClient = new GoogleDeviceAuthClient();
         extractorService = new YouTubeExtractorService();
@@ -450,7 +467,11 @@ public class MainActivity extends AppCompatActivity {
         accountRepository.applyBuildDefaultsIfUnset(
                 BuildConfig.OAUTH_CLIENT_ID, BuildConfig.OAUTH_CLIENT_SECRET);
         settings = settingsRepository.load();
-        if (settings.migrateCaptionsBeforeQualityIfNeeded()) {
+        if (settings.migrateCaptionsBeforeQualityIfNeeded()
+                | settings.migrateOsdLayoutV3IfNeeded()
+                | settings.migrateOsdLayoutV4IfNeeded()
+                | settings.migrateOsdLayoutV5IfNeeded()
+                | settings.migrateOsdLayoutV6IfNeeded()) {
             settingsRepository.save(settings);
         }
         StreamSelector.setHardwareAv1Supported(detectHardwareAv1Support());
@@ -728,13 +749,8 @@ public class MainActivity extends AppCompatActivity {
         osdHeaderGroup = findViewById(R.id.osdHeaderGroup);
         osdControlsGroup = findViewById(R.id.osdControlsGroup);
         osdShelvesContainer = findViewById(R.id.osdShelvesContainer);
-        osdQueueSection = findViewById(R.id.osdQueueSection);
-        osdQueueTitle = findViewById(R.id.osdQueueTitle);
-        osdQueueRecycler = findViewById(R.id.osdQueueRecycler);
-        osdRelatedHeader = findViewById(R.id.osdRelatedHeader);
         osdLeftPillGroup = findViewById(R.id.osdLeftPillGroup);
         osdRightPillGroup = findViewById(R.id.osdRightPillGroup);
-        osdRelatedHint = findViewById(R.id.osdRelatedHint);
         osdVideoTitle = findViewById(R.id.osdVideoTitle);
         osdChannelMeta = findViewById(R.id.osdChannelMeta);
         osdTimeCurrent = findViewById(R.id.osdTimeCurrent);
@@ -747,6 +763,7 @@ public class MainActivity extends AppCompatActivity {
         osdActionHint = findViewById(R.id.osdActionHint);
         pillMediaMode = findViewById(R.id.pillMediaMode);
         pillQueue = findViewById(R.id.pillQueue);
+        pillSubscribe = findViewById(R.id.pillSubscribe);
         pillDescription = findViewById(R.id.pillDescription);
         pillAudioLang = findViewById(R.id.pillAudioLang);
         pillSave = findViewById(R.id.pillSave);
@@ -762,6 +779,8 @@ public class MainActivity extends AppCompatActivity {
         pillSleep = findViewById(R.id.pillSleep);
         pillScreenOff = findViewById(R.id.pillScreenOff);
         pillStats = findViewById(R.id.pillStats);
+        pillAutoplay = findViewById(R.id.pillAutoplay);
+        pillMore = findViewById(R.id.pillMore);
         pillChapters = findViewById(R.id.pillChapters);
         pillPip = findViewById(R.id.pillPip);
         osdShelvesRecycler = findViewById(R.id.osdShelvesRecycler);
@@ -798,6 +817,12 @@ public class MainActivity extends AppCompatActivity {
         playerRightDrawer = findViewById(R.id.playerRightDrawer);
         drawerTitle = findViewById(R.id.drawerTitle);
         btnCloseDrawer = findViewById(R.id.btnCloseDrawer);
+        commentThreadHeaderContainer = findViewById(R.id.commentThreadHeaderContainer);
+        commentThreadParentText = findViewById(R.id.commentThreadParentText);
+        commentThreadParentGif = findViewById(R.id.commentThreadParentGif);
+        btnCommentThreadLike = findViewById(R.id.btnCommentThreadLike);
+        btnCommentThreadDislike = findViewById(R.id.btnCommentThreadDislike);
+        btnCommentThreadTranslate = findViewById(R.id.btnCommentThreadTranslate);
         drawerStatsScroll = findViewById(R.id.drawerStatsScroll);
         drawerStatsBody = findViewById(R.id.drawerStatsBody);
         drawerOptionsRecycler = findViewById(R.id.drawerOptionsRecycler);
@@ -904,16 +929,39 @@ public class MainActivity extends AppCompatActivity {
             return true;
         });
         osdRelatedGridAdapter.setFillGridWidth(true);
-        if (osdQueueRecycler != null) {
-            osdQueueAdapter = new VideoCardAdapter(ShelfSection.CardStyle.LANDSCAPE, osdMediaClick);
-            osdQueueAdapter.setOnMediaLongClickListener(item -> {
-                showVideoContextMenu(item);
-                return true;
-            });
-            osdQueueRecycler.setLayoutManager(new SmoothShelfLayoutManager(this, RecyclerView.HORIZONTAL, false));
-            osdQueueRecycler.setAdapter(osdQueueAdapter);
-            disableChangeAnimations(osdQueueRecycler);
-        }
+        osdQueueAdapter = new VideoCardAdapter(ShelfSection.CardStyle.LANDSCAPE, osdMediaClick);
+        osdQueueAdapter.setOnMediaLongClickListener(item -> {
+            showVideoContextMenu(item);
+            return true;
+        });
+        osdQueueHeaderAdapter = new OsdQueueHeaderAdapter(osdQueueAdapter);
+        osdRelatedHeaderAdapter = new OsdSectionHeaderAdapter(getString(R.string.osd_shelf_related));
+        osdGridConcatAdapter = new ConcatAdapter(
+                osdQueueHeaderAdapter, osdRelatedHeaderAdapter, osdRelatedGridAdapter);
+        osdShelfConcatAdapter = new ConcatAdapter(osdQueueHeaderAdapter, osdShelfAdapter);
+        float osdDensity = getResources().getDisplayMetrics().density;
+        int osdSidePad = Math.round(36f * osdDensity);
+        int osdHalfSidePad = Math.round(18f * osdDensity);
+        osdGridItemDecoration = new RecyclerView.ItemDecoration() {
+            @Override
+            public void getItemOffsets(@NonNull Rect outRect, @NonNull View view,
+                    @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
+                int pos = parent.getChildAdapterPosition(view);
+                int headerOffset = getOsdGridHeaderOffset();
+                if (pos < headerOffset || !(parent.getLayoutManager() instanceof GridLayoutManager)) {
+                    outRect.set(0, 0, 0, 0);
+                    return;
+                }
+                int col = (pos - headerOffset) % 3;
+                if (col == 0) {
+                    outRect.set(osdSidePad, 0, 0, 0);
+                } else if (col == 1) {
+                    outRect.set(osdHalfSidePad, 0, osdHalfSidePad, 0);
+                } else {
+                    outRect.set(0, 0, osdSidePad, 0);
+                }
+            }
+        };
         disableChangeAnimations(osdShelvesRecycler);
         applyOsdRelatedLayoutMode();
 
@@ -922,6 +970,7 @@ public class MainActivity extends AppCompatActivity {
         musicLyricsRecycler.setAdapter(lyricsAdapter);
 
         drawerOptionAdapter = new DrawerOptionAdapter(this::handleDrawerOptionClick);
+        drawerOptionAdapter.setOnOptionLongClickListener(this::handleDrawerOptionLongClick);
         drawerOptionsRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
         drawerOptionsRecycler.setAdapter(drawerOptionAdapter);
 
@@ -943,6 +992,34 @@ public class MainActivity extends AppCompatActivity {
 
         btnRetryBrowse.setOnClickListener(v -> reloadCurrentSection());
         btnCloseDrawer.setOnClickListener(v -> closeRightDrawer());
+        if (btnCommentThreadLike != null) {
+            btnCommentThreadLike.setOnClickListener(v -> {
+                if (activeCommentThreadParent != null) {
+                    rateComment(activeCommentThreadParent, 1);
+                }
+            });
+        }
+        if (btnCommentThreadDislike != null) {
+            btnCommentThreadDislike.setOnClickListener(v -> {
+                if (activeCommentThreadParent != null) {
+                    rateComment(activeCommentThreadParent, -1);
+                }
+            });
+        }
+        if (btnCommentThreadTranslate != null) {
+            btnCommentThreadTranslate.setOnClickListener(v -> {
+                if (activeCommentThreadParent == null) {
+                    return;
+                }
+                String existing = activeCommentThreadParent.getTranslatedText();
+                if (existing != null && !existing.isEmpty()) {
+                    activeCommentThreadParent.setShowingTranslated(!activeCommentThreadParent.isShowingTranslated());
+                    renderCommentThreadDrawer(false);
+                } else {
+                    translateCommentAsync(activeCommentThreadParent, settings.getCommentTranslateTargetLang());
+                }
+            });
+        }
         attachPillFocusTextContrast(
                 btnRetryBrowse, btnCloseDrawer, btnPipExpand, btnPipMove, btnPipClose,
                 btnSkipSegment, btnPromptVideo, btnPromptSong, btnPromptLyrics, btnVoiceLang,
@@ -954,6 +1031,7 @@ public class MainActivity extends AppCompatActivity {
         }
         attachOsdButtonHintAndContrast(pillMediaMode, getString(R.string.player_pill_media_mode));
         attachOsdButtonHintAndContrast(pillQueue, getString(R.string.player_pill_queue));
+        attachOsdButtonHintAndContrast(pillSubscribe, getString(R.string.player_pill_subscribe));
         attachOsdButtonHintAndContrast(pillDescription, getString(R.string.player_pill_description));
         attachOsdButtonHintAndContrast(pillAudioLang, getString(R.string.player_pill_audio_lang));
         attachOsdButtonHintAndContrast(pillPip, getString(R.string.player_pill_pip));
@@ -971,6 +1049,8 @@ public class MainActivity extends AppCompatActivity {
         attachOsdButtonHintAndContrast(pillSleep, getString(R.string.player_pill_sleep));
         attachOsdButtonHintAndContrast(pillScreenOff, getString(R.string.player_pill_screen_off));
         attachOsdButtonHintAndContrast(pillStats, getString(R.string.player_pill_stats));
+        attachOsdButtonHintAndContrast(pillAutoplay, getString(R.string.player_pill_autoplay));
+        attachOsdButtonHintAndContrast(pillMore, getString(R.string.player_pill_more));
     }
 
     private void setupRail() {
@@ -1440,6 +1520,26 @@ public class MainActivity extends AppCompatActivity {
                         });
                         return;
                     }
+                    PlaybackInfo curInfo = playerController.getCurrentPlaybackInfo();
+                    if (looksLikeSourceError && !usedHlsFallbackForCurrentVideo && curInfo != null
+                            && curInfo.getHlsUrl() != null && !curInfo.getHlsUrl().isEmpty()
+                            && currentPlayingMedia != null) {
+                        usedHlsFallbackForCurrentVideo = true;
+                        long resumePos = Math.max(0L, playerController.getExoPlayer().getCurrentPosition());
+                        SubtitleTrack prevSub = playerController.getCurrentSubtitle();
+                        PlaybackInfo hlsOnly = new PlaybackInfo();
+                        hlsOnly.setVideoId(curInfo.getVideoId());
+                        hlsOnly.setTitle(curInfo.getTitle());
+                        hlsOnly.setChannelName(curInfo.getChannelName());
+                        hlsOnly.setChannelId(curInfo.getChannelId());
+                        hlsOnly.setDurationSeconds(curInfo.getDurationSeconds());
+                        hlsOnly.setLive(true);
+                        hlsOnly.setHlsUrl(curInfo.getHlsUrl());
+                        hlsOnly.setSubtitles(curInfo.getSubtitles());
+                        hlsOnly.setRelatedItems(curInfo.getRelatedItems());
+                        playerController.play(hlsOnly, settings, null, null, prevSub, resumePos, isMusicSongMode);
+                        return;
+                    }
                     if (playerController.getCurrentSubtitle() != null && !looksLikeSourceError) {
                         playerController.switchSubtitle(null, settings);
                         if (!isAsmrBlackMode) {
@@ -1462,7 +1562,7 @@ public class MainActivity extends AppCompatActivity {
             public void onMediaEnded() {
                 mainHandler.post(() -> {
                     persistCurrentWatchProgress(true);
-                    if (!settings.isAutoPlayNext()) {
+                    if (!settings.isAutoplayEnabledForSource(currentPlaybackSource)) {
                         return;
                     }
                     MediaItem nextTrack = mixQueueManager.advanceNext(true);
@@ -1569,6 +1669,7 @@ public class MainActivity extends AppCompatActivity {
             applyMediaModeChoice("mode_lyrics");
         });
         pillQueue.setOnClickListener(v -> openQueueDrawer());
+        pillSubscribe.setOnClickListener(v -> toggleCurrentChannelSubscription());
         pillDescription.setOnClickListener(v -> openDescriptionDrawer());
         pillAudioLang.setOnClickListener(v -> openAudioTrackDrawer());
         pillQuality.setOnClickListener(v -> openQualityDrawer());
@@ -1577,6 +1678,12 @@ public class MainActivity extends AppCompatActivity {
         pillSleep.setOnClickListener(v -> openSleepTimerDrawer());
         pillScreenOff.setOnClickListener(v -> toggleAsmrBlackVideoMode());
         pillStats.setOnClickListener(v -> openStatsDrawer());
+        pillAutoplay.setOnClickListener(v -> toggleCurrentSourceAutoplay());
+        pillAutoplay.setOnLongClickListener(v -> {
+            openAutoplayDrawer();
+            return true;
+        });
+        pillMore.setOnClickListener(v -> openMoreToolsDrawer());
         pillChapters.setOnClickListener(v -> openChaptersDrawer());
         pillSave.setOnClickListener(v -> openSavePlaylistDrawer());
         pillLike.setOnClickListener(v -> toggleLikeCurrentVideo());
@@ -1609,7 +1716,7 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
                 if (playerRightDrawer.getVisibility() == View.VISIBLE) {
-                    closeRightDrawer();
+                    handleDrawerBack();
                     return;
                 }
                 if (playerOverlay.getVisibility() == View.VISIBLE) {
@@ -1645,9 +1752,83 @@ public class MainActivity extends AppCompatActivity {
                     closePlayerCompletely();
                     return;
                 }
+                if (!isFocusInsideNavRail()) {
+                    focusActiveRailItem();
+                    return;
+                }
+                if (settings.isConfirmExitOnBack()) {
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    if (now - lastBackExitPromptAtMs > 2200L) {
+                        lastBackExitPromptAtMs = now;
+                        Toast.makeText(MainActivity.this, R.string.back_confirm_exit_toast, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                }
                 finish();
             }
         });
+    }
+
+    private long lastBackExitPromptAtMs = 0L;
+
+    private boolean isFocusInsideNavRail() {
+        View cur = getCurrentFocus();
+        if (cur == null || navRail == null) {
+            return false;
+        }
+        android.view.ViewParent p = cur.getParent();
+        if (cur == navRail) {
+            return true;
+        }
+        while (p != null) {
+            if (p == navRail) {
+                return true;
+            }
+            p = p.getParent();
+        }
+        return false;
+    }
+
+    private void focusActiveRailItem() {
+        NavigationStack.Section current = navigationStack.getCurrent();
+        View target = railHome;
+        if (current != null) {
+            switch (current) {
+                case SEARCH:
+                    target = railSearch;
+                    break;
+                case SHORTS:
+                    target = railShorts;
+                    break;
+                case MUSIC:
+                    target = railMusic;
+                    break;
+                case SUBSCRIPTIONS:
+                    target = railSubscriptions;
+                    break;
+                case PLAYLISTS:
+                    target = railPlaylists;
+                    break;
+                case LIBRARY:
+                    target = railLibrary;
+                    break;
+                case QUEUE:
+                    target = railQueue;
+                    break;
+                case SETTINGS:
+                    target = railSettings;
+                    break;
+                case HOME:
+                default:
+                    target = railHome;
+                    break;
+            }
+        }
+        if (target != null) {
+            target.requestFocus();
+        } else if (navRail != null) {
+            navRail.requestFocus();
+        }
     }
 
     private void selectSection(NavigationStack.Section section, boolean recordHistory) {
@@ -1902,19 +2083,6 @@ public class MainActivity extends AppCompatActivity {
             try {
                 String accessToken = getValidAccessToken();
                 List<MediaItem> musicHistory = new ArrayList<>();
-                if (historyRepository != null) {
-                    for (MediaItem h : historyRepository.getWatchHistory()) {
-                        if (h.getVideoId() == null || h.getVideoId().isEmpty()) {
-                            continue;
-                        }
-                        if (h.isMusicItem() || isLikelyMusicHistoryItem(h)) {
-                            musicHistory.add(h);
-                            if (musicHistory.size() >= 15) {
-                                break;
-                            }
-                        }
-                    }
-                }
                 HomeFeedResult result = musicClient.fetchMusicHome(
                         accessToken, moodParams, locale.getLanguage(), getEffectiveCountryCode(),
                         musicHistory, musicRefreshSeed);
@@ -2060,11 +2228,6 @@ public class MainActivity extends AppCompatActivity {
             } catch (Exception e) {
                 Log.w("PopTube", "loadAccountLibrary remote failed", e);
             }
-            List<MediaItem> localHistory = historyRepository.getWatchHistory();
-            if (!localHistory.isEmpty() && !hasShelfWithTitleOrAlias(remoteShelves, "Watch History",
-                    getString(R.string.section_library_title))) {
-                combined.add(new ShelfSection(getString(R.string.section_library_title), localHistory));
-            }
             for (ShelfSection rs : remoteShelves) {
                 String t = rs.getTitle() != null ? rs.getTitle() : "";
                 if ("Watch History".equalsIgnoreCase(t)) {
@@ -2159,6 +2322,8 @@ public class MainActivity extends AppCompatActivity {
                 || target.getMusicVideoType() == MediaItem.MusicVideoType.ATV
                 || (target.getPlaylistId() != null && target.getPlaylistId().startsWith("RD"));
         boolean startSongMode = isMusicContext && settings.isPreferMusicSongMode();
+        currentPlaybackSource = isMusicContext
+                ? PlayerSettings.AUTOPLAY_SRC_MUSIC : PlayerSettings.AUTOPLAY_SRC_QUEUE;
         playMediaItemInternal(target, false, 0L, startSongMode);
     }
 
@@ -2223,11 +2388,6 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void appendLocalLibraryShelves(List<ShelfSection> sections) {
-        List<MediaItem> history = historyRepository.getWatchHistory();
-        if (!history.isEmpty() && !hasShelfWithTitleOrAlias(
-                sections, getString(R.string.section_library_title), "Watch History")) {
-            sections.add(new ShelfSection(getString(R.string.section_library_title), history));
-        }
         List<MediaItem> liked = accountRepository.getLocalLikedVideos();
         if (!liked.isEmpty() && !hasShelfWithTitleOrAlias(
                 sections, getString(R.string.section_library_liked), "Liked Videos")) {
@@ -2436,26 +2596,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private List<MediaItem> collectMatchingWatchedHistory(String query) {
-        List<MediaItem> history = filterItems(historyRepository.getWatchHistory());
-        if (history.isEmpty()) {
-            return new ArrayList<>();
-        }
-        String[] terms = query.toLowerCase(Locale.ROOT).split("\\s+");
-        List<MediaItem> matched = new ArrayList<>();
-        for (MediaItem h : history) {
-            String hay = ((h.getTitle() != null ? h.getTitle() : "")
-                    + " " + (h.getChannelName() != null ? h.getChannelName() : "")).toLowerCase(Locale.ROOT);
-            for (String term : terms) {
-                if (term.length() >= 2 && hay.contains(term)) {
-                    matched.add(h);
-                    break;
-                }
-            }
-        }
-        if (!matched.isEmpty()) {
-            return matched.size() > 10 ? matched.subList(0, 10) : matched;
-        }
-        return history.size() > 8 ? new ArrayList<>(history.subList(0, 8)) : history;
+        return new ArrayList<>();
     }
 
     private static boolean containsVideoId(List<MediaItem> list, String videoId) {
@@ -2563,7 +2704,91 @@ public class MainActivity extends AppCompatActivity {
                 || item.getMusicVideoType() == MediaItem.MusicVideoType.ATV
                 || (item.getPlaylistId() != null && item.getPlaylistId().startsWith("RD"));
         boolean startSongMode = isMusicContext && settings.isPreferMusicSongMode();
-        playMediaItemInternal(item, true, 0L, startSongMode);
+        boolean initNewMix = false;
+        NavigationStack.Section curSection = navigationStack.getCurrent();
+        ShelfSection sourceShelf = findShelfContaining(item);
+        if (isMusicContext) {
+            currentPlaybackSource = PlayerSettings.AUTOPLAY_SRC_MUSIC;
+            initNewMix = true;
+        } else if ("WL".equals(item.getPlaylistId())
+                || (sourceShelf != null && sourceShelf.getTitle() != null
+                && sourceShelf.getTitle().equalsIgnoreCase(getString(R.string.section_library_watch_later)))) {
+            currentPlaybackSource = PlayerSettings.AUTOPLAY_SRC_WATCH_LATER;
+            if (sourceShelf != null) {
+                loadShelfRowIntoQueue(item, sourceShelf);
+            } else {
+                mixQueueManager.clear();
+            }
+        } else if (item.getPlaylistId() != null && item.getPlaylistId().startsWith("RD")) {
+            currentPlaybackSource = PlayerSettings.AUTOPLAY_SRC_MIX;
+            initNewMix = true;
+        } else if (item.getPlaylistId() != null && !item.getPlaylistId().isEmpty()) {
+            currentPlaybackSource = PlayerSettings.AUTOPLAY_SRC_PLAYLIST;
+            initNewMix = true;
+        } else if (curSection == NavigationStack.Section.HOME
+                || curSection == NavigationStack.Section.SUBSCRIPTIONS) {
+            if (settings.isHomeRowAutoLoadQueue() && sourceShelf != null) {
+                currentPlaybackSource = PlayerSettings.AUTOPLAY_SRC_ROW;
+                loadShelfRowIntoQueue(item, sourceShelf);
+            } else {
+                currentPlaybackSource = PlayerSettings.AUTOPLAY_SRC_SINGLE;
+                mixQueueManager.clear();
+            }
+        } else {
+            currentPlaybackSource = PlayerSettings.AUTOPLAY_SRC_SINGLE;
+            mixQueueManager.clear();
+        }
+        playMediaItemInternal(item, initNewMix, 0L, startSongMode);
+    }
+
+    @Nullable
+    private ShelfSection findShelfContaining(@Nullable MediaItem item) {
+        if (item == null || item.getVideoId() == null || shelfAdapter == null) {
+            return null;
+        }
+        String vid = item.getVideoId();
+        for (ShelfSection shelf : shelfAdapter.getShelvesSnapshot()) {
+            if (shelf.getItems() == null) {
+                continue;
+            }
+            for (MediaItem candidate : shelf.getItems()) {
+                if (candidate != null && vid.equals(candidate.getVideoId())) {
+                    return shelf;
+                }
+            }
+        }
+        return null;
+    }
+
+    private void loadShelfRowIntoQueue(@NonNull MediaItem seed, @NonNull ShelfSection shelf) {
+        List<MediaItem> playable = new ArrayList<>();
+        if (shelf.getItems() != null) {
+            for (MediaItem candidate : shelf.getItems()) {
+                if (candidate != null
+                        && candidate.getCardKind() == MediaItem.CardKind.VIDEO
+                        && candidate.getVideoId() != null && !candidate.getVideoId().isEmpty()
+                        && !candidate.getVideoId().equals(seed.getVideoId())) {
+                    playable.add(candidate);
+                }
+            }
+        }
+        mixQueueManager.setSingleFallbackQueue(seed, playable);
+    }
+
+    private void playRowMix(@NonNull MediaItem item) {
+        ShelfSection shelf = findShelfContaining(item);
+        exitShortsPlayerState();
+        isMusicContext = item.isMusicItem()
+                || navigationStack.getCurrent() == NavigationStack.Section.MUSIC
+                || item.getMusicVideoType() == MediaItem.MusicVideoType.ATV;
+        boolean startSongMode = isMusicContext && settings.isPreferMusicSongMode();
+        currentPlaybackSource = PlayerSettings.AUTOPLAY_SRC_ROW_MIX;
+        if (shelf != null) {
+            loadShelfRowIntoQueue(item, shelf);
+            playMediaItemInternal(item, false, 0L, startSongMode);
+        } else {
+            playMediaItemInternal(item, true, 0L, startSongMode);
+        }
     }
 
     private void openChannelBrowseView(MediaItem channelCard) {
@@ -2806,7 +3031,6 @@ public class MainActivity extends AppCompatActivity {
         if (mediaModePromptGroup != null) {
             mediaModePromptGroup.setVisibility(View.GONE);
         }
-        historyRepository.recordWatch(item);
 
         isMiniPlayerActive = false;
         miniPlayerContainer.setVisibility(View.GONE);
@@ -2838,10 +3062,13 @@ public class MainActivity extends AppCompatActivity {
         hasChaptersAvailable = false;
         hasSubtitlesAvailable = false;
         usedVrFallbackForCurrentVideo = false;
+        usedHlsFallbackForCurrentVideo = false;
         cancelSeekPreview(false);
         refreshOsdLayout();
+        syncAutoplayPillUi();
         updateVoteButtonsVisibilityAndTint();
         osdVideoTitle.setText(item.getTitle() != null ? item.getTitle() : "");
+        refreshCurrentChannelSubscriptionAsync(item.getChannelId());
         osdChannelMeta.setText(item.getChannelName() != null ? item.getChannelName() : "");
         updateMusicStageVisuals(item);
         syncOverlayFocusContainment();
@@ -2925,23 +3152,26 @@ public class MainActivity extends AppCompatActivity {
                         return;
                     }
                     final long trackingDurationSec = info.getDurationSeconds();
-                    executor.execute(() -> {
-                        String token = getValidAccessToken();
-                        if (token != null && !token.isEmpty()) {
-                            InnerTubeClient.PlaybackTrackingSession session = innerTubeClient.startPlaybackTracking(
-                                    token, targetVideoId, trackingDurationSec,
-                                    locale.getLanguage(), getEffectiveCountryCode());
-                            if (session != null && currentPlayingMedia != null
-                                    && targetVideoId.equals(currentPlayingMedia.getVideoId())) {
-                                activeTrackingSession = session;
+                    if (!settings.isGhostMode()) {
+                        executor.execute(() -> {
+                            String token = getValidAccessToken();
+                            if (token != null && !token.isEmpty()) {
+                                InnerTubeClient.PlaybackTrackingSession session = innerTubeClient.startPlaybackTracking(
+                                        token, targetVideoId, trackingDurationSec,
+                                        locale.getLanguage(), getEffectiveCountryCode());
+                                if (session != null && currentPlayingMedia != null
+                                        && targetVideoId.equals(currentPlayingMedia.getVideoId())) {
+                                    activeTrackingSession = session;
+                                }
                             }
-                        }
-                    });
+                        });
+                    }
                     StreamSelector.SelectedStreams sel = playerController.getCurrentSelection();
                     if (sel != null && sel.video != null && sel.video.getFps() > 0) {
                         afrCoordinator.applyBestRefreshRate(sel.video.getFps(), settings);
                     }
                     osdVideoTitle.setText(info.getTitle());
+                    refreshCurrentChannelSubscriptionAsync(info.getChannelId());
                     osdChannelMeta.setText(buildPlayerMeta(info));
                     hasChaptersAvailable = info.getChapters() != null && !info.getChapters().isEmpty();
                     hasSubtitlesAvailable = !info.getSubtitles().isEmpty();
@@ -3104,7 +3334,7 @@ public class MainActivity extends AppCompatActivity {
 
             if (playerRightDrawer.getVisibility() == View.VISIBLE) {
                 if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
-                    closeRightDrawer();
+                    handleDrawerBack();
                     return true;
                 }
                 return super.dispatchKeyEvent(event);
@@ -3196,6 +3426,12 @@ public class MainActivity extends AppCompatActivity {
             } else {
                 resetOsdAutoHide();
                 View focused = getCurrentFocus();
+                if (focused == pillAutoplay
+                        && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER)
+                        && (event.isLongPress() || event.getRepeatCount() > 0)) {
+                    openAutoplayDrawer();
+                    return true;
+                }
                 if (osdControlsGroup.getVisibility() == View.VISIBLE) {
                     if (osdSeekBar.isFocused()) {
                         if (code == KeyEvent.KEYCODE_DPAD_UP) {
@@ -3249,6 +3485,10 @@ public class MainActivity extends AppCompatActivity {
                 } else if (osdShelvesContainer.getVisibility() == View.VISIBLE) {
                     if (code == KeyEvent.KEYCODE_DPAD_UP && isFocusInFirstOsdShelfRow(focused)) {
                         showOsd();
+                        return true;
+                    }
+                    if (code == KeyEvent.KEYCODE_DPAD_UP && isFocusInFirstOsdRelatedRowBelowQueue(focused)) {
+                        focusActiveQueueItemInOsd();
                         return true;
                     }
                 }
@@ -3992,8 +4232,15 @@ public class MainActivity extends AppCompatActivity {
         }
         if (enclosing == osdShelvesRecycler && isOsdRelatedUsingGrid()) {
             int pos = findChildAdapterPositionContaining(osdShelvesRecycler, focused);
-            int total = osdRelatedGridAdapter != null ? osdRelatedGridAdapter.getItemCount() : 0;
-            if (keyCode == KeyEvent.KEYCODE_DPAD_UP && pos < 3) {
+            int headerOffset = getOsdGridHeaderOffset();
+            int total = headerOffset + (osdRelatedGridAdapter != null ? osdRelatedGridAdapter.getItemCount() : 0);
+            if (pos >= 0 && pos < headerOffset) {
+                if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    return total <= headerOffset;
+                }
+                return false;
+            }
+            if (keyCode == KeyEvent.KEYCODE_DPAD_UP && pos < headerOffset + 3) {
                 return false;
             }
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && (pos < 0 || pos + 3 >= total)) {
@@ -4161,11 +4408,10 @@ public class MainActivity extends AppCompatActivity {
         osdContainer.setVisibility(View.VISIBLE);
         osdHeaderGroup.setVisibility(View.VISIBLE);
         osdControlsGroup.setVisibility(View.VISIBLE);
-        osdShelvesContainer.setVisibility(View.GONE);
         if (osdActionHint != null) {
             osdActionHint.setVisibility(View.INVISIBLE);
         }
-        osdRelatedHint.setVisibility(hasOsdRelatedContent() ? View.VISIBLE : View.GONE);
+        syncOsdPhase1Peek();
         refreshOsdLayout();
         syncOverlayFocusContainment();
         pillPlayPause.setImageResource(
@@ -4175,17 +4421,66 @@ public class MainActivity extends AppCompatActivity {
         resetOsdAutoHide();
     }
 
+    private void syncOsdPhase1Peek() {
+        if (osdControlsGroup == null || osdShelvesContainer == null) {
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        boolean hasPeek = hasOsdRelatedContent();
+        ViewGroup.MarginLayoutParams ctrlLp = (ViewGroup.MarginLayoutParams) osdControlsGroup.getLayoutParams();
+        int targetBottomMargin = hasPeek ? Math.round(118f * density) : 0;
+        if (ctrlLp != null && ctrlLp.bottomMargin != targetBottomMargin) {
+            ctrlLp.bottomMargin = targetBottomMargin;
+            osdControlsGroup.setLayoutParams(ctrlLp);
+        }
+        if (!hasPeek) {
+            osdShelvesContainer.setVisibility(View.GONE);
+            osdShelvesContainer.setTranslationY(0f);
+            osdShelvesContainer.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            return;
+        }
+        osdShelvesContainer.setBackground(null);
+        osdShelvesContainer.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        osdShelvesContainer.setVisibility(View.VISIBLE);
+        if (osdShelvesRecycler != null) {
+            osdShelvesRecycler.scrollToPosition(0);
+        }
+        float peekPx = 132f * density;
+        int h = osdShelvesContainer.getHeight();
+        if (h > 0) {
+            osdShelvesContainer.setTranslationY(Math.max(0f, h - peekPx));
+        } else {
+            osdShelvesContainer.setTranslationY(Math.max(0f, (410f - 132f) * density));
+            osdShelvesContainer.post(() -> {
+                if (osdControlsGroup.getVisibility() == View.VISIBLE && hasOsdRelatedContent()) {
+                    int measuredH = osdShelvesContainer.getHeight();
+                    if (measuredH > 0) {
+                        osdShelvesContainer.setTranslationY(Math.max(0f, measuredH - peekPx));
+                    }
+                }
+            });
+        }
+    }
+
     private boolean isOsdRelatedUsingGrid() {
         return osdShelvesRecycler != null
-                && osdShelvesRecycler.getAdapter() == osdRelatedGridAdapter;
+                && osdShelvesRecycler.getAdapter() == osdGridConcatAdapter;
+    }
+
+    private int getOsdGridHeaderOffset() {
+        int offset = 0;
+        if (osdQueueHeaderAdapter != null) {
+            offset += osdQueueHeaderAdapter.getItemCount();
+        }
+        if (osdRelatedHeaderAdapter != null) {
+            offset += osdRelatedHeaderAdapter.getItemCount();
+        }
+        return offset;
     }
 
     private boolean hasOsdRelatedContent() {
-        boolean hasQueue = osdQueueSection != null
-                && osdQueueSection.getVisibility() == View.VISIBLE
-                && osdQueueAdapter != null
-                && osdQueueAdapter.getItemCount() > 0;
-        boolean hasMain = isOsdRelatedUsingGrid()
+        boolean hasQueue = osdQueueHeaderAdapter != null && osdQueueHeaderAdapter.getItemCount() > 0;
+        boolean hasMain = settings.isOsdShelvesGridMode()
                 ? (osdRelatedGridAdapter != null && osdRelatedGridAdapter.getItemCount() > 0)
                 : (osdShelfAdapter != null && osdShelfAdapter.getItemCount() > 0);
         return hasQueue || hasMain;
@@ -4196,28 +4491,39 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         float density = getResources().getDisplayMetrics().density;
-        int topPad = Math.round(6f * density);
-        if (settings.isOsdShelvesGridMode()) {
-            int sidePad = Math.round(36f * density);
-            osdShelvesRecycler.setPadding(sidePad, topPad, sidePad, 0);
-            if (osdShelvesRecycler.getAdapter() != osdRelatedGridAdapter) {
-                osdShelvesRecycler.setLayoutManager(new GridLayoutManager(this, 3));
-                osdShelvesRecycler.setAdapter(osdRelatedGridAdapter);
-            }
-        } else {
-            osdShelvesRecycler.setPadding(0, topPad, 0, 0);
-            if (osdShelvesRecycler.getAdapter() != osdShelfAdapter) {
-                osdShelvesRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
-                osdShelvesRecycler.setAdapter(osdShelfAdapter);
-            }
-        }
-        if (osdRelatedHeader != null) {
+        int topPad = Math.round(4f * density);
+        int bottomPad = Math.round(16f * density);
+        if (osdRelatedHeaderAdapter != null) {
             boolean showHeader = settings.isOsdShelvesGridMode()
-                    && osdQueueSection != null
-                    && osdQueueSection.getVisibility() == View.VISIBLE
                     && osdRelatedGridAdapter != null
                     && osdRelatedGridAdapter.getItemCount() > 0;
-            osdRelatedHeader.setVisibility(showHeader ? View.VISIBLE : View.GONE);
+            osdRelatedHeaderAdapter.setVisible(showHeader);
+        }
+        osdShelvesRecycler.setPadding(0, topPad, 0, bottomPad);
+        if (settings.isOsdShelvesGridMode()) {
+            if (osdShelvesRecycler.getAdapter() != osdGridConcatAdapter) {
+                GridLayoutManager glm = new GridLayoutManager(this, 3);
+                glm.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+                    @Override
+                    public int getSpanSize(int position) {
+                        return position < getOsdGridHeaderOffset() ? 3 : 1;
+                    }
+                });
+                osdShelvesRecycler.setLayoutManager(glm);
+                osdShelvesRecycler.setAdapter(osdGridConcatAdapter);
+            }
+            if (osdGridItemDecoration != null) {
+                osdShelvesRecycler.removeItemDecoration(osdGridItemDecoration);
+                osdShelvesRecycler.addItemDecoration(osdGridItemDecoration);
+            }
+        } else {
+            if (osdGridItemDecoration != null) {
+                osdShelvesRecycler.removeItemDecoration(osdGridItemDecoration);
+            }
+            if (osdShelvesRecycler.getAdapter() != osdShelfConcatAdapter) {
+                osdShelvesRecycler.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
+                osdShelvesRecycler.setAdapter(osdShelfConcatAdapter);
+            }
         }
     }
 
@@ -4228,40 +4534,24 @@ public class MainActivity extends AppCompatActivity {
         osdContainer.setVisibility(View.VISIBLE);
         osdHeaderGroup.setVisibility(View.GONE);
         osdControlsGroup.setVisibility(View.GONE);
+        osdShelvesContainer.setBackgroundResource(R.drawable.bg_osd_bottom_gradient);
+        osdShelvesContainer.setTranslationY(0f);
+        osdShelvesContainer.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         osdShelvesContainer.setVisibility(View.VISIBLE);
         syncOverlayFocusContainment();
-        RecyclerView focusTargetRecycler = (osdQueueSection != null
-                && osdQueueSection.getVisibility() == View.VISIBLE
-                && osdQueueRecycler != null
-                && osdQueueAdapter != null
-                && osdQueueAdapter.getItemCount() > 0)
-                ? osdQueueRecycler : osdShelvesRecycler;
-        focusTargetRecycler.post(() -> {
-            if (osdShelvesContainer.getVisibility() != View.VISIBLE) {
+        osdShelvesRecycler.scrollToPosition(0);
+        boolean hasQueue = osdQueueHeaderAdapter != null && osdQueueHeaderAdapter.getItemCount() > 0;
+        osdShelvesRecycler.post(() -> {
+            if (osdShelvesContainer.getVisibility() != View.VISIBLE
+                    || osdControlsGroup.getVisibility() == View.VISIBLE) {
                 return;
             }
-            if (focusTargetRecycler == osdQueueRecycler) {
-                int focusIdx = Math.max(0, mixQueueManager.getCurrentIndex());
-                if (focusIdx >= osdQueueAdapter.getItemCount()) {
-                    focusIdx = 0;
-                }
-                RecyclerView.ViewHolder qvh = osdQueueRecycler.findViewHolderForAdapterPosition(focusIdx);
-                if (qvh != null) {
-                    qvh.itemView.requestFocus();
-                } else {
-                    osdQueueRecycler.scrollToPosition(focusIdx);
-                    osdQueueRecycler.post(() -> {
-                        RecyclerView.ViewHolder vh2 = osdQueueRecycler.findViewHolderForAdapterPosition(0);
-                        if (vh2 != null) {
-                            vh2.itemView.requestFocus();
-                        } else {
-                            osdQueueRecycler.requestFocus();
-                        }
-                    });
-                }
+            if (hasQueue) {
+                focusActiveQueueItemInOsd();
                 return;
             }
-            RecyclerView.ViewHolder vh = osdShelvesRecycler.findViewHolderForAdapterPosition(0);
+            int firstCardPos = isOsdRelatedUsingGrid() ? getOsdGridHeaderOffset() : 0;
+            RecyclerView.ViewHolder vh = osdShelvesRecycler.findViewHolderForAdapterPosition(firstCardPos);
             if (vh != null && vh.itemView instanceof ViewGroup) {
                 if (!isOsdRelatedUsingGrid()) {
                     RecyclerView rowCards = vh.itemView.findViewById(R.id.shelfCardsRecycler);
@@ -4285,15 +4575,17 @@ public class MainActivity extends AppCompatActivity {
         if (focused == null) {
             return false;
         }
-        if (osdQueueSection != null && osdQueueSection.getVisibility() == View.VISIBLE) {
-            return isDescendantOf(focused, osdQueueRecycler);
+        if (osdQueueHeaderAdapter != null && osdQueueHeaderAdapter.getItemCount() > 0) {
+            RecyclerView queueRv = osdQueueHeaderAdapter.getBoundRecycler();
+            return queueRv != null && isDescendantOf(focused, queueRv);
         }
         if (!isDescendantOf(focused, osdShelvesRecycler)) {
             return false;
         }
         if (isOsdRelatedUsingGrid()) {
             int pos = findChildAdapterPositionContaining(osdShelvesRecycler, focused);
-            return pos >= 0 && pos < 3;
+            int headerOffset = getOsdGridHeaderOffset();
+            return pos >= headerOffset && pos < headerOffset + 3;
         }
         View rowView = focused;
         while (rowView.getParent() instanceof View && rowView.getParent() != osdShelvesRecycler) {
@@ -4303,6 +4595,68 @@ public class MainActivity extends AppCompatActivity {
             return true;
         }
         return osdShelvesRecycler.getChildAdapterPosition(rowView) <= 0;
+    }
+
+    private boolean isFocusInFirstOsdRelatedRowBelowQueue(@Nullable View focused) {
+        if (focused == null || osdQueueHeaderAdapter == null || osdQueueHeaderAdapter.getItemCount() <= 0) {
+            return false;
+        }
+        RecyclerView queueRv = osdQueueHeaderAdapter.getBoundRecycler();
+        if (queueRv != null && isDescendantOf(focused, queueRv)) {
+            return false;
+        }
+        if (!isDescendantOf(focused, osdShelvesRecycler)) {
+            return false;
+        }
+        int pos = findChildAdapterPositionContaining(osdShelvesRecycler, focused);
+        if (isOsdRelatedUsingGrid()) {
+            int headerOffset = getOsdGridHeaderOffset();
+            return pos >= headerOffset && pos < headerOffset + 3;
+        }
+        return pos == 1;
+    }
+
+    private void focusActiveQueueItemInOsd() {
+        if (osdShelvesRecycler == null || osdQueueHeaderAdapter == null
+                || osdQueueHeaderAdapter.getItemCount() <= 0 || osdQueueAdapter == null
+                || osdQueueAdapter.getItemCount() <= 0) {
+            return;
+        }
+        osdShelvesRecycler.scrollToPosition(0);
+        osdShelvesRecycler.post(() -> {
+            if (osdShelvesContainer.getVisibility() != View.VISIBLE
+                    || osdControlsGroup.getVisibility() == View.VISIBLE) {
+                return;
+            }
+            RecyclerView queueRv = osdQueueHeaderAdapter.getBoundRecycler();
+            if (queueRv == null) {
+                return;
+            }
+            int focusIdx = Math.max(0, mixQueueManager.getCurrentIndex());
+            if (focusIdx >= osdQueueAdapter.getItemCount()) {
+                focusIdx = 0;
+            }
+            int targetIdx = focusIdx;
+            RecyclerView.ViewHolder qvh = queueRv.findViewHolderForAdapterPosition(targetIdx);
+            if (qvh != null) {
+                qvh.itemView.requestFocus();
+            } else {
+                queueRv.scrollToPosition(targetIdx);
+                queueRv.post(() -> {
+                    RecyclerView.ViewHolder vh2 = queueRv.findViewHolderForAdapterPosition(targetIdx);
+                    if (vh2 != null) {
+                        vh2.itemView.requestFocus();
+                    } else {
+                        RecyclerView.ViewHolder fallback = queueRv.findViewHolderForAdapterPosition(0);
+                        if (fallback != null) {
+                            fallback.itemView.requestFocus();
+                        } else {
+                            queueRv.requestFocus();
+                        }
+                    }
+                });
+            }
+        });
     }
 
     private void stepSeekPreview(int deltaSeconds) {
@@ -4386,6 +4740,8 @@ public class MainActivity extends AppCompatActivity {
     private void hideOsd() {
         cancelSeekPreview(false);
         mainHandler.removeCallbacks(hideOsdRunnable);
+        osdShelvesContainer.setTranslationY(0f);
+        osdShelvesContainer.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         osdShelvesContainer.setVisibility(View.GONE);
         osdControlsGroup.setVisibility(View.VISIBLE);
         osdHeaderGroup.setVisibility(View.VISIBLE);
@@ -4423,7 +4779,7 @@ public class MainActivity extends AppCompatActivity {
         }
         historyRepository.saveWatchProgress(vid, pos, dur);
         final InnerTubeClient.PlaybackTrackingSession trackingSnapshot = activeTrackingSession;
-        if (trackingSnapshot != null && vid.equals(trackingSnapshot.videoId)) {
+        if (!settings.isGhostMode() && trackingSnapshot != null && vid.equals(trackingSnapshot.videoId)) {
             final long posSec = Math.max(0L, pos / 1000L);
             executor.execute(() -> {
                 String token = getValidAccessToken();
@@ -4620,6 +4976,14 @@ public class MainActivity extends AppCompatActivity {
         if (actionIds.isEmpty()) {
             return;
         }
+        int rowMixIdx = actionIds.indexOf(PlayerSettings.CTX_PLAY_ROW_MIX);
+        if (rowMixIdx > 1) {
+            String rmId = actionIds.remove(rowMixIdx);
+            String rmLabel = actionLabels.remove(rowMixIdx);
+            int targetIdx = actionIds.contains(PlayerSettings.CTX_PLAY) ? 1 : 0;
+            actionIds.add(targetIdx, rmId);
+            actionLabels.add(targetIdx, rmLabel);
+        }
         if (navigationStack.getCurrent() == NavigationStack.Section.QUEUE
                 || (osdShelvesContainer != null && osdShelvesContainer.getVisibility() == View.VISIBLE)) {
             int remIdx = actionIds.indexOf(PlayerSettings.CTX_REMOVE_FROM_QUEUE);
@@ -4691,6 +5055,8 @@ public class MainActivity extends AppCompatActivity {
         switch (actionId) {
             case PlayerSettings.CTX_PLAY:
                 return true;
+            case PlayerSettings.CTX_PLAY_ROW_MIX:
+                return isPlayableVideo && findShelfContaining(item) != null;
             case PlayerSettings.CTX_PLAY_NEXT:
             case PlayerSettings.CTX_ADD_QUEUE:
             case PlayerSettings.CTX_WATCH_LATER:
@@ -4727,6 +5093,8 @@ public class MainActivity extends AppCompatActivity {
                 return getString(R.string.ctx_action_play);
             case PlayerSettings.CTX_PLAY_NEXT:
                 return getString(R.string.ctx_action_play_next);
+            case PlayerSettings.CTX_PLAY_ROW_MIX:
+                return getString(R.string.ctx_action_play_row_mix);
             case PlayerSettings.CTX_ADD_QUEUE:
                 return getString(R.string.ctx_action_add_queue);
             case PlayerSettings.CTX_REMOVE_FROM_QUEUE:
@@ -4761,6 +5129,9 @@ public class MainActivity extends AppCompatActivity {
         switch (actionId) {
             case PlayerSettings.CTX_PLAY:
                 playMediaItem(item);
+                break;
+            case PlayerSettings.CTX_PLAY_ROW_MIX:
+                playRowMix(item);
                 break;
             case PlayerSettings.CTX_PLAY_NEXT:
                 mixQueueManager.playNext(item);
@@ -4977,6 +5348,35 @@ public class MainActivity extends AppCompatActivity {
                 .show();
     }
 
+    private void showCommentApiKeyDialog(String provider) {
+        boolean isGemini = PlayerSettings.COMMENT_TRANSLATE_GEMINI.equalsIgnoreCase(provider);
+        String current = isGemini ? settings.getGeminiApiKey() : settings.getOpenRouterApiKey();
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint("API Key");
+        if (current != null) {
+            input.setText(current);
+            input.setSelection(current.length());
+        }
+        int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+        input.setPadding(pad, pad, pad, pad);
+        new AlertDialog.Builder(this)
+                .setTitle(isGemini ? R.string.setting_gemini_api_key_title : R.string.setting_openrouter_api_key_title)
+                .setView(input)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    String val = input.getText() != null ? input.getText().toString().trim() : "";
+                    if (isGemini) {
+                        settings.setGeminiApiKey(val);
+                    } else {
+                        settings.setOpenRouterApiKey(val);
+                    }
+                    settingsRepository.save(settings);
+                    refreshSettingsRows();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     private enum DrawerMode {
         QUALITY,
         SPEED,
@@ -4985,12 +5385,14 @@ public class MainActivity extends AppCompatActivity {
         STATS,
         SAVE_PLAYLIST,
         COMMENTS,
+        COMMENT_THREAD,
         QUEUE,
         SLEEP_TIMER,
         DESCRIPTION,
         MEDIA_MODE,
         MORE_TOOLS,
-        AUDIO_TRACK
+        AUDIO_TRACK,
+        AUTOPLAY
     }
 
     private DrawerMode activeDrawerMode = DrawerMode.QUALITY;
@@ -5061,6 +5463,8 @@ public class MainActivity extends AppCompatActivity {
                 getString(R.string.caption_translate_es), activeUrl.endsWith("#tlang=es"), "translate:es"));
         options.add(new DrawerOptionAdapter.OptionItem(
                 getString(R.string.caption_translate_en), activeUrl.endsWith("#tlang=en"), "translate:en"));
+        options.add(new DrawerOptionAdapter.OptionItem(
+                getString(R.string.caption_save_as_general_default), false, "save_general_subtitle"));
         for (SubtitleTrack st : info.getSubtitles()) {
             boolean isCurrent = active != null && active.getUrl().equals(st.getUrl());
             String label = st.getDisplayName() != null && !st.getDisplayName().isEmpty()
@@ -5100,8 +5504,28 @@ public class MainActivity extends AppCompatActivity {
         PlaybackInfo info = playerController.getCurrentPlaybackInfo();
         activeDrawerMode = DrawerMode.DESCRIPTION;
         drawerTitle.setText(R.string.drawer_description_title);
-        drawerOptionsRecycler.setVisibility(View.GONE);
+
+        List<DrawerOptionAdapter.OptionItem> descActions = new ArrayList<>();
+        String chName = info != null && info.getChannelName() != null ? info.getChannelName().trim() : "";
+        String chId = info != null && info.getChannelId() != null ? info.getChannelId().trim() : "";
+        if (!chName.isEmpty() || !chId.isEmpty()) {
+            String chLabel = chName.isEmpty()
+                    ? getString(R.string.ctx_action_open_channel)
+                    : getString(R.string.ctx_action_open_channel) + " · " + chName;
+            descActions.add(new DrawerOptionAdapter.OptionItem(chLabel, false, "desc_channel"));
+        }
+        descActions.add(new DrawerOptionAdapter.OptionItem(
+                getString(R.string.player_pill_comments), false, "desc_comments"));
+        if (!chId.isEmpty()) {
+            descActions.add(new DrawerOptionAdapter.OptionItem(
+                    getString(currentChannelSubscribed ? R.string.ctx_action_unsubscribe : R.string.ctx_action_subscribe),
+                    currentChannelSubscribed,
+                    "desc_subscribe"));
+        }
+        drawerOptionAdapter.submitList(descActions);
+        drawerOptionsRecycler.setVisibility(descActions.isEmpty() ? View.GONE : View.VISIBLE);
         drawerStatsScroll.setVisibility(View.VISIBLE);
+
         StringBuilder sb = new StringBuilder();
         if (info != null) {
             if (info.getTitle() != null && !info.getTitle().isEmpty()) {
@@ -5120,7 +5544,6 @@ public class MainActivity extends AppCompatActivity {
             sb.append(getString(R.string.drawer_description_empty));
         }
         drawerStatsBody.setText(sb.toString());
-        hideOsd();
         openRightDrawer();
     }
 
@@ -5138,6 +5561,83 @@ public class MainActivity extends AppCompatActivity {
         if (hasLyricsAvailable) {
             options.add(new DrawerOptionAdapter.OptionItem(
                     getString(R.string.player_pill_lyrics), isLyricsVisible, "mode_lyrics"));
+        }
+        drawerOptionAdapter.submitList(options);
+        openRightDrawer();
+    }
+
+    private void toggleCurrentSourceAutoplay() {
+        boolean next = !settings.isAutoplayEnabledForSource(currentPlaybackSource);
+        settings.setAutoplayEnabledForSource(currentPlaybackSource, next);
+        settingsRepository.save(settings);
+        syncAutoplayPillUi();
+        String srcLabel = getAutoplaySourceLabel(currentPlaybackSource);
+        Toast.makeText(
+                this,
+                getString(next ? R.string.player_toast_autoplay_on : R.string.player_toast_autoplay_off, srcLabel),
+                Toast.LENGTH_SHORT
+        ).show();
+        resetOsdAutoHide();
+    }
+
+    private void syncAutoplayPillUi() {
+        if (pillAutoplay == null) {
+            return;
+        }
+        boolean enabled = settings.isAutoplayEnabledForSource(currentPlaybackSource);
+        pillAutoplay.setImageResource(enabled ? R.drawable.ic_autoplay_on : R.drawable.ic_autoplay_off);
+    }
+
+    private String getAutoplaySourceLabel(String source) {
+        if (source == null) {
+            return getString(R.string.autoplay_src_single);
+        }
+        switch (source) {
+            case PlayerSettings.AUTOPLAY_SRC_MUSIC:
+                return getString(R.string.autoplay_src_music);
+            case PlayerSettings.AUTOPLAY_SRC_MIX:
+                return getString(R.string.autoplay_src_mix);
+            case PlayerSettings.AUTOPLAY_SRC_PLAYLIST:
+                return getString(R.string.autoplay_src_playlist);
+            case PlayerSettings.AUTOPLAY_SRC_WATCH_LATER:
+                return getString(R.string.autoplay_src_watch_later);
+            case PlayerSettings.AUTOPLAY_SRC_ROW:
+                return getString(R.string.autoplay_src_row);
+            case PlayerSettings.AUTOPLAY_SRC_ROW_MIX:
+                return getString(R.string.autoplay_src_row_mix);
+            case PlayerSettings.AUTOPLAY_SRC_QUEUE:
+                return getString(R.string.autoplay_src_queue);
+            case PlayerSettings.AUTOPLAY_SRC_SINGLE:
+            default:
+                return getString(R.string.autoplay_src_single);
+        }
+    }
+
+    private void openAutoplayDrawer() {
+        activeDrawerMode = DrawerMode.AUTOPLAY;
+        drawerTitle.setText(R.string.drawer_autoplay_title);
+        drawerStatsScroll.setVisibility(View.GONE);
+        drawerOptionsRecycler.setVisibility(View.VISIBLE);
+
+        List<DrawerOptionAdapter.OptionItem> options = new ArrayList<>();
+        String stateOn = getString(R.string.state_on);
+        String stateOff = getString(R.string.state_off);
+        boolean curEnabled = settings.isAutoplayEnabledForSource(currentPlaybackSource);
+        options.add(new DrawerOptionAdapter.OptionItem(
+                getString(R.string.drawer_autoplay_current,
+                        getAutoplaySourceLabel(currentPlaybackSource),
+                        curEnabled ? stateOn : stateOff),
+                curEnabled,
+                currentPlaybackSource));
+        for (String src : PlayerSettings.ALL_AUTOPLAY_SOURCES) {
+            if (src.equals(currentPlaybackSource)) {
+                continue;
+            }
+            boolean on = settings.isAutoplayEnabledForSource(src);
+            options.add(new DrawerOptionAdapter.OptionItem(
+                    getAutoplaySourceLabel(src) + " (" + (on ? stateOn : stateOff) + ")",
+                    on,
+                    src));
         }
         drawerOptionAdapter.submitList(options);
         openRightDrawer();
@@ -5223,8 +5723,44 @@ public class MainActivity extends AppCompatActivity {
         openRightDrawer();
     }
 
+    private boolean reopenOsdOnDrawerClose = false;
+    private View osdFocusBeforeDrawer = null;
+
     private void openRightDrawer() {
         mainHandler.removeCallbacks(hideOsdRunnable);
+        if (playerRightDrawer.getVisibility() != View.VISIBLE) {
+            boolean wasOsdVisible = !isShortsPlayerActive
+                    && osdContainer != null
+                    && osdContainer.getVisibility() == View.VISIBLE;
+            reopenOsdOnDrawerClose = wasOsdVisible;
+            View curFocus = getCurrentFocus();
+            osdFocusBeforeDrawer = (wasOsdVisible
+                    && curFocus != null
+                    && osdLayoutCoordinator != null
+                    && osdLayoutCoordinator.isManagedButton(curFocus))
+                    ? curFocus : null;
+        }
+        if (!isShortsPlayerActive && osdContainer != null && osdContainer.getVisibility() == View.VISIBLE) {
+            hideOsd();
+        }
+        if (drawerOptionsRecycler != null) {
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) drawerOptionsRecycler.getLayoutParams();
+            if (lp != null) {
+                boolean splitDescription = activeDrawerMode == DrawerMode.DESCRIPTION
+                        && drawerOptionsRecycler.getVisibility() == View.VISIBLE
+                        && drawerStatsScroll.getVisibility() == View.VISIBLE;
+                int desiredHeight = splitDescription ? ViewGroup.LayoutParams.WRAP_CONTENT : 0;
+                float desiredWeight = splitDescription ? 0f : 1f;
+                if (lp.height != desiredHeight || lp.weight != desiredWeight) {
+                    lp.height = desiredHeight;
+                    lp.weight = desiredWeight;
+                    drawerOptionsRecycler.setLayoutParams(lp);
+                }
+            }
+        }
+        if (commentThreadHeaderContainer != null && activeDrawerMode != DrawerMode.COMMENT_THREAD) {
+            commentThreadHeaderContainer.setVisibility(View.GONE);
+        }
         boolean splitLeft = true; // Always shrink and shift left for any drawer to match YouTube TV
         updatePlayerSplitLayout(splitLeft);
         playerRightDrawer.setVisibility(View.VISIBLE);
@@ -5248,6 +5784,9 @@ public class MainActivity extends AppCompatActivity {
 
     private void closeRightDrawer() {
         DrawerMode closingMode = activeDrawerMode;
+        if (commentThreadHeaderContainer != null) {
+            commentThreadHeaderContainer.setVisibility(View.GONE);
+        }
         playerRightDrawer.setVisibility(View.GONE);
         updatePlayerSplitLayout(false);
         syncOverlayFocusContainment();
@@ -5271,12 +5810,20 @@ public class MainActivity extends AppCompatActivity {
             }
             return;
         }
-        if ((closingMode == DrawerMode.COMMENTS || closingMode == DrawerMode.DESCRIPTION)
-                && osdContainer.getVisibility() != View.VISIBLE) {
+        boolean shouldReopenOsd = reopenOsdOnDrawerClose;
+        View restoreFocusView = osdFocusBeforeDrawer;
+        reopenOsdOnDrawerClose = false;
+        osdFocusBeforeDrawer = null;
+        if (shouldReopenOsd && osdContainer.getVisibility() != View.VISIBLE) {
             showOsd();
         }
         if (osdContainer.getVisibility() == View.VISIBLE) {
-            focusOsdPillForDrawerMode(closingMode);
+            if (restoreFocusView != null && restoreFocusView.getVisibility() == View.VISIBLE
+                    && restoreFocusView.isFocusable()) {
+                restoreFocusView.requestFocus();
+            } else {
+                focusOsdPillForDrawerMode(closingMode);
+            }
         } else {
             playerOverlay.requestFocus();
         }
@@ -5301,11 +5848,17 @@ public class MainActivity extends AppCompatActivity {
             case AUDIO_TRACK:
                 target = pillAudioLang;
                 break;
+            case AUTOPLAY:
+                target = pillAutoplay;
+                break;
             case CHAPTERS:
                 target = pillChapters;
                 break;
             case STATS:
                 target = pillStats;
+                break;
+            case MORE_TOOLS:
+                target = pillMore;
                 break;
             case QUEUE:
                 target = pillQueue;
@@ -5326,6 +5879,10 @@ public class MainActivity extends AppCompatActivity {
         }
         if (target != null && target.getVisibility() == View.VISIBLE) {
             target.requestFocus();
+        } else if ((closingMode == DrawerMode.SPEED || closingMode == DrawerMode.SLEEP_TIMER
+                || closingMode == DrawerMode.STATS)
+                && pillMore != null && pillMore.getVisibility() == View.VISIBLE) {
+            pillMore.requestFocus();
         } else if (pillQuality != null && pillQuality.getVisibility() == View.VISIBLE) {
             pillQuality.requestFocus();
         } else if (osdSeekBar != null) {
@@ -5401,6 +5958,22 @@ public class MainActivity extends AppCompatActivity {
                 if (settingsContainer.getVisibility() == View.VISIBLE) {
                     refreshSettingsRows();
                 }
+                openCaptionsDrawer();
+                return;
+            }
+            if (item.payload instanceof String && "save_general_subtitle".equals(item.payload)) {
+                SubtitleTrack active = activePrimarySubtitleTrack != null
+                        ? activePrimarySubtitleTrack : playerController.getCurrentSubtitle();
+                String langToSave = active != null && active.getLanguageCode() != null && !active.getLanguageCode().isEmpty()
+                        ? active.getLanguageCode()
+                        : PlayerSettings.SUB_LANG_OFF;
+                settings.setPrimarySubtitleLanguage(langToSave);
+                settingsRepository.save(settings);
+                String toastLabel = active != null
+                        ? (active.getDisplayName() != null && !active.getDisplayName().isEmpty()
+                        ? active.getDisplayName() : langToSave)
+                        : getString(R.string.drawer_captions_off);
+                Toast.makeText(this, getString(R.string.caption_saved_general_toast, toastLabel), Toast.LENGTH_SHORT).show();
                 openCaptionsDrawer();
                 return;
             }
@@ -5507,10 +6080,40 @@ public class MainActivity extends AppCompatActivity {
                     });
                 });
             }
-        } else if (activeDrawerMode == DrawerMode.COMMENTS) {
-            return;
+        } else if (activeDrawerMode == DrawerMode.DESCRIPTION) {
+            if ("desc_channel".equals(item.payload)) {
+                PlaybackInfo info = playerController.getCurrentPlaybackInfo();
+                String chId = info != null && info.getChannelId() != null ? info.getChannelId().trim() : "";
+                String chName = info != null && info.getChannelName() != null ? info.getChannelName().trim() : "";
+                if (!chId.isEmpty() || !chName.isEmpty()) {
+                    MediaItem channelCard = new MediaItem();
+                    channelCard.setCardKind(MediaItem.CardKind.CHANNEL);
+                    channelCard.setChannelId(chId);
+                    channelCard.setChannelName(chName);
+                    channelCard.setTitle(chName);
+                    closeRightDrawer();
+                    closePlayerCompletely();
+                    openChannelBrowseView(channelCard);
+                }
+                return;
+            } else if ("desc_comments".equals(item.payload)) {
+                openCommentsDrawer();
+                return;
+            } else if ("desc_subscribe".equals(item.payload)) {
+                toggleCurrentChannelSubscription();
+                openDescriptionDrawer();
+                return;
+            }
         } else if (activeDrawerMode == DrawerMode.MEDIA_MODE && item.payload instanceof String) {
             applyMediaModeChoice((String) item.payload);
+        } else if (activeDrawerMode == DrawerMode.AUTOPLAY && item.payload instanceof String) {
+            String src = (String) item.payload;
+            boolean next = !settings.isAutoplayEnabledForSource(src);
+            settings.setAutoplayEnabledForSource(src, next);
+            settingsRepository.save(settings);
+            syncAutoplayPillUi();
+            openAutoplayDrawer();
+            return;
         } else if (activeDrawerMode == DrawerMode.MORE_TOOLS) {
             if ("tool_quality".equals(item.payload)) {
                 openQualityDrawer();
@@ -5537,6 +6140,26 @@ public class MainActivity extends AppCompatActivity {
                 openStatsDrawer();
                 return;
             }
+        } else if (activeDrawerMode == DrawerMode.COMMENTS && item.payload instanceof VideoComment) {
+            openCommentThreadDrawer((VideoComment) item.payload);
+            return;
+        } else if (activeDrawerMode == DrawerMode.COMMENT_THREAD) {
+            if ("thread_like".equals(item.payload) && activeCommentThreadParent != null) {
+                rateComment(activeCommentThreadParent, 1);
+            } else if ("thread_dislike".equals(item.payload) && activeCommentThreadParent != null) {
+                rateComment(activeCommentThreadParent, -1);
+            } else if ("thread_translate".equals(item.payload) && activeCommentThreadParent != null) {
+                String existing = activeCommentThreadParent.getTranslatedText();
+                if (existing != null && !existing.isEmpty()) {
+                    activeCommentThreadParent.setShowingTranslated(!activeCommentThreadParent.isShowingTranslated());
+                    renderCommentThreadDrawer(false);
+                } else {
+                    translateCommentAsync(activeCommentThreadParent, settings.getCommentTranslateTargetLang());
+                }
+            } else if (item.payload instanceof VideoComment) {
+                showCommentContextMenu((VideoComment) item.payload);
+            }
+            return;
         } else if (activeDrawerMode == DrawerMode.AUDIO_TRACK && item.payload instanceof StreamVariant) {
             playerController.switchAudioTrack((StreamVariant) item.payload, settings);
         } else if (activeDrawerMode == DrawerMode.QUEUE) {
@@ -5623,19 +6246,16 @@ public class MainActivity extends AppCompatActivity {
         List<ShelfSection> shelves = new ArrayList<>();
         List<MediaItem> flatGridItems = new ArrayList<>();
         List<MediaItem> queue = filterItems(mixQueueManager.getQueueSnapshot());
-        if (osdQueueSection != null && osdQueueAdapter != null) {
+        if (osdQueueHeaderAdapter != null && osdQueueAdapter != null) {
             if (!queue.isEmpty()) {
                 String mixTitle = mixQueueManager.getActiveMixTitle();
                 String queueTitle = (mixTitle != null && !mixTitle.trim().isEmpty())
                         ? mixTitle.trim() : getString(R.string.osd_shelf_queue);
-                if (osdQueueTitle != null) {
-                    osdQueueTitle.setText(queueTitle);
-                }
                 osdQueueAdapter.submitList(queue);
-                osdQueueSection.setVisibility(View.VISIBLE);
+                osdQueueHeaderAdapter.setQueueState(true, queueTitle);
             } else {
                 osdQueueAdapter.submitList(new ArrayList<>());
-                osdQueueSection.setVisibility(View.GONE);
+                osdQueueHeaderAdapter.setQueueState(false, "");
             }
         }
         if (info != null && info.getRelatedItems() != null) {
@@ -5665,8 +6285,9 @@ public class MainActivity extends AppCompatActivity {
             osdRelatedGridAdapter.submitList(flatGridItems);
         }
         applyOsdRelatedLayoutMode();
-        if (osdRelatedHint != null && osdControlsGroup.getVisibility() == View.VISIBLE) {
-            osdRelatedHint.setVisibility(hasOsdRelatedContent() ? View.VISIBLE : View.GONE);
+        if (osdContainer.getVisibility() == View.VISIBLE
+                && osdControlsGroup.getVisibility() == View.VISIBLE) {
+            syncOsdPhase1Peek();
         }
     }
 
@@ -5994,6 +6615,27 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    private boolean handleDrawerOptionLongClick(DrawerOptionAdapter.OptionItem item) {
+        if ((activeDrawerMode == DrawerMode.COMMENTS || activeDrawerMode == DrawerMode.COMMENT_THREAD)
+                && item != null && item.payload instanceof VideoComment) {
+            showCommentContextMenu((VideoComment) item.payload);
+            return true;
+        }
+        return false;
+    }
+
+    private void handleDrawerBack() {
+        if (activeDrawerMode == DrawerMode.COMMENT_THREAD) {
+            renderCommentsDrawerFromCache();
+            return;
+        }
+        closeRightDrawer();
+    }
+
+    private final List<VideoComment> cachedDrawerComments = new ArrayList<>();
+    private VideoComment activeCommentThreadParent = null;
+    private final List<VideoComment> activeCommentReplies = new ArrayList<>();
+
     private void openCommentsDrawer() {
         PlaybackInfo info = playerController.getCurrentPlaybackInfo();
         String videoId = info != null ? info.getVideoId()
@@ -6002,11 +6644,13 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         activeDrawerMode = DrawerMode.COMMENTS;
+        activeCommentThreadParent = null;
+        activeCommentReplies.clear();
+        cachedDrawerComments.clear();
         drawerTitle.setText(R.string.drawer_comments_title);
         drawerOptionsRecycler.setVisibility(View.GONE);
         drawerStatsScroll.setVisibility(View.VISIBLE);
         drawerStatsBody.setText(R.string.loading_feed);
-        hideOsd();
         openRightDrawer();
 
         Locale locale = Locale.getDefault();
@@ -6018,40 +6662,276 @@ public class MainActivity extends AppCompatActivity {
                         || playerRightDrawer.getVisibility() != View.VISIBLE) {
                     return;
                 }
-                if (comments.isEmpty()) {
-                    drawerOptionsRecycler.setVisibility(View.GONE);
-                    drawerStatsScroll.setVisibility(View.VISIBLE);
-                    drawerStatsBody.setText(R.string.drawer_comments_empty);
-                } else {
-                    drawerStatsScroll.setVisibility(View.GONE);
-                    drawerOptionsRecycler.setVisibility(View.VISIBLE);
-                    List<DrawerOptionAdapter.OptionItem> rows = new ArrayList<>();
-                    for (VideoComment c : comments) {
-                        String header = c.getAuthorName() != null ? c.getAuthorName() : "";
-                        if (c.getPublishedText() != null && !c.getPublishedText().isEmpty()) {
-                            header += " · " + c.getPublishedText();
-                        }
-                        if (c.getLikeCountText() != null && !c.getLikeCountText().isEmpty()) {
-                            header += " · " + c.getLikeCountText();
-                        }
-                        rows.add(new DrawerOptionAdapter.OptionItem(header + "\n" + c.getText(), false, c));
+                cachedDrawerComments.clear();
+                if (comments != null) {
+                    cachedDrawerComments.addAll(comments);
+                }
+                renderCommentsDrawerFromCache();
+            });
+        });
+    }
+
+    private void renderCommentsDrawerFromCache() {
+        activeDrawerMode = DrawerMode.COMMENTS;
+        activeCommentThreadParent = null;
+        if (commentThreadHeaderContainer != null) {
+            commentThreadHeaderContainer.setVisibility(View.GONE);
+        }
+        drawerTitle.setText(R.string.drawer_comments_title);
+        if (cachedDrawerComments.isEmpty()) {
+            drawerOptionsRecycler.setVisibility(View.GONE);
+            drawerStatsScroll.setVisibility(View.VISIBLE);
+            drawerStatsBody.setText(R.string.drawer_comments_empty);
+            return;
+        }
+        drawerStatsScroll.setVisibility(View.GONE);
+        drawerOptionsRecycler.setVisibility(View.VISIBLE);
+        List<DrawerOptionAdapter.OptionItem> rows = new ArrayList<>();
+        for (VideoComment c : cachedDrawerComments) {
+            rows.add(buildCommentOptionItem(c, true));
+        }
+        drawerOptionAdapter.submitList(rows);
+        drawerOptionsRecycler.post(() -> {
+            if (activeDrawerMode != DrawerMode.COMMENTS
+                    || playerRightDrawer.getVisibility() != View.VISIBLE) {
+                return;
+            }
+            RecyclerView.ViewHolder vh = drawerOptionsRecycler.findViewHolderForAdapterPosition(0);
+            if (vh != null) {
+                vh.itemView.requestFocus();
+            } else {
+                drawerOptionsRecycler.requestFocus();
+            }
+        });
+    }
+
+    private DrawerOptionAdapter.OptionItem buildCommentOptionItem(VideoComment c, boolean showReplyHint) {
+        StringBuilder header = new StringBuilder();
+        header.append(c.getAuthorName() != null ? c.getAuthorName() : "");
+        if (c.getPublishedText() != null && !c.getPublishedText().isEmpty()) {
+            header.append(" · ").append(c.getPublishedText());
+        }
+        String lc = c.getLikeCountText() != null ? c.getLikeCountText().trim() : "";
+        if (!lc.isEmpty() && !"0".equals(lc)) {
+            header.append(" · 👍 ").append(lc);
+        }
+        if (c.getLikeState() == 1) {
+            header.append(lc.isEmpty() || "0".equals(lc) ? " · 👍 ✓" : " ✓");
+        } else if (c.getLikeState() == -1) {
+            header.append(" 👎");
+        }
+        String rc = c.getReplyCountText() != null ? c.getReplyCountText().trim() : "";
+        if (showReplyHint && !rc.isEmpty() && !"0".equals(rc)) {
+            header.append(" · 💬 ").append(getString(R.string.comment_replies_count, rc));
+        }
+        if (c.isShowingTranslated()) {
+            header.append(" · ").append(getString(R.string.comment_translated_badge));
+        }
+        String firstGif = (c.getGifUrls() != null && !c.getGifUrls().isEmpty()) ? c.getGifUrls().get(0) : null;
+        return new DrawerOptionAdapter.OptionItem(
+                header + "\n" + c.getDisplayText(),
+                c.getLikeState() == 1,
+                c,
+                firstGif);
+    }
+
+    private void openCommentThreadDrawer(VideoComment parent) {
+        if (parent == null) {
+            return;
+        }
+        activeDrawerMode = DrawerMode.COMMENT_THREAD;
+        activeCommentThreadParent = parent;
+        activeCommentReplies.clear();
+        drawerTitle.setText(R.string.comment_thread_title);
+        drawerStatsScroll.setVisibility(View.GONE);
+        drawerOptionsRecycler.setVisibility(View.VISIBLE);
+
+        boolean hasToken = parent.getRepliesToken() != null && !parent.getRepliesToken().trim().isEmpty();
+        renderCommentThreadDrawer(hasToken);
+
+        if (hasToken) {
+            Locale locale = Locale.getDefault();
+            String token = parent.getRepliesToken();
+            executor.execute(() -> {
+                List<VideoComment> replies = innerTubeClient.fetchCommentReplies(
+                        token, locale.getLanguage(), getEffectiveCountryCode());
+                mainHandler.post(() -> {
+                    if (activeDrawerMode != DrawerMode.COMMENT_THREAD
+                            || activeCommentThreadParent != parent
+                            || playerRightDrawer.getVisibility() != View.VISIBLE) {
+                        return;
                     }
-                    drawerOptionAdapter.submitList(rows);
-                    drawerOptionsRecycler.post(() -> {
-                        if (activeDrawerMode != DrawerMode.COMMENTS
-                                || playerRightDrawer.getVisibility() != View.VISIBLE) {
-                            return;
-                        }
-                        RecyclerView.ViewHolder vh = drawerOptionsRecycler.findViewHolderForAdapterPosition(0);
-                        if (vh != null) {
-                            vh.itemView.requestFocus();
-                        } else {
-                            drawerOptionsRecycler.requestFocus();
-                        }
-                    });
+                    activeCommentReplies.clear();
+                    if (replies != null) {
+                        activeCommentReplies.addAll(replies);
+                    }
+                    renderCommentThreadDrawer(false);
+                });
+            });
+        }
+    }
+
+    private void renderCommentThreadDrawer(boolean loadingReplies) {
+        if (activeCommentThreadParent == null) {
+            return;
+        }
+        if (commentThreadHeaderContainer != null) {
+            commentThreadHeaderContainer.setVisibility(View.VISIBLE);
+            DrawerOptionAdapter.OptionItem parentItem = buildCommentOptionItem(activeCommentThreadParent, false);
+            if (commentThreadParentText != null) {
+                commentThreadParentText.setText(parentItem.label);
+            }
+            if (commentThreadParentGif != null) {
+                if (parentItem.imageUrl != null && !parentItem.imageUrl.isEmpty()) {
+                    commentThreadParentGif.setVisibility(View.VISIBLE);
+                    com.bumptech.glide.Glide.with(this)
+                            .load(parentItem.imageUrl)
+                            .into(commentThreadParentGif);
+                } else {
+                    commentThreadParentGif.setVisibility(View.GONE);
+                }
+            }
+            if (btnCommentThreadLike != null) {
+                boolean liked = activeCommentThreadParent.getLikeState() == 1;
+                btnCommentThreadLike.setSelected(liked);
+                btnCommentThreadLike.setText(liked ? "👍 ✓" : "👍");
+            }
+            if (btnCommentThreadDislike != null) {
+                boolean disliked = activeCommentThreadParent.getLikeState() == -1;
+                btnCommentThreadDislike.setSelected(disliked);
+                btnCommentThreadDislike.setText(disliked ? "👎 ✓" : "👎");
+            }
+            if (btnCommentThreadTranslate != null) {
+                btnCommentThreadTranslate.setText(activeCommentThreadParent.isShowingTranslated()
+                        ? R.string.comment_action_original_short
+                        : R.string.comment_action_translate_short);
+            }
+        }
+
+        List<DrawerOptionAdapter.OptionItem> rows = new ArrayList<>();
+        if (loadingReplies) {
+            rows.add(new DrawerOptionAdapter.OptionItem(
+                    getString(R.string.loading_feed), false, "replies_loading"));
+        } else if (activeCommentReplies.isEmpty()) {
+            rows.add(new DrawerOptionAdapter.OptionItem(
+                    getString(R.string.comment_no_replies), false, "replies_empty"));
+        } else {
+            for (VideoComment reply : activeCommentReplies) {
+                rows.add(buildCommentOptionItem(reply, false));
+            }
+        }
+        drawerOptionAdapter.submitList(rows);
+        drawerOptionsRecycler.post(() -> {
+            if (activeDrawerMode != DrawerMode.COMMENT_THREAD
+                    || playerRightDrawer.getVisibility() != View.VISIBLE) {
+                return;
+            }
+            View currentFocus = getCurrentFocus();
+            if (currentFocus != null && (currentFocus.getParent() == drawerOptionsRecycler
+                    || currentFocus == btnCommentThreadLike
+                    || currentFocus == btnCommentThreadDislike
+                    || currentFocus == btnCommentThreadTranslate)) {
+                return;
+            }
+            if (btnCommentThreadLike != null) {
+                btnCommentThreadLike.requestFocus();
+            } else {
+                drawerOptionsRecycler.requestFocus();
+            }
+        });
+    }
+
+    private void showCommentContextMenu(VideoComment comment) {
+        if (comment == null) {
+            return;
+        }
+        List<String> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+
+        labels.add(getString(R.string.comment_action_translate_es));
+        actions.add(() -> translateCommentAsync(comment, "es"));
+
+        labels.add(getString(R.string.comment_action_translate_en));
+        actions.add(() -> translateCommentAsync(comment, "en"));
+
+        if (comment.getTranslatedText() != null && !comment.getTranslatedText().isEmpty()) {
+            labels.add(comment.isShowingTranslated()
+                    ? getString(R.string.comment_action_show_original)
+                    : getString("en".equalsIgnoreCase(settings.getCommentTranslateTargetLang())
+                            ? R.string.comment_action_translate_en : R.string.comment_action_translate_es));
+            actions.add(() -> {
+                comment.setShowingTranslated(!comment.isShowingTranslated());
+                refreshActiveCommentDrawer();
+            });
+        }
+
+        labels.add(getString(R.string.comment_action_like));
+        actions.add(() -> rateComment(comment, 1));
+
+        labels.add(getString(R.string.comment_action_dislike));
+        actions.add(() -> rateComment(comment, -1));
+
+        new AlertDialog.Builder(this)
+                .setTitle(comment.getAuthorName() != null && !comment.getAuthorName().isEmpty()
+                        ? comment.getAuthorName() : getString(R.string.drawer_comments_title))
+                .setItems(labels.toArray(new String[0]), (d, which) -> actions.get(which).run())
+                .show();
+    }
+
+    private void translateCommentAsync(VideoComment comment, String targetLang) {
+        if (comment == null || comment.getText() == null || comment.getText().trim().isEmpty()) {
+            return;
+        }
+        Toast.makeText(this, R.string.comment_translating, Toast.LENGTH_SHORT).show();
+        executor.execute(() -> {
+            String translated = CommentTranslatorHelper.translate(
+                    comment.getText(), targetLang, settings);
+            mainHandler.post(() -> {
+                if (translated != null && !translated.trim().isEmpty()) {
+                    comment.setTranslatedText(translated.trim());
+                    comment.setShowingTranslated(true);
+                    refreshActiveCommentDrawer();
+                } else {
+                    Toast.makeText(MainActivity.this, R.string.comment_translate_failed, Toast.LENGTH_SHORT).show();
                 }
             });
         });
+    }
+
+    private void rateComment(VideoComment comment, int targetState) {
+        if (comment == null) {
+            return;
+        }
+        int newState = (comment.getLikeState() == targetState) ? 0 : targetState;
+        comment.setLikeState(newState);
+        refreshActiveCommentDrawer();
+        if (newState == 1) {
+            Toast.makeText(this, R.string.comment_liked_toast, Toast.LENGTH_SHORT).show();
+        } else if (newState == -1) {
+            Toast.makeText(this, R.string.comment_disliked_toast, Toast.LENGTH_SHORT).show();
+        }
+        String actionParams = targetState == 1 ? comment.getLikeActionParams() : comment.getDislikeActionParams();
+        if (actionParams != null && !actionParams.trim().isEmpty()) {
+            Locale locale = Locale.getDefault();
+            executor.execute(() -> {
+                String token = getValidAccessToken();
+                if (token != null) {
+                    innerTubeClient.performCommentAction(
+                            token, actionParams, locale.getLanguage(), getEffectiveCountryCode());
+                }
+            });
+        }
+    }
+
+    private void refreshActiveCommentDrawer() {
+        if (playerRightDrawer.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        if (activeDrawerMode == DrawerMode.COMMENTS) {
+            renderCommentsDrawerFromCache();
+        } else if (activeDrawerMode == DrawerMode.COMMENT_THREAD) {
+            renderCommentThreadDrawer(false);
+        }
     }
 
     private void setupAccountOverlay() {
@@ -6421,6 +7301,11 @@ public class MainActivity extends AppCompatActivity {
             public void onContentCountryPickerRequested() {
                 showContentCountryPicker();
             }
+
+            @Override
+            public void onCommentApiKeyRequested(String provider) {
+                showCommentApiKeyDialog(provider);
+            }
         });
         final String clickedRowId = row.id;
         settingsRepository.save(settings);
@@ -6685,6 +7570,7 @@ public class MainActivity extends AppCompatActivity {
         Map<String, ImageButton> map = new HashMap<>();
         map.put("media_mode", pillMediaMode);
         map.put("queue", pillQueue);
+        map.put("subscribe", pillSubscribe);
         map.put("description", pillDescription);
         map.put("chapters", pillChapters);
         map.put("audio_lang", pillAudioLang);
@@ -6699,6 +7585,8 @@ public class MainActivity extends AppCompatActivity {
         map.put("sleep", pillSleep);
         map.put("screen_off", pillScreenOff);
         map.put("stats", pillStats);
+        map.put("autoplay", pillAutoplay);
+        map.put("more", pillMore);
         osdLayoutCoordinator = new OsdLayoutCoordinator(
                 this, osdLeftPillGroup, osdRightPillGroup,
                 pillPrev, pillPlayPause, pillNext, map);
@@ -6746,6 +7634,78 @@ public class MainActivity extends AppCompatActivity {
 
     private boolean isOsdActionButton(View v) {
         return osdLayoutCoordinator != null && osdLayoutCoordinator.isManagedButton(v);
+    }
+
+    private void refreshCurrentChannelSubscriptionAsync(@Nullable String channelId) {
+        String cid = channelId != null ? channelId.trim() : "";
+        currentSubscribedChannelId = cid;
+        currentChannelSubscribed = false;
+        syncSubscribePillUi();
+        if (cid.isEmpty()) {
+            return;
+        }
+        AccountProfile account = accountRepository.getActiveSignedInAccount();
+        if (account == null || account.getAccessToken() == null || account.getAccessToken().isEmpty()) {
+            return;
+        }
+        executor.execute(() -> {
+            boolean subscribed = innerTubeClient.isChannelSubscribed(account.getAccessToken(), cid);
+            mainHandler.post(() -> {
+                if (cid.equals(currentSubscribedChannelId)) {
+                    currentChannelSubscribed = subscribed;
+                    syncSubscribePillUi();
+                }
+            });
+        });
+    }
+
+    private void toggleCurrentChannelSubscription() {
+        AccountProfile account = accountRepository.getActiveSignedInAccount();
+        if (account == null || account.getAccessToken() == null || account.getAccessToken().isEmpty()) {
+            openAccountOverlay();
+            return;
+        }
+        PlaybackInfo info = playerController.getCurrentPlaybackInfo();
+        String cid = info != null && info.getChannelId() != null ? info.getChannelId().trim()
+                : (currentPlayingMedia != null && currentPlayingMedia.getChannelId() != null
+                        ? currentPlayingMedia.getChannelId().trim() : "");
+        if (cid.isEmpty()) {
+            Toast.makeText(this, R.string.player_toast_subscribe_failed, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String chName = info != null && info.getChannelName() != null && !info.getChannelName().trim().isEmpty()
+                ? info.getChannelName().trim() : "";
+        boolean targetState = !currentChannelSubscribed;
+        currentSubscribedChannelId = cid;
+        currentChannelSubscribed = targetState;
+        syncSubscribePillUi();
+        executor.execute(() -> {
+            boolean ok = innerTubeClient.setChannelSubscribed(account.getAccessToken(), cid, targetState);
+            mainHandler.post(() -> {
+                if (!ok) {
+                    if (cid.equals(currentSubscribedChannelId)) {
+                        currentChannelSubscribed = !targetState;
+                        syncSubscribePillUi();
+                    }
+                    Toast.makeText(this, R.string.player_toast_subscribe_failed, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                Toast.makeText(this,
+                        getString(targetState ? R.string.player_toast_subscribed : R.string.player_toast_unsubscribed,
+                                chName.isEmpty() ? getString(R.string.ctx_action_open_channel) : chName),
+                        Toast.LENGTH_SHORT).show();
+            });
+        });
+    }
+
+    private void syncSubscribePillUi() {
+        if (pillSubscribe == null) {
+            return;
+        }
+        pillSubscribe.setImageResource(
+                currentChannelSubscribed ? R.drawable.ic_subscribed_check : R.drawable.ic_subscribe_person);
+        String label = getString(currentChannelSubscribed ? R.string.player_pill_subscribed : R.string.player_pill_subscribe);
+        pillSubscribe.setContentDescription(label);
     }
 
     private boolean detectHardwareAv1Support() {
@@ -7219,5 +8179,122 @@ public class MainActivity extends AppCompatActivity {
             playerController.release();
         }
         super.onDestroy();
+    }
+
+    private static final class OsdQueueHeaderAdapter
+            extends RecyclerView.Adapter<OsdQueueHeaderAdapter.Holder> {
+        private final VideoCardAdapter queueAdapter;
+        private boolean visible = false;
+        private String title = "";
+        @Nullable
+        private RecyclerView boundRecycler;
+
+        OsdQueueHeaderAdapter(VideoCardAdapter queueAdapter) {
+            this.queueAdapter = queueAdapter;
+        }
+
+        void setQueueState(boolean visible, String title) {
+            boolean wasVisible = this.visible;
+            this.visible = visible;
+            this.title = title != null ? title : "";
+            if (!wasVisible && visible) {
+                notifyItemInserted(0);
+            } else if (wasVisible && !visible) {
+                notifyItemRemoved(0);
+            } else if (visible) {
+                notifyItemChanged(0);
+            }
+        }
+
+        @Nullable
+        RecyclerView getBoundRecycler() {
+            return boundRecycler;
+        }
+
+        @Override
+        public int getItemCount() {
+            return visible ? 1 : 0;
+        }
+
+        @NonNull
+        @Override
+        public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            View view = LayoutInflater.from(parent.getContext())
+                    .inflate(R.layout.item_osd_queue_section, parent, false);
+            return new Holder(view, queueAdapter);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull Holder holder, int position) {
+            holder.titleView.setText(title);
+            boundRecycler = holder.recyclerView;
+        }
+
+        static final class Holder extends RecyclerView.ViewHolder {
+            final TextView titleView;
+            final RecyclerView recyclerView;
+
+            Holder(@NonNull View itemView, VideoCardAdapter queueAdapter) {
+                super(itemView);
+                titleView = itemView.findViewById(R.id.osdQueueTitle);
+                recyclerView = itemView.findViewById(R.id.osdQueueRecycler);
+                recyclerView.setLayoutManager(new SmoothShelfLayoutManager(
+                        itemView.getContext(), RecyclerView.HORIZONTAL, false));
+                recyclerView.setAdapter(queueAdapter);
+                RecyclerView.ItemAnimator animator = recyclerView.getItemAnimator();
+                if (animator instanceof SimpleItemAnimator) {
+                    ((SimpleItemAnimator) animator).setSupportsChangeAnimations(false);
+                }
+            }
+        }
+    }
+
+    private static final class OsdSectionHeaderAdapter
+            extends RecyclerView.Adapter<OsdSectionHeaderAdapter.Holder> {
+        private final String title;
+        private boolean visible = false;
+
+        OsdSectionHeaderAdapter(String title) {
+            this.title = title != null ? title : "";
+        }
+
+        void setVisible(boolean visible) {
+            if (this.visible == visible) {
+                return;
+            }
+            this.visible = visible;
+            if (visible) {
+                notifyItemInserted(0);
+            } else {
+                notifyItemRemoved(0);
+            }
+        }
+
+        @Override
+        public int getItemCount() {
+            return visible ? 1 : 0;
+        }
+
+        @NonNull
+        @Override
+        public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            View view = LayoutInflater.from(parent.getContext())
+                    .inflate(R.layout.item_osd_section_header, parent, false);
+            return new Holder(view);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull Holder holder, int position) {
+            holder.titleView.setText(title);
+        }
+
+        static final class Holder extends RecyclerView.ViewHolder {
+            final TextView titleView;
+
+            Holder(@NonNull View itemView) {
+                super(itemView);
+                titleView = itemView.findViewById(R.id.osdRelatedHeader);
+            }
+        }
     }
 }
